@@ -45,7 +45,7 @@ const COPY = {
     teamTitle: "L'équipe",
     faqs: [
       ["Où se trouve l'agence Globale Explore Tours ?", "L'agence est située au 5 avenue du Sénateur Girard, 59300 Valenciennes. Pour être sûr d'être reçu par un conseiller, appelez-nous au +33 6 67 58 64 62 avant de passer."],
-      ["Faut-il venir à l'agence pour organiser son voyage ?", "Non. Vous pouvez venir à l'agence, mais tout peut aussi se faire par téléphone, par e-mail ou via notre formulaire de demande : un conseiller vous recontacte sous 24 h."],
+      ["Faut-il venir à l'agence pour organiser son voyage ?", "Non. Vous pouvez venir à l'agence avec rendez-vous, mais tout peut aussi se faire par téléphone, par e-mail ou via notre formulaire de demande : un conseiller vous recontacte sous 24 h."],
       ["Quelles destinations proposez-vous depuis Valenciennes ?", "Plus de 100 pays : Europe, Afrique, Asie, Amériques, océan Indien et Pacifique, en circuit accompagné, en voyage privé ou en autotour."],
       ["Acceptez-vous les chèques-vacances ANCV ?", "Oui. Nous acceptons les chèques-vacances ANCV, le virement bancaire, la carte bancaire et les espèces."],
     ],
@@ -76,7 +76,7 @@ const COPY = {
     teamTitle: "The team",
     faqs: [
       ["Where is the Globale Explore Tours agency?", "The agency is at 5 avenue du Sénateur Girard, 59300 Valenciennes, France. To be sure an advisor is available, call +33 6 67 58 64 62 before coming by."],
-      ["Do I need to visit the agency to plan my trip?", "No. You are welcome at the agency, but everything can also be done by phone, email or through our request form: an advisor gets back to you within 24 hours."],
+      ["Do I need to visit the agency to plan my trip?", "No. You are welcome at the agency by appointment, but everything can also be done by phone, email or through our request form: an advisor gets back to you within 24 hours."],
       ["Which destinations do you offer from Valenciennes?", "Over 100 countries across Europe, Africa, Asia, the Americas, the Indian Ocean and the Pacific, as guided tours, private trips or self-drive holidays."],
       ["Do you accept ANCV holiday vouchers?", "Yes. We accept ANCV holiday vouchers, bank transfer, card and cash."],
     ],
@@ -107,7 +107,7 @@ const COPY = {
     teamTitle: "El equipo",
     faqs: [
       ["¿Dónde está la agencia Globale Explore Tours?", "La agencia está en el 5 avenue du Sénateur Girard, 59300 Valenciennes (Francia). Para asegurarse de que un asesor esté disponible, llame al +33 6 67 58 64 62 antes de venir."],
-      ["¿Hay que ir a la agencia para organizar el viaje?", "No. Puede venir a la agencia, pero todo puede hacerse también por teléfono, correo o con nuestro formulario de solicitud: un asesor le responde en 24 horas."],
+      ["¿Hay que ir a la agencia para organizar el viaje?", "No. Puede venir a la agencia con cita previa, pero todo puede hacerse también por teléfono, correo o con nuestro formulario de solicitud: un asesor le responde en 24 horas."],
       ["¿Qué destinos ofrecen desde Valenciennes?", "Más de 100 países en Europa, África, Asia, las Américas, el océano Índico y el Pacífico, en circuito guiado, viaje privado o autotour."],
       ["¿Aceptan cheques-vacaciones ANCV?", "Sí. Aceptamos cheques-vacaciones ANCV, transferencia bancaria, tarjeta y efectivo."],
     ],
