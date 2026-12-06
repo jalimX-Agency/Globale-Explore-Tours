@@ -22,6 +22,7 @@ type Row = {
   theme: string;
   travelerTypes: string;
   featured: boolean;
+  hidden: boolean;
   format: string;
   order: number;
   updatedAt: Date;
@@ -89,6 +90,10 @@ export function ToursTable({ data }: { data: Row[] }) {
       header: "Prix",
       className: "text-right tabular-nums",
       cell: (t: Row) => `${t.price.toLocaleString("fr-FR")} ${t.currency}`,
+    },
+    {
+      header: "Statut",
+      cell: (t: Row) => (t.hidden ? <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">Masqué</span> : <span className="text-xs text-muted-foreground">En ligne</span>),
     },
     {
       header: "Mis en avant",

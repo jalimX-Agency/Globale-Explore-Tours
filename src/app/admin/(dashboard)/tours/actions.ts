@@ -58,6 +58,7 @@ function tourData(values: TourFormValues) {
     image: values.image,
     images: values.images,
     featured: values.featured,
+    hidden: values.hidden,
     order: values.order,
     format: values.format,
     mapImage: values.mapImage,

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR } from "@/lib/tripVisibility";
 import { getTestimonials } from "@/lib/testimonials";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
@@ -243,7 +244,7 @@ export default async function ExperienceTypePage({
 
   if (row.kind === "who") {
     const travelerContent = await getTravelerTypeContent(row);
-    const where = tourWhereForRow(row);
+    const where = { ...tourWhereForRow(row), ...VISIBLE_TOUR };
 
     const tours = await db.tour.findMany({
       where,
@@ -307,7 +308,7 @@ export default async function ExperienceTypePage({
   const where = tourWhereForRow(row);
   const tours = Object.keys(where).length > 0
     ? await db.tour.findMany({
-        where,
+        where: { ...where, ...VISIBLE_TOUR },
         orderBy: [{ featured: "desc" }, { order: "asc" }],
         take: 8,
         select: TOUR_CARD_SELECT,

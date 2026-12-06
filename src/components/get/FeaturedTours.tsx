@@ -1,9 +1,10 @@
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR } from "@/lib/tripVisibility";
 import { FeaturedToursShowcase } from "./FeaturedToursShowcase";
 
 export async function FeaturedTours() {
   const tours = await db.tour.findMany({
-    where: { featured: true },
+    where: { featured: true, ...VISIBLE_TOUR },
     orderBy: { order: "asc" },
     take: 10,
     select: {

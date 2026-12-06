@@ -8,7 +8,7 @@ export default async function ToursListPage() {
   const [tours, destinations] = await Promise.all([
     db.tour.findMany({
       orderBy: { order: "asc" },
-      take: 500,
+      take: 1000,
       select: {
         id: true,
         name: true,
@@ -18,6 +18,7 @@ export default async function ToursListPage() {
         theme: true,
         travelerTypes: true,
         featured: true,
+        hidden: true,
         format: true,
         order: true,
         updatedAt: true,

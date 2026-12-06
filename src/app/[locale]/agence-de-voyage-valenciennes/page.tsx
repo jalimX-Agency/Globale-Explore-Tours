@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Phone, Mail, MapPin } from "lucide-react";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR } from "@/lib/tripVisibility";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { pageMetadata, breadcrumbJsonLd, faqJsonLd } from "@/lib/seo";
 import { LocaleLink } from "@/components/get/LocaleLink";
@@ -127,7 +128,7 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
   const c = COPY[locale];
 
   const tours = await db.tour.findMany({
-    where: { featured: true },
+    where: { featured: true, ...VISIBLE_TOUR },
     orderBy: { order: "asc" },
     take: 8,
     select: {

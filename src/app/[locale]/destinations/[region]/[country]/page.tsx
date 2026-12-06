@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
 import { en } from "@/lib/i18n/translations/en";
@@ -48,6 +49,7 @@ export const revalidate = 604800; // 7 days: edits revalidate on demand (see src
 // composition silently produced zero paths for this route in testing.
 export async function generateStaticParams() {
   const destinations = await db.destination.findMany({
+    where: DESTINATION_WITH_TRIPS,
     select: { slug: true, regionSlug: true },
   });
   return destinations.map((d) => ({ region: d.regionSlug, country: d.slug }));
@@ -106,12 +108,12 @@ export default async function CountryPage({
     db.contentBlock.findMany({ where: { destinationId: destination.id }, orderBy: [{ section: "asc" }, { order: "asc" }] }),
     db.faq.findMany({ where: { destinationId: destination.id }, orderBy: { order: "asc" } }),
     db.tour.findMany({
-      where: { destinationId: destination.id },
+      where: { ...VISIBLE_TOUR, destinationId: destination.id },
       orderBy: [{ featured: "desc" }, { order: "asc" }],
       select: TOUR_CARD_SELECT,
     }),
     db.destination.findMany({
-      where: { slug: { not: country } },
+      where: { ...DESTINATION_WITH_TRIPS, slug: { not: country } },
       orderBy: { order: "asc" },
       take: 8,
       select: { slug: true, name: true, nameEn: true, nameEs: true, regionSlug: true, heroImage: true },
@@ -127,6 +129,9 @@ export default async function CountryPage({
   const regionLabel = pick(locale, destination.region, destination.regionEn, destination.regionEs);
   const countryLabel = pick(locale, destination.name, destination.nameEn, destination.nameEs);
   const destinationsLabel = pick(locale, NAV_DESTINATIONS.fr, NAV_DESTINATIONS.en, NAV_DESTINATIONS.es);
+
+  // No visible trip left (all hidden): the page would be empty, so it hands over to its region.
+  if (tours.length === 0) permanentRedirect(`/${locale}/destinations/${regionSlug}`);
 
   const toursWithHref = tours.map((tour) => ({
     ...tour,

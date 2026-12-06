@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
+import { DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { BookingForm } from "./BookingForm";
 import { pageMetadata } from "@/lib/seo";
@@ -56,6 +57,7 @@ export default async function BookingPage({
         })
       : null,
     db.destination.findMany({
+      where: DESTINATION_WITH_TRIPS,
       select: { slug: true, name: true, nameEn: true, nameEs: true },
     }),
   ]);

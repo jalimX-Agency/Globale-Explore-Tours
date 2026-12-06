@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR } from "@/lib/tripVisibility";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
 import { en } from "@/lib/i18n/translations/en";
@@ -55,6 +56,7 @@ export const revalidate = 604800; // 7 days: edits revalidate on demand (see src
 // generateStaticParams — composition silently produced zero paths for this route in testing.
 export async function generateStaticParams() {
   const tours = await db.tour.findMany({
+    where: VISIBLE_TOUR,
     select: { slug: true, destination: { select: { slug: true, regionSlug: true } } },
   });
   return tours.map((t) => ({ region: t.destination.regionSlug, country: t.destination.slug, slug: t.slug }));
@@ -113,9 +115,12 @@ export default async function TripPage({
   if (!tour || tour.destination.slug !== country || tour.destination.regionSlug !== regionSlug) {
     notFound();
   }
+  // A hidden trip keeps its URL alive as a permanent redirect to its destination, so the search
+  // value it earned moves to a live page instead of ending in a 404.
+  if (tour.hidden) permanentRedirect(`/${locale}/destinations/${regionSlug}/${country}`);
 
   const sameDestinationTours = await db.tour.findMany({
-    where: { destinationId: tour.destinationId, id: { not: tour.id } },
+    where: { ...VISIBLE_TOUR, destinationId: tour.destinationId, id: { not: tour.id } },
     orderBy: [{ featured: "desc" }, { order: "asc" }],
     take: 6,
     select: TOUR_CARD_SELECT,
@@ -132,7 +137,7 @@ export default async function TripPage({
       : [
           ...sameDestinationTours,
           ...(await db.tour.findMany({
-            where: { destination: { regionSlug: tour.destination.regionSlug }, destinationId: { not: tour.destinationId } },
+            where: { ...VISIBLE_TOUR, destination: { regionSlug: tour.destination.regionSlug }, destinationId: { not: tour.destinationId } },
             orderBy: [{ featured: "desc" }, { order: "asc" }],
             take: 6 - sameDestinationTours.length,
             select: TOUR_CARD_SELECT,

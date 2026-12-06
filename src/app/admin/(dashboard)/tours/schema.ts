@@ -98,6 +98,7 @@ export const tourFormSchema = z.object({
   image: z.string(),
   images: z.string(),
   featured: z.boolean(),
+  hidden: z.boolean(),
   order: z.number().int(),
   format: z.enum(["standard", "journey"]),
   mapImage: z.string(),

@@ -35,6 +35,7 @@ const emptyValues: TourFormValues = {
   image: "",
   images: "",
   featured: false,
+  hidden: false,
   order: 0,
   format: "standard",
   mapImage: "",

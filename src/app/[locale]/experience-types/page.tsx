@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR } from "@/lib/tripVisibility";
 import { getTestimonials } from "@/lib/testimonials";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { ExperiencesPageClient } from "./ExperiencesPageClient";
@@ -46,6 +47,7 @@ const TOUR_CARD_SELECT = {
 export default async function ExperienceTypesPage() {
   const [tours, experienceTypes, testimonials] = await Promise.all([
     db.tour.findMany({
+      where: VISIBLE_TOUR,
       orderBy: [{ featured: "desc" }, { order: "asc" }],
       take: 8,
       select: TOUR_CARD_SELECT,

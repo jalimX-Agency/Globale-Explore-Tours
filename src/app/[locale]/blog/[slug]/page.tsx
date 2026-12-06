@@ -3,6 +3,7 @@ import Image from "next/image";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR } from "@/lib/tripVisibility";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { LocaleLink } from "@/components/get/LocaleLink";
 import { Breadcrumb } from "@/components/get/Breadcrumb";
@@ -76,7 +77,7 @@ export default async function BlogPostPage({
   const relatedTours =
     destinationSlugs.length || post.category
     ? await db.tour.findMany({
-        where: { destination: { OR: [{ slug: { in: destinationSlugs } }, ...(post.category ? [{ name: post.category }] : [])] } },
+        where: { ...VISIBLE_TOUR, destination: { OR: [{ slug: { in: destinationSlugs } }, ...(post.category ? [{ name: post.category }] : [])] } },
         orderBy: [{ featured: "desc" }, { order: "asc" }],
         take: 6,
         select: {

@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { SITE_URL, SITE_NAME, TRIPADVISOR_RATING } from "@/lib/seo";
 
 // /llms.txt (https://llmstxt.org) — a plain-markdown map of the site for LLM-based answer
@@ -15,6 +16,7 @@ function line(text: string) {
 export async function GET() {
   const [destinations, experienceTypes, blogPosts, regionCount] = await Promise.all([
     db.destination.findMany({
+      where: DESTINATION_WITH_TRIPS,
       orderBy: [{ regionSlug: "asc" }, { order: "asc" }, { name: "asc" }],
       select: {
         slug: true,
@@ -24,6 +26,7 @@ export async function GET() {
         regionEn: true,
         regionSlug: true,
         tours: {
+          where: VISIBLE_TOUR,
           orderBy: [{ featured: "desc" }, { order: "asc" }],
           select: { slug: true, name: true, nameEn: true, durationEn: true, duration: true, price: true, currency: true, description: true, descriptionEn: true },
         },

@@ -53,6 +53,7 @@ export default async function EditTourPage({ params }: { params: Promise<{ id: s
     image: tour.image,
     images: tour.images,
     featured: tour.featured,
+    hidden: tour.hidden,
     order: tour.order,
     format: tour.format === "journey" ? "journey" : "standard",
     mapImage: tour.mapImage,

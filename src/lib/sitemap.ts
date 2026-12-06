@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { MetadataRoute } from "next";
 import { LOCALES } from "@/lib/i18n/locales";
 
@@ -26,11 +27,12 @@ function withLocales(
 export async function sitemapEntries(): Promise<MetadataRoute.Sitemap> {
   const [tours, blogPosts, regions, destinations, experienceTypes] = await Promise.all([
     db.tour.findMany({
+      where: VISIBLE_TOUR,
       select: { slug: true, updatedAt: true, destination: { select: { slug: true, regionSlug: true } } },
     }),
     db.blogPost.findMany({ select: { slug: true, updatedAt: true } }),
     db.region.findMany({ select: { slug: true, updatedAt: true } }),
-    db.destination.findMany({ select: { slug: true, regionSlug: true, updatedAt: true } }),
+    db.destination.findMany({ where: DESTINATION_WITH_TRIPS, select: { slug: true, regionSlug: true, updatedAt: true } }),
     db.experienceType.findMany({ select: { slug: true, updatedAt: true } }),
   ]);
 

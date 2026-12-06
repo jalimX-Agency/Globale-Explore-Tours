@@ -211,6 +211,7 @@ model Tour {
   travelerTypes     String           @default("") // comma-separated: family | couples | groups | honeymoon | solo
   destinationId     String
   destination       Destination      @relation(fields: [destinationId], references: [id])
+  hidden            Boolean          @default(false) // true = kept in the DB but not shown publicly; the trip URL redirects to its destination — see src/lib/tripVisibility.ts
   maxGuests         Int              @default(2)
   departureFrom     String           @default("")
   image             String           @default("")

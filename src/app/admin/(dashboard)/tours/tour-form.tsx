@@ -895,6 +895,18 @@ export function TourForm({
                       </FormItem>
                     )}
                   />
+                  <FormField
+                    control={form.control}
+                    name="hidden"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center gap-2 space-y-0 pt-6">
+                        <FormControl>
+                          <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                        </FormControl>
+                        <FormLabel className="font-normal">Masqué (hors du site public)</FormLabel>
+                      </FormItem>
+                    )}
+                  />
                 </div>
               </CollapsibleSection>
             </TabsContent>

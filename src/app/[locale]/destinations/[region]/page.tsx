@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
 import { en } from "@/lib/i18n/translations/en";
@@ -45,6 +46,7 @@ export const revalidate = 604800; // 7 days: edits revalidate on demand (see src
 // generateStaticParams: this runs once per locale, so the actual output is regions × locales.
 export async function generateStaticParams() {
   const regions = await db.destination.findMany({
+    where: DESTINATION_WITH_TRIPS,
     select: { regionSlug: true },
     distinct: ["regionSlug"],
   });
@@ -87,7 +89,7 @@ export default async function RegionPage({
   const [region, destinations] = await Promise.all([
     db.region.findUnique({ where: { slug: regionSlug } }),
     db.destination.findMany({
-      where: { regionSlug },
+      where: { ...DESTINATION_WITH_TRIPS, regionSlug },
       orderBy: { order: "asc" },
       select: { slug: true, name: true, nameEn: true, nameEs: true, region: true, regionEn: true, regionEs: true, heroImage: true, featured: true },
     }),
@@ -99,12 +101,13 @@ export default async function RegionPage({
     db.contentBlock.findMany({ where: { regionId: region.id }, orderBy: [{ section: "asc" }, { order: "asc" }] }),
     db.faq.findMany({ where: { regionId: region.id }, orderBy: { order: "asc" } }),
     db.tour.findMany({
-      where: { destination: { regionSlug } },
+      where: { ...VISIBLE_TOUR, destination: { regionSlug } },
       orderBy: [{ featured: "desc" }, { order: "asc" }],
       take: 8,
       select: TOUR_CARD_SELECT,
     }),
     db.destination.findMany({
+      where: DESTINATION_WITH_TRIPS,
       distinct: ["regionSlug"],
       orderBy: [{ regionSlug: "asc" }, { order: "asc" }],
       select: { regionSlug: true, region: true, regionEn: true, regionEs: true },

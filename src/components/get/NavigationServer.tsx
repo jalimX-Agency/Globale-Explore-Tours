@@ -1,9 +1,11 @@
 import { db } from "@/lib/db";
+import { DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { Navigation } from "@/components/get/Navigation";
 
 export async function NavigationServer() {
   const [destinations, experienceTypes] = await Promise.all([
     db.destination.findMany({
+      where: DESTINATION_WITH_TRIPS,
       orderBy: [{ regionSlug: "asc" }, { order: "asc" }],
       select: {
         slug: true,

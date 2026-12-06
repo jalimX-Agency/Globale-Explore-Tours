@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
 import { getTestimonials } from "@/lib/testimonials";
 import { homeFaqs } from "@/lib/homeFaq";
 import { faqJsonLd } from "@/lib/seo";
@@ -35,9 +36,9 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
       select: { slug: true, cardImage: true, cardTitle: true, cardTitleEn: true, cardTitleEs: true },
     }),
     getTestimonials(),
-    db.destination.count(),
+    db.destination.count({ where: DESTINATION_WITH_TRIPS }),
     db.region.count(),
-    db.tour.count(),
+    db.tour.count({ where: VISIBLE_TOUR }),
   ]);
   const travelerTypeCards = experienceTypes.map((e) => ({
     key: e.slug,
