@@ -44,7 +44,7 @@ const CONTENT: Record<Locale, string> = {
 <p>3.2 Les prix indiqués sont en euros et incluent l'ensemble des taxes applicables.</p>
 
 <h2>Article 4 — Paiement</h2>
-<p>4.1 Le règlement peut s'effectuer par virement, espèces, chèques-vacances ANCV ou carte bancaire, selon les modalités convenues à la réservation. Des frais de gestion peuvent s'appliquer selon le mode de paiement choisi.</p>
+<p>4.1 Le règlement peut s'effectuer par virement, chèques-vacances ANCV (y compris ANCV Connect, numérique) ou carte bancaire, selon les modalités convenues à la réservation. Des frais de gestion peuvent s'appliquer selon le mode de paiement choisi.</p>
 <p>4.2 En l'absence de paiement de l'acompte dans le délai indiqué, Globale Explore Tours se réserve le droit d'annuler la réservation.</p>
 
 <h2>Article 5 — Modification et annulation par le client</h2>
@@ -97,7 +97,7 @@ Alteritae, 5 rue Salvaing, 12000 Rodez</p>
 <p>3.2 Prices shown are in euros and include all applicable taxes.</p>
 
 <h2>Article 4 — Payment</h2>
-<p>4.1 Payment can be made by bank transfer, cash, ANCV holiday vouchers, or card, as agreed at booking. Handling fees may apply depending on the payment method chosen.</p>
+<p>4.1 Payment can be made by bank transfer, ANCV holiday vouchers (including ANCV Connect, digital), or card, as agreed at booking. Handling fees may apply depending on the payment method chosen.</p>
 <p>4.2 If the deposit isn't paid within the stated deadline, Globale Explore Tours reserves the right to cancel the booking.</p>
 
 <h2>Article 5 — Changes and cancellation by the client</h2>
@@ -150,7 +150,7 @@ Alteritae, 5 rue Salvaing, 12000 Rodez, France</p>
 <p>3.2 Los precios indicados están en euros e incluyen todos los impuestos aplicables.</p>
 
 <h2>Artículo 4 — Pago</h2>
-<p>4.1 El pago puede realizarse por transferencia bancaria, efectivo, cheques vacaciones ANCV o tarjeta, según lo acordado en la reserva. Pueden aplicarse gastos de gestión según el método de pago elegido.</p>
+<p>4.1 El pago puede realizarse por transferencia bancaria, cheques vacaciones ANCV (incluido ANCV Connect, digital) o tarjeta, según lo acordado en la reserva. Pueden aplicarse gastos de gestión según el método de pago elegido.</p>
 <p>4.2 Si el depósito no se abona dentro del plazo indicado, Globale Explore Tours se reserva el derecho de cancelar la reserva.</p>
 
 <h2>Artículo 5 — Modificación y cancelación por parte del cliente</h2>

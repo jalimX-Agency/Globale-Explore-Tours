@@ -57,7 +57,7 @@ export async function GET() {
     "- Address: 5 Avenue du Sénateur Girard, 59300 Valenciennes, France.",
     "- Contact: +33 6 67 58 64 62 (phone and WhatsApp), contact@globaleexploretours.com.",
     "- How to book: send a request through the online form, by phone, WhatsApp or email; the team replies with a tailor-made proposal within 24 hours. Up to two quotes per request are free; a quote is valid for 7 days. No online payment: a booking is confirmed once the deposit (or full payment) is received.",
-    "- Payment: bank transfer, cash, ANCV Chèques-Vacances or card; prices in euros, taxes included.",
+    "- Payment: bank transfer, ANCV Chèques-Vacances (including ANCV Connect, digital) or card; prices in euros, taxes included.",
     "- Cancellation by the client after payment: €150 more than 30 days before departure; 50% at 30-21 days; 70% at 20-8 days; 75% at 7-2 days; 100% the day before or on the day. Full refund if the agency cancels.",
     `- Reviews: ${TRIPADVISOR_RATING.value}/5 on TripAdvisor (${TRIPADVISOR_RATING.count} reviews).`,
     "",

@@ -66,7 +66,7 @@ export function organizationJsonLd(locale: Locale) {
     areaServed: "Worldwide",
     currenciesAccepted: "EUR",
     // Payment methods listed in the booking terms (conditions-de-reservation, article 4.1).
-    paymentAccepted: "Bank transfer, Cash, ANCV Chèques-Vacances, Credit card",
+    paymentAccepted: "Bank transfer, ANCV Chèques-Vacances (including ANCV Connect), Credit card",
     aggregateRating: {
       "@type": "AggregateRating",
       ratingValue: TRIPADVISOR_RATING.value,

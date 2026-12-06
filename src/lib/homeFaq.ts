@@ -55,11 +55,11 @@ export function homeFaqs({
       questionEn: "How do booking and payment work?",
       questionEs: "¿Cómo funcionan la reserva y el pago?",
       answer:
-        "Votre réservation est confirmée dès réception de l'acompte demandé, ou du paiement intégral selon le voyage. Le règlement se fait par virement, espèces, chèques-vacances ANCV ou carte bancaire. Les prix sont en euros, toutes taxes applicables incluses ; des frais de gestion peuvent s'appliquer selon le mode de paiement.",
+        "Votre réservation est confirmée dès réception de l'acompte demandé, ou du paiement intégral selon le voyage. Le règlement se fait par virement, chèques-vacances ANCV (y compris ANCV Connect, numérique) ou carte bancaire. Les prix sont en euros, toutes taxes applicables incluses ; des frais de gestion peuvent s'appliquer selon le mode de paiement.",
       answerEn:
-        "Your booking is confirmed once we receive the requested deposit, or full payment depending on the trip. You can pay by bank transfer, cash, ANCV holiday vouchers or card. Prices are in euros and include all applicable taxes; handling fees may apply depending on the payment method.",
+        "Your booking is confirmed once we receive the requested deposit, or full payment depending on the trip. You can pay by bank transfer, ANCV holiday vouchers (including ANCV Connect, digital) or card. Prices are in euros and include all applicable taxes; handling fees may apply depending on the payment method.",
       answerEs:
-        "Su reserva se confirma al recibir el anticipo solicitado, o el pago completo según el viaje. Puede pagar por transferencia, en efectivo, con cheques-vacaciones ANCV o con tarjeta. Los precios están en euros e incluyen todos los impuestos aplicables; pueden aplicarse gastos de gestión según el medio de pago.",
+        "Su reserva se confirma al recibir el anticipo solicitado, o el pago completo según el viaje. Puede pagar por transferencia, con cheques-vacaciones ANCV (incluido ANCV Connect, digital) o con tarjeta. Los precios están en euros e incluyen todos los impuestos aplicables; pueden aplicarse gastos de gestión según el medio de pago.",
     },
     {
       question: "Quelles sont vos conditions d'annulation ?",
