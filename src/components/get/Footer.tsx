@@ -95,6 +95,10 @@ export function Footer({
                 <FacebookIcon />
                 <span className="sr-only">Facebook</span>
               </a>
+              <a href="https://www.linkedin.com/company/globale-explore-tours/" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" className="text-white/70 hover:text-white">
+                <LinkedInIcon />
+                <span className="sr-only">LinkedIn</span>
+              </a>
             </div>
           </div>
 
@@ -248,6 +252,15 @@ function FacebookIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true">
       <path d="M15 8.5h-2a1.5 1.5 0 0 0-1.5 1.5v2h3.5l-.5 3H11.5v7h-3v-7H6v-3h2.5V9.8A4.3 4.3 0 0 1 13 5.5h2v3z" />
+    </svg>
+  );
+}
+
+function LinkedInIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-5 w-5" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <path d="M8 10.5V16M8 7.8v.1M12 16v-5.5M12 12.8c0-1.4.9-2.3 2.2-2.3S16 11.4 16 12.8V16" />
     </svg>
   );
 }
