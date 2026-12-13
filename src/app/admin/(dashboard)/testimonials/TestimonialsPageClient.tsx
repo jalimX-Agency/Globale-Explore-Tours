@@ -47,7 +47,7 @@ export function TestimonialsPageClient({ data }: { data: TestimonialRow[] }) {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Témoignages" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Témoignages" }]} />
       <PageHeader
         title="Témoignages"
         description={`${data.length} témoignage${data.length > 1 ? "s" : ""}`}

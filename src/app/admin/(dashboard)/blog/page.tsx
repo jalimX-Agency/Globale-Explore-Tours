@@ -15,7 +15,7 @@ export default async function BlogListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Blog" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Blog" }]} />
       <PageHeader
         title="Blog"
         description={`${posts.length} article${posts.length > 1 ? "s" : ""}`}

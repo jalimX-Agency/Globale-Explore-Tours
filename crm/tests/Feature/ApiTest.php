@@ -1,0 +1,176 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Role;
+use App\Models\Apporteur;
+use App\Models\Contact;
+use App\Models\TravelRequest;
+use App\Models\TripFile;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class ApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function user(Role $role, string $email, bool $withApporteur = false): User
+    {
+        $u = User::create(['name' => $email, 'email' => $email, 'password' => 'secret-pass-123', 'role' => $role]);
+        if ($withApporteur) {
+            Apporteur::create(['user_id' => $u->id, 'name' => $email]);
+        }
+
+        return $u->fresh();
+    }
+
+    public function test_login_returns_token_and_role(): void
+    {
+        $this->user(Role::Direction, 'mourad@get.fr');
+
+        $this->postJson('/api/auth/login', ['email' => 'Mourad@get.fr', 'password' => 'secret-pass-123'])
+            ->assertOk()->assertJsonPath('user.role', 'direction')->assertJsonStructure(['token']);
+    }
+
+    public function test_login_locks_after_five_failures(): void
+    {
+        $this->user(Role::Direction, 'mourad@get.fr');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/auth/login', ['email' => 'mourad@get.fr', 'password' => 'bad'])->assertStatus(401);
+        }
+        // Même avec le bon mot de passe, le compte est temporairement bloqué.
+        $this->postJson('/api/auth/login', ['email' => 'mourad@get.fr', 'password' => 'secret-pass-123'])->assertStatus(429);
+    }
+
+    public function test_deactivated_user_cannot_login_nor_use_existing_token(): void
+    {
+        $u = $this->user(Role::Direction, 'off@get.fr');
+        Sanctum::actingAs($u);
+        $u->update(['active' => false]);
+
+        $this->getJson('/api/me')->assertForbidden();
+        $this->postJson('/api/auth/login', ['email' => 'off@get.fr', 'password' => 'secret-pass-123'])->assertStatus(401);
+    }
+
+    public function test_api_requires_authentication(): void
+    {
+        $this->getJson('/api/contacts')->assertUnauthorized();
+        $this->getJson('/api/dashboard')->assertUnauthorized();
+    }
+
+    public function test_apporteur_cannot_reach_other_contacts_even_by_changing_the_url(): void
+    {
+        $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);
+        $marjorie = $this->user(Role::Apporteur, 'marjorie@get.fr', true);
+        $mine = Contact::create(['last_name' => 'Mien', 'email' => 'm@a.fr', 'apporteur_id' => $anais->apporteur->id]);
+        $theirs = Contact::create(['last_name' => 'Leur', 'email' => 'l@a.fr', 'apporteur_id' => $marjorie->apporteur->id]);
+
+        Sanctum::actingAs($anais);
+
+        $this->getJson('/api/contacts')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $mine->id);
+        $this->getJson("/api/contacts/{$mine->id}")->assertOk();
+        $this->getJson("/api/contacts/{$theirs->id}")->assertForbidden();
+        $this->patchJson("/api/contacts/{$theirs->id}", ['last_name' => 'Hack'])->assertForbidden();
+        $this->deleteJson("/api/contacts/{$mine->id}")->assertForbidden();
+        $this->assertNull($mine->fresh()->archived_at);
+    }
+
+    public function test_apporteur_cannot_attach_request_to_foreign_contact_nor_reassign_owner(): void
+    {
+        $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);
+        $marjorie = $this->user(Role::Apporteur, 'marjorie@get.fr', true);
+        $theirs = Contact::create(['last_name' => 'Leur', 'email' => 'l@a.fr', 'apporteur_id' => $marjorie->apporteur->id]);
+
+        Sanctum::actingAs($anais);
+        $this->postJson('/api/requests', ['contact_id' => $theirs->id])->assertForbidden();
+
+        // Création : l'apporteur est forcément le propriétaire, même s'il en désigne un autre.
+        $res = $this->postJson('/api/contacts', ['last_name' => 'Nouveau', 'email' => 'n@a.fr', 'apporteur_id' => $marjorie->apporteur->id])
+            ->assertCreated();
+        $this->assertSame($anais->apporteur->id, $res->json('apporteur_id'));
+    }
+
+    public function test_duplicate_warning_hides_the_existing_record_from_apporteur(): void
+    {
+        $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $existing = Contact::create(['last_name' => 'Dupont', 'email' => 'jean@a.fr']);
+
+        Sanctum::actingAs($anais);
+        $this->postJson('/api/contacts', ['last_name' => 'Dupont', 'email' => 'JEAN@a.fr'])
+            ->assertStatus(409)->assertJsonPath('duplicate', true)->assertJsonPath('duplicate_id', null);
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/contacts', ['last_name' => 'Dupont', 'email' => 'jean@a.fr'])
+            ->assertStatus(409)->assertJsonPath('duplicate_id', $existing->id);
+        $this->postJson('/api/contacts', ['last_name' => 'Dupont', 'email' => 'jean@a.fr', 'force' => true])->assertCreated();
+    }
+
+    public function test_request_defaults_a_follow_up_and_pipeline_rules_apply(): void
+    {
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr']);
+        Sanctum::actingAs($admin);
+
+        $id = $this->postJson('/api/requests', ['contact_id' => $c->id, 'destination' => 'Maroc'])
+            ->assertCreated()->assertJsonPath('stage', 'nouveau')->json('id');
+        $this->assertNotNull(TravelRequest::find($id)->next_follow_up_at); // RG8
+
+        $this->patchJson("/api/requests/$id", ['next_follow_up_at' => null])->assertStatus(422);
+        $this->postJson("/api/requests/$id/stage", ['stage' => 'gagne'])->assertStatus(422);
+        $this->postJson("/api/requests/$id/stage", ['stage' => 'perdu'])->assertStatus(422); // motif obligatoire
+        $this->postJson("/api/requests/$id/stage", ['stage' => 'a_contacter'])->assertOk()->assertJsonPath('stage', 'a_contacter');
+        $this->postJson("/api/requests/$id/stage", ['stage' => 'perdu', 'lost_reason' => 'prix'])->assertOk();
+    }
+
+    public function test_dashboard_never_exposes_revenue_to_apporteur(): void
+    {
+        $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr', 'apporteur_id' => $anais->apporteur->id]);
+        TripFile::create(['reference' => 'GE-20260101-0001', 'contact_id' => $c->id, 'apporteur_id' => $anais->apporteur->id, 'status' => 'confirme', 'total_cents' => 200000]);
+        TripFile::create(['reference' => 'GE-20260101-0002', 'contact_id' => $c->id, 'status' => 'confirme', 'total_cents' => 500000]);
+
+        Sanctum::actingAs($anais);
+        $res = $this->getJson('/api/dashboard')->assertOk();
+        $this->assertArrayNotHasKey('revenue_cents', $res->json());
+        $this->assertSame(20000, $res->json('my_commission_cents')); // 10 % de son seul dossier
+        $this->assertSame(1, $res->json('clients'));
+
+        Sanctum::actingAs($admin);
+        $res = $this->getJson('/api/dashboard')->assertOk();
+        $this->assertSame(700000, $res->json('revenue_cents'));
+        $this->assertArrayNotHasKey('my_commission_cents', $res->json());
+    }
+
+    public function test_tasks_are_private_to_their_owner(): void
+    {
+        $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);
+        $marjorie = $this->user(Role::Apporteur, 'marjorie@get.fr', true);
+
+        Sanctum::actingAs($marjorie);
+        $taskId = $this->postJson('/api/tasks', ['title' => 'Appeler M. Dupont'])->assertCreated()->json('id');
+
+        Sanctum::actingAs($anais);
+        $this->getJson('/api/tasks')->assertOk()->assertJsonCount(0);
+        $this->postJson("/api/tasks/$taskId/complete")->assertForbidden();
+
+        Sanctum::actingAs($marjorie);
+        $this->postJson("/api/tasks/$taskId/complete")->assertOk()->assertJsonPath('status', 'terminee');
+    }
+
+    public function test_admin_archives_instead_of_deleting(): void
+    {
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr']);
+
+        Sanctum::actingAs($admin);
+        $this->deleteJson("/api/contacts/{$c->id}")->assertNoContent();
+
+        $this->assertNotNull($c->fresh()->archived_at); // RG2 : archivé, pas supprimé
+        $this->getJson('/api/contacts')->assertJsonCount(0, 'data');
+    }
+}

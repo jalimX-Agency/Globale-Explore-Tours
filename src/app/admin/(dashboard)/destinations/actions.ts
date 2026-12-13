@@ -3,14 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { extractR2Urls, cleanupOrphanedR2Urls } from "@/lib/r2";
 import { destinationFormSchema, type DestinationFormValues } from "./schema";
 
 async function assertAdmin() {
   const session = await getServerSession(authOptions);
-  if (!session) throw new Error("Unauthorized");
+  if (!session || isCrmOnly(session)) throw new Error("Unauthorized");
 }
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];

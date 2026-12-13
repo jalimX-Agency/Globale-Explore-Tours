@@ -42,7 +42,7 @@ export default async function DemandesListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Demandes" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Demandes" }]} />
       <PageHeader
         title="Demandes"
         description={

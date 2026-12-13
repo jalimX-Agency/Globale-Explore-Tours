@@ -1,0 +1,52 @@
+import { cookies } from "next/headers";
+import { decode } from "next-auth/jwt";
+import { redirect } from "next/navigation";
+
+// Server-only helper (never import from a "use client" file): it reads the Laravel API token from
+// the encrypted NextAuth cookie and calls the CRM. The browser never sees the token or the CRM URL.
+
+export class CrmApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public body?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+async function getCrmToken(): Promise<string | null> {
+  const jar = await cookies();
+  const raw =
+    jar.get("__Secure-next-auth.session-token")?.value ?? jar.get("next-auth.session-token")?.value;
+  if (!raw) return null;
+  const jwt = await decode({ token: raw, secret: process.env.NEXTAUTH_SECRET! });
+  return (jwt?.crmToken as string | undefined) ?? null;
+}
+
+export async function crmFetch<T>(path: string, init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {}): Promise<T> {
+  const base = process.env.CRM_API_URL;
+  if (!base) throw new CrmApiError(503, "CRM_API_URL n'est pas configuré.");
+  const token = await getCrmToken();
+  if (!token) redirect("/admin");
+
+  const url = new URL(`${base.replace(/\/$/, "")}/api${path}`);
+  for (const [k, v] of Object.entries(init.query ?? {})) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+
+  const res = await fetch(url, {
+    method: init.method ?? "GET",
+    headers: {
+      accept: "application/json",
+      authorization: `Bearer ${token}`,
+      ...(init.body !== undefined ? { "content-type": "application/json" } : {}),
+    },
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    cache: "no-store", // CRM data is private and live: never cached, never shared between users
+  });
+
+  if (res.status === 401) redirect("/admin/login"); // token expired (8 h)
+  if (res.status === 204) return undefined as T;
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new CrmApiError(res.status, (data as { message?: string }).message ?? `Erreur CRM (${res.status})`, data);
+  return data as T;
+}

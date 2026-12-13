@@ -28,7 +28,7 @@ export default async function RegionsListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Régions" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Régions" }]} />
       <PageHeader
         title="Régions"
         description={`${regions.length} régions — cliquez sur une région pour voir ses pays.`}

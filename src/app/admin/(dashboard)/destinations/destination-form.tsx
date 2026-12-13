@@ -161,7 +161,7 @@ export function DestinationForm({
           <div className="sticky top-0 z-10 -mx-8 space-y-3 bg-background/95 px-8 pt-1 pb-3 backdrop-blur">
             <AdminBreadcrumb
               items={[
-                { label: "Tableau de bord", href: "/admin" },
+                { label: "Site web public", href: "/admin/site" },
                 { label: "Destinations", href: "/admin/destinations" },
                 { label: destinationId ? values.name || "Modifier" : "Nouvelle destination" },
               ]}

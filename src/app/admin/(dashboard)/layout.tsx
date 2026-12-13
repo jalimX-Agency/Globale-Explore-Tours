@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -13,12 +13,13 @@ import { Toaster } from "@/components/ui/sonner";
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const session = await getServerSession(authOptions);
   if (!session) redirect("/admin/login");
+  if (isCrmOnly(session)) redirect("/admin/crm"); // apporteurs never see the site console
   const cookieStore = await cookies();
   const defaultCollapsed = cookieStore.get("admin-sidebar-collapsed")?.value === "1";
 
   return (
     <>
-      <AdminShell userEmail={session.user?.email ?? ""} defaultCollapsed={defaultCollapsed}>
+      <AdminShell userEmail={session.user?.email ?? ""} defaultCollapsed={defaultCollapsed} canCrm={hasCrmAccess(session)}>
         {children}
       </AdminShell>
       <Toaster richColors position="top-center" />
