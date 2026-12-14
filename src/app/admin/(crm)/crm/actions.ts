@@ -84,3 +84,16 @@ export async function addTask(f: FormData): Promise<void> {
   await crmFetch("/tasks", { method: "POST", body: { title, due_at: str(f, "due_at") } });
   revalidatePath("/admin/crm");
 }
+
+/** Drag-and-drop move on the pipeline board. Returns an error message instead of redirecting. */
+export async function moveCard(requestId: number, stage: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    await crmFetch(`/requests/${requestId}/stage`, { method: "POST", body: { stage } });
+  } catch (e) {
+    if (e instanceof CrmApiError && (e.status === 422 || e.status === 403)) return { ok: false, error: e.message };
+    throw e;
+  }
+  revalidatePath("/admin/crm/pipeline");
+  revalidatePath("/admin/crm");
+  return { ok: true };
+}

@@ -7,11 +7,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { ArrowUpRight, Route } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Form, FormField, FormItem, FormLabel, FormControl } from "@/components/ui/form";
+import { Button } from "@/components/admin/ui/button";
+import { Input } from "@/components/admin/ui/input";
+import { Card } from "@/components/admin/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/admin/ui/tabs";
+import { Form, FormField, FormItem, FormLabel, FormControl } from "@/components/admin/ui/form";
 
 import { TrilingualField } from "@/components/admin/trilingual-field";
 import { MediaUploadField } from "@/components/admin/media-upload-field";

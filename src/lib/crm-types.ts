@@ -17,6 +17,7 @@ export type ContactRow = {
 
 export type TravelRequest = {
   id: number;
+  contact_id?: number;
   stage: string;
   stage_label: string;
   destination: string | null;
@@ -54,3 +55,14 @@ export const euros = (cents: number) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
 
 export const frDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("fr-FR") : "—");
+
+export type BoardCard = TravelRequest & { contact_id: number; contact_name: string };
+
+export const STAGES = [
+  { value: "nouveau", label: "Nouveau" },
+  { value: "a_contacter", label: "À contacter" },
+  { value: "en_discussion", label: "En discussion" },
+  { value: "devis_envoye", label: "Devis envoyé" },
+  { value: "gagne", label: "Gagné" },
+  { value: "perdu", label: "Perdu" },
+] as const;

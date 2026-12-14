@@ -44,7 +44,7 @@ class TravelRequestController extends Controller
             ->when($stage, fn ($q) => $q->where('stage', $stage))
             ->when($request->boolean('missing_follow_up'), fn ($q) => $q->missingFollowUp())
             ->orderByRaw('next_follow_up_at is null desc')->orderBy('next_follow_up_at')->latest('id')
-            ->paginate(25);
+            ->paginate(min(max((int) $request->query('per_page', 25), 1), 200));
 
         return [
             'data' => $page->getCollection()->map(fn ($r) => self::payload($r) + [

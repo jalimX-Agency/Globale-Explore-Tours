@@ -6,13 +6,13 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { MoreHorizontal, Pencil, ExternalLink, Copy, Trash2 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/admin/ui/button";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
-} from "@/components/ui/dropdown-menu";
+} from "@/components/admin/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -22,7 +22,7 @@ import {
   AlertDialogFooter,
   AlertDialogCancel,
   AlertDialogAction,
-} from "@/components/ui/alert-dialog";
+} from "@/components/admin/ui/alert-dialog";
 
 import { duplicateExperienceType, deleteExperienceType } from "./actions";
 

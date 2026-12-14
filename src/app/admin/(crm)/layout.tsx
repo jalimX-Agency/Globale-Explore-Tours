@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@/components/admin/ui/sonner";
 
 const ROLE_LABELS: Record<string, string> = {
   direction: "Direction",

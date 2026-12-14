@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/admin/ui/card";
 import { PageHeader } from "@/components/admin/page-header";
 import { MapPin, Globe2, Route, ArrowUpRight, CalendarCheck, Mail } from "lucide-react";
 

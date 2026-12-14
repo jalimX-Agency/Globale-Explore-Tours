@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@/components/admin/ui/badge";
 import { DataTable } from "@/components/admin/data-table";
 import { RowThumbnail } from "@/components/admin/row-thumbnail";
 import { Star, Route } from "lucide-react";

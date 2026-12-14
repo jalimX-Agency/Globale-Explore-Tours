@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/admin/ui/button";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { DestinationsTable } from "./destinations-table";

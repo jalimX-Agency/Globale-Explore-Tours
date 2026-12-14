@@ -2,8 +2,8 @@
 
 import { useFieldArray } from "react-hook-form";
 import { ChevronUp, ChevronDown, Plus, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Button } from "@/components/admin/ui/button";
+import { Card } from "@/components/admin/ui/card";
 
 // One generic add/remove/reorder list, built on react-hook-form's useFieldArray, reused
 // for every repeatable relation in the schema: ContentBlock[], TeamMember[], Faq[] here,

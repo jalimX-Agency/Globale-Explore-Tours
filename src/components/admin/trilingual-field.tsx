@@ -1,8 +1,8 @@
 "use client";
 
-import { FormField, FormItem, FormControl, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { FormField, FormItem, FormControl, FormMessage } from "@/components/admin/ui/form";
+import { Input } from "@/components/admin/ui/input";
+import { Textarea } from "@/components/admin/ui/textarea";
 import { useLang, LANG_SUFFIX } from "@/components/admin/lang-context";
 
 // Every content field in this schema is trilingual: a French default (unsuffixed, e.g.

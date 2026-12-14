@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/admin/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/admin/ui/dialog";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { TestimonialsTable, type TestimonialRow } from "./testimonials-table";

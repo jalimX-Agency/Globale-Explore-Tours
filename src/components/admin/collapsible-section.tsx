@@ -2,8 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible";
+import { Card, CardContent } from "@/components/admin/ui/card";
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/admin/ui/collapsible";
 import { cn } from "@/lib/utils";
 
 // A named form section that starts closed and opens on click — used to break up long

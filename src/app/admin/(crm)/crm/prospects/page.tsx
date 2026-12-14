@@ -3,11 +3,11 @@ import { crmFetch } from "@/lib/crm";
 import { frDate, type ContactRow, type Paginated } from "@/lib/crm-types";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
-import { buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { buttonVariants } from "@/components/admin/ui/button";
+import { Input } from "@/components/admin/ui/input";
+import { Card } from "@/components/admin/ui/card";
+import { Badge } from "@/components/admin/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/admin/ui/table";
 
 const STATE_LABEL = { contact: "Contact", prospect: "Prospect", client: "Client" } as const;
 

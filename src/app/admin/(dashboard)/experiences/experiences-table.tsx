@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/admin/ui/badge";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/admin/ui/tabs";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
 import { DataTable } from "@/components/admin/data-table";
 import { RowThumbnail } from "@/components/admin/row-thumbnail";
 import { ExperienceRowMenu } from "./experience-row-menu";

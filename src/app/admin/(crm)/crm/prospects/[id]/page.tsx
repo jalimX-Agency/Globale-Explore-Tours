@@ -3,10 +3,10 @@ import { crmFetch, CrmApiError } from "@/lib/crm";
 import { euros, frDate, type ContactDetail } from "@/lib/crm-types";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/admin/ui/button";
+import { Card } from "@/components/admin/ui/card";
+import { Input } from "@/components/admin/ui/input";
+import { Badge } from "@/components/admin/ui/badge";
 import { changeStage, createRequest, setFollowUp } from "../../actions";
 
 export default async function ProspectPage({

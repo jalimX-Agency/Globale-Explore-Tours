@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useController } from "react-hook-form";
 import { toast } from "sonner";
 import { Loader2, Upload, X, ImageIcon, Video } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/admin/ui/button";
+import { Input } from "@/components/admin/ui/input";
 import { cn } from "@/lib/utils";
 import { isVideoUrl } from "@/lib/media";
 

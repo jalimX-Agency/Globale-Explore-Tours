@@ -19,33 +19,34 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Users,
+  Columns3,
   ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/admin/ui/button";
 
 const SIDEBAR_COLLAPSED_COOKIE = "admin-sidebar-collapsed";
 
-// Each section keeps a fixed, distinct color chip on its icon — a quick visual anchor when
-// scanning the sidebar, instead of every entry reading as the same flat black/white row.
+// Monochrome icons: colour in the sidebar is reserved for the active marker (brand red).
 const CONTENT_NAV_ITEMS = [
-  { href: "/admin/site", label: "Aperçu du site", icon: LayoutDashboard, exact: true, iconBg: "bg-slate-100", iconColor: "text-slate-600" },
-  { href: "/admin/regions", label: "Régions", icon: Globe2, exact: false, iconBg: "bg-sky-100", iconColor: "text-sky-600" },
-  { href: "/admin/destinations", label: "Destinations", icon: MapPin, exact: false, iconBg: "bg-emerald-100", iconColor: "text-emerald-600" },
-  { href: "/admin/tours", label: "Voyages", icon: Route, exact: false, iconBg: "bg-orange-100", iconColor: "text-orange-600" },
-  { href: "/admin/experiences", label: "Expériences", icon: Compass, exact: false, iconBg: "bg-fuchsia-100", iconColor: "text-fuchsia-600" },
-  { href: "/admin/blog", label: "Blog", icon: Newspaper, exact: false, iconBg: "bg-violet-100", iconColor: "text-violet-600" },
-  { href: "/admin/testimonials", label: "Témoignages", icon: Quote, exact: false, iconBg: "bg-amber-100", iconColor: "text-amber-600" },
+  { href: "/admin/site", label: "Aperçu du site", icon: LayoutDashboard, exact: true },
+  { href: "/admin/regions", label: "Régions", icon: Globe2, exact: false },
+  { href: "/admin/destinations", label: "Destinations", icon: MapPin, exact: false },
+  { href: "/admin/tours", label: "Voyages", icon: Route, exact: false },
+  { href: "/admin/experiences", label: "Expériences", icon: Compass, exact: false },
+  { href: "/admin/blog", label: "Blog", icon: Newspaper, exact: false },
+  { href: "/admin/testimonials", label: "Témoignages", icon: Quote, exact: false },
 ];
 
 const ACTIVITY_NAV_ITEMS = [
-  { href: "/admin/demandes", label: "Demandes", icon: CalendarCheck, exact: false, iconBg: "bg-rose-100", iconColor: "text-rose-600" },
-  { href: "/admin/messages", label: "Messages", icon: Mail, exact: false, iconBg: "bg-cyan-100", iconColor: "text-cyan-600" },
+  { href: "/admin/demandes", label: "Demandes", icon: CalendarCheck, exact: false },
+  { href: "/admin/messages", label: "Messages", icon: Mail, exact: false },
 ];
 
 const CRM_NAV_ITEMS = [
-  { href: "/admin/crm", label: "Vue d'ensemble", icon: LayoutDashboard, exact: true, iconBg: "bg-red-100", iconColor: "text-red-600" },
-  { href: "/admin/crm/prospects", label: "Prospects & clients", icon: Users, exact: false, iconBg: "bg-rose-100", iconColor: "text-rose-600" },
+  { href: "/admin/crm", label: "Vue d'ensemble", icon: LayoutDashboard, exact: true },
+  { href: "/admin/crm/pipeline", label: "Pipeline", icon: Columns3, exact: false },
+  { href: "/admin/crm/prospects", label: "Prospects & clients", icon: Users, exact: false },
 ];
 
 type NavItem = {
@@ -53,8 +54,6 @@ type NavItem = {
   label: string;
   icon: typeof LayoutDashboard;
   exact: boolean;
-  iconBg: string;
-  iconColor: string;
 };
 
 function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
@@ -66,19 +65,17 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "relative flex items-center gap-2.5 rounded-lg py-1.5 pr-3 pl-3.5 text-sm font-medium transition-colors",
+        "relative flex h-9 items-center gap-2.5 rounded-[2px] px-2.5 text-[13px] transition-colors",
         collapsed && "justify-center px-0",
         active
-          ? "bg-brand-ink text-brand-paper"
-          : "text-foreground/70 hover:bg-sidebar-accent hover:text-foreground"
+          ? "bg-white/10 font-semibold text-white"
+          : "text-white/65 hover:bg-white/[0.06] hover:text-white"
       )}
     >
       {active && !collapsed && (
-        <span className="absolute top-1/2 -left-3 h-4 w-1 -translate-y-1/2 rounded-full bg-brand-accent" />
+        <span className="absolute top-1.5 bottom-1.5 -left-3 w-[3px] rounded-r-full bg-mark" aria-hidden />
       )}
-      <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", item.iconBg)}>
-        <Icon className={cn("size-3.5", item.iconColor)} />
-      </span>
+      <Icon className="size-4 shrink-0" strokeWidth={active ? 1.6 : 1.3} aria-hidden />
       {!collapsed && item.label}
     </Link>
   );
@@ -95,8 +92,6 @@ function SiteGroup({ collapsed, pathname, alwaysOpen }: { collapsed: boolean; pa
     label: "Site web public",
     icon: Globe2,
     exact: false,
-    iconBg: "bg-sky-100",
-    iconColor: "text-sky-600",
   };
 
   // Icon-only sidebar: one entry that leads to the website overview.
@@ -112,20 +107,17 @@ function SiteGroup({ collapsed, pathname, alwaysOpen }: { collapsed: boolean; pa
         aria-controls="site-nav-group"
         disabled={alwaysOpen}
         onClick={() => setManual(!open)}
-        className="flex w-full items-center gap-2.5 rounded-lg py-1.5 pr-3 pl-3.5 text-sm font-semibold text-foreground/80 hover:bg-sidebar-accent"
+        className="flex h-7 w-full items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium tracking-wider text-white/40 uppercase hover:text-white/70 disabled:cursor-default disabled:hover:text-white/40"
       >
-        <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-md", siteItem.iconBg)}>
-          <Globe2 className={cn("size-3.5", siteItem.iconColor)} />
-        </span>
         <span className="flex-1 text-left">Site web public</span>
-        {!alwaysOpen && <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />}
+        {!alwaysOpen && <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden />}
       </button>
       {open && (
-        <div id="site-nav-group" className="ml-3 space-y-0.5 border-l border-sidebar-border pl-2">
+        <div id="site-nav-group" className="space-y-0.5">
           {CONTENT_NAV_ITEMS.map((item) => (
             <NavLink key={item.href} item={item} pathname={pathname} collapsed={false} />
           ))}
-          <div className="px-3.5 pt-2 pb-1 text-xs font-semibold text-muted-foreground uppercase">Activité</div>
+          <div className="px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">Activité du site</div>
           {ACTIVITY_NAV_ITEMS.map((item) => (
             <NavLink key={item.href} item={item} pathname={pathname} collapsed={false} />
           ))}
@@ -170,7 +162,7 @@ export function AdminShell({
       <aside
         className={cn(
           "flex shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-150",
-          collapsed ? "w-16" : "w-64"
+          collapsed ? "w-16" : "w-60"
         )}
       >
         <div className={cn("flex h-16 items-center gap-2.5 border-b border-sidebar-border", collapsed ? "justify-center px-2" : "px-5")}>
@@ -184,19 +176,17 @@ export function AdminShell({
           />
           {!collapsed && (
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-semibold text-sidebar-foreground">
-                Globale Explore Tours
-              </div>
-              <div className="text-xs text-muted-foreground">Console d&apos;administration</div>
+              <div className="truncate text-sm font-medium text-white">Globale Explore Tours</div>
+              <div className="text-xs text-white/50">Administration</div>
             </div>
           )}
         </div>
 
-        <nav className="flex-1 space-y-4 p-3" aria-label="Navigation principale">
+        <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Navigation principale">
           {canCrm && (
             <div className="space-y-0.5">
               {!collapsed && (
-                <div className="px-3.5 pb-1 text-xs font-semibold text-muted-foreground uppercase">CRM</div>
+                <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">CRM</div>
               )}
               {CRM_NAV_ITEMS.map((item) => (
                 <NavLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} />
@@ -216,22 +206,22 @@ export function AdminShell({
         <div className="border-t border-sidebar-border p-3">
           <div className={cn("flex items-center gap-2.5 rounded-lg px-1 py-1.5", collapsed && "justify-center")}>
             <span
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-semibold text-foreground"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white text-foreground"
               title={collapsed ? userEmail : undefined}
             >
               {userEmail.slice(0, 2).toUpperCase()}
             </span>
             {!collapsed && (
               <div className="min-w-0 flex-1 leading-tight">
-                <div className="truncate text-xs font-medium text-sidebar-foreground">{userEmail}</div>
-                <div className="text-xs text-muted-foreground">{roleLabel}</div>
+                <div className="truncate text-xs font-medium text-white">{userEmail}</div>
+                <div className="text-xs text-white/50">{roleLabel}</div>
               </div>
             )}
           </div>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
-            className={cn("mt-2 w-full justify-center", collapsed && "px-0")}
+            className={cn("mt-2 w-full justify-center bg-white/[0.06] text-white hover:bg-white/10 hover:text-white", collapsed && "px-0")}
             title={collapsed ? "Déconnexion" : undefined}
             onClick={() => signOut({ callbackUrl: "/admin/login" })}
           >
@@ -242,7 +232,7 @@ export function AdminShell({
             type="button"
             variant="ghost"
             size="sm"
-            className="mt-1 w-full justify-center text-muted-foreground"
+            className="mt-1 w-full justify-center text-white/50 hover:bg-white/[0.06] hover:text-white"
             title={collapsed ? "Développer le menu" : "Réduire le menu"}
             onClick={toggleCollapsed}
           >
@@ -253,7 +243,7 @@ export function AdminShell({
       </aside>
 
       <main className="min-w-0 flex-1">
-        <div className="mx-auto max-w-6xl px-8 py-8">{children}</div>
+        <div className="mx-auto max-w-[1400px] px-6 py-6 lg:px-8">{children}</div>
       </main>
     </div>
   );
