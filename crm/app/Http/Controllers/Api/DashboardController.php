@@ -17,7 +17,15 @@ class DashboardController extends Controller
         $user = $request->user();
         $active = TravelRequest::query()->visibleTo($user)->whereNotIn('stage', [RequestStage::Won->value, RequestStage::Lost->value]);
 
-        $byStage = TravelRequest::query()->visibleTo($user)->selectRaw('stage, count(*) as n')->groupBy('stage')->pluck('n', 'stage');
+        // One grouped query answers three tiles: per-stage counts, active prospects and the RG8
+        // "no follow-up planned" alert (it used to be three separate round trips).
+        $stages = TravelRequest::query()->visibleTo($user)
+            ->selectRaw('stage, count(*) as n, sum(case when next_follow_up_at is null then 1 else 0 end) as no_follow_up')
+            ->groupBy('stage')->toBase()->get()->keyBy('stage'); // toBase: raw strings, not the enum cast
+        $byStage = $stages->map(fn ($r) => (int) $r->n);
+        $closed = [RequestStage::Won->value, RequestStage::Lost->value];
+        $activeCount = $stages->except($closed)->sum(fn ($r) => (int) $r->n);
+        $missingFollowUp = $stages->except($closed)->sum(fn ($r) => (int) $r->no_follow_up);
 
         $upcoming = (clone $active)->with('contact:id,first_name,last_name')->whereNotNull('next_follow_up_at')
             ->orderBy('next_follow_up_at')->limit(8)->get()->map(fn ($r) => [
@@ -30,11 +38,11 @@ class DashboardController extends Controller
             ]);
 
         $out = [
-            'active_prospects' => (clone $active)->count(),
+            'active_prospects' => $activeCount,
             'clients' => TripFile::query()->visibleTo($user)->whereIn('status', ['confirme', 'solde', 'termine'])->distinct('contact_id')->count('contact_id'),
             'contacts' => Contact::query()->visibleTo($user)->whereNull('archived_at')->count(),
             'tasks_todo' => Task::where('owner_id', $user->id)->where('status', 'a_faire')->count(),
-            'missing_follow_up' => TravelRequest::query()->visibleTo($user)->missingFollowUp()->count(), // RG8 : alerte
+            'missing_follow_up' => $missingFollowUp, // RG8 : alerte
             'by_stage' => collect(RequestStage::cases())->map(fn ($s) => ['value' => $s->value, 'label' => $s->label(), 'count' => (int) ($byStage[$s->value] ?? 0)])->values(),
             'upcoming_follow_ups' => $upcoming,
         ];

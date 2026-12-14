@@ -29,7 +29,7 @@ export function Kpi({
   return (
     <div
       className={cn(
-        "rounded-md border border-line bg-card p-4",
+        "rounded-xl border border-line bg-card p-4",
         tone === "problem" && "border-destructive"
       )}
     >

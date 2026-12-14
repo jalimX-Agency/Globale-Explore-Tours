@@ -14,7 +14,7 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={cn("rounded-md border border-line bg-card p-4", className)}>
+    <section className={cn("rounded-xl border border-line bg-card p-4", className)}>
       {(title || action) && (
         <header className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-2.5">
           {title && <h2 className="eyebrow !text-foreground">{title}</h2>}

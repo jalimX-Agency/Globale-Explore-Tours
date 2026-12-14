@@ -88,7 +88,7 @@ export function Board({ initial, total }: { initial: BoardCard[]; total: number 
               onDragLeave={() => setOver((o) => (o === st.value ? null : o))}
               onDrop={() => drop(st.value)}
               className={cn(
-                "flex min-h-[420px] flex-col rounded-md border border-line bg-sunken p-2 transition",
+                "flex min-h-[420px] flex-col rounded-xl border border-line bg-sunken p-2 transition",
                 dragged && ok && "border-foreground/40",
                 over === st.value && "border-foreground bg-card",
                 dragged && !ok && dragged.stage !== st.value && "opacity-55"
@@ -98,7 +98,7 @@ export function Board({ initial, total }: { initial: BoardCard[]; total: number 
                 <div className="flex items-center gap-2">
                   <span className={cn("size-2", STAGE_HUE[st.value])} aria-hidden />
                   <h2 className="eyebrow !text-foreground">{st.label}</h2>
-                  <span className="ml-auto rounded-[2px] bg-card px-1.5 text-xs text-muted-foreground tabular-nums border border-line">{col.length}</span>
+                  <span className="ml-auto rounded-full bg-card px-1.5 text-xs text-muted-foreground tabular-nums border border-line">{col.length}</span>
                 </div>
                 <div className="mt-0.5 pl-4 text-xs text-muted-foreground tabular-nums">{sum > 0 ? euros(sum) : "—"}</div>
               </header>
@@ -117,7 +117,7 @@ export function Board({ initial, total }: { initial: BoardCard[]; total: number 
                         setOver(null);
                       }}
                       className={cn(
-                        "cursor-grab rounded-[2px] border border-line bg-card p-3 hover:border-foreground/50 active:cursor-grabbing",
+                        "cursor-grab rounded-lg border border-line bg-card p-3 hover:border-foreground/50 active:cursor-grabbing",
                         dragId === c.id && "opacity-40",
                         (overdue || noFollowUp) && "border-l-[3px] border-l-destructive"
                       )}

@@ -13,5 +13,5 @@ export const metadata: Metadata = {
 };
 
 export default function AdminRootLayout({ children }: { children: React.ReactNode }) {
-  return <HtmlDocument lang="fr">{children}</HtmlDocument>;
+  return <HtmlDocument lang="fr" private>{children}</HtmlDocument>;
 }

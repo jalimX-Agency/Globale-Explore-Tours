@@ -13,7 +13,7 @@ const TONES: Record<ChipTone, string> = {
 /** Small status pill. Tints are token + alpha so they stay consistent everywhere. */
 export function Chip({ tone = "neutral", className, children }: { tone?: ChipTone; className?: string; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex h-5 items-center rounded-[2px] px-1.5 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase", TONES[tone], className)}>
+    <span className={cn("inline-flex h-5 items-center rounded-full px-1.5 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase", TONES[tone], className)}>
       {children}
     </span>
   );

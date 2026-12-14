@@ -146,6 +146,47 @@ class ApiTest extends TestCase
         $this->assertArrayNotHasKey('my_commission_cents', $res->json());
     }
 
+    public function test_dashboard_counts_match_the_requests(): void
+    {
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr']);
+        // nouveau (no follow-up), a_contacter (follow-up planned), gagne (closed, no follow-up: not an alert)
+        TravelRequest::create(['contact_id' => $c->id, 'stage' => 'nouveau']);
+        TravelRequest::create(['contact_id' => $c->id, 'stage' => 'a_contacter', 'next_follow_up_at' => now()->addDay()]);
+        TravelRequest::create(['contact_id' => $c->id, 'stage' => 'gagne']);
+
+        Sanctum::actingAs($admin);
+        $res = $this->getJson('/api/dashboard')->assertOk();
+
+        $this->assertSame(2, $res->json('active_prospects'));
+        $this->assertSame(1, $res->json('missing_follow_up'));
+        $counts = collect($res->json('by_stage'))->pluck('count', 'value');
+        $this->assertSame(1, $counts['nouveau']);
+        $this->assertSame(1, $counts['a_contacter']);
+        $this->assertSame(1, $counts['gagne']);
+        $this->assertSame(0, $counts['perdu']);
+    }
+
+    public function test_token_last_used_is_not_rewritten_on_every_request(): void
+    {
+        $u = $this->user(Role::Direction, 'mourad@get.fr');
+        $token = $u->createToken('t')->plainTextToken;
+
+        $this->withToken($token)->getJson('/api/dashboard')->assertOk();
+        $first = $u->tokens()->first()->last_used_at;
+        $this->assertNotNull($first);
+
+        $this->travel(2)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/dashboard')->assertOk();
+        $this->assertTrue($u->tokens()->first()->last_used_at->equalTo($first), 'written again within 5 minutes');
+
+        $this->travel(10)->minutes();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/dashboard')->assertOk();
+        $this->assertTrue($u->tokens()->first()->last_used_at->greaterThan($first), 'stale value must refresh');
+    }
+
     public function test_tasks_are_private_to_their_owner(): void
     {
         $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);

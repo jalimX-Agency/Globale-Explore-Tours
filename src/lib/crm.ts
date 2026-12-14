@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { decode } from "next-auth/jwt";
 import { redirect } from "next/navigation";
@@ -15,14 +16,15 @@ export class CrmApiError extends Error {
   }
 }
 
-async function getCrmToken(): Promise<string | null> {
+// cache(): a page that makes several CRM calls decodes the encrypted cookie once per request, not once per call.
+const getCrmToken = cache(async (): Promise<string | null> => {
   const jar = await cookies();
   const raw =
     jar.get("__Secure-next-auth.session-token")?.value ?? jar.get("next-auth.session-token")?.value;
   if (!raw) return null;
   const jwt = await decode({ token: raw, secret: process.env.NEXTAUTH_SECRET! });
   return (jwt?.crmToken as string | undefined) ?? null;
-}
+});
 
 export async function crmFetch<T>(path: string, init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {}): Promise<T> {
   const base = process.env.CRM_API_URL;

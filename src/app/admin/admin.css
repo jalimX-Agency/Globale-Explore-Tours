@@ -35,7 +35,7 @@
   --line: var(--color-line-subtle);
   --line-strong: var(--color-line-input);
   --sunken: var(--color-surface-sunken);
-  --radius: 3px;
+  --radius: 10px;
 
   --sidebar: var(--color-surface-inverse);
   --sidebar-foreground: var(--color-text-inverse);

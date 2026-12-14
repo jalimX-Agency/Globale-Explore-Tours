@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils"
 // A tag, not a pill: rectangular, 1-2px corners, small uppercase tracked text (the same voice as
 // the buttons). Status colours come from the system's status tokens, never ad-hoc hues.
 const badgeVariants = cva(
-  "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 rounded-[2px] border border-transparent px-1.5 text-[10px] leading-none font-semibold tracking-[0.08em] whitespace-nowrap uppercase [&>svg]:pointer-events-none [&>svg]:size-3!",
+  "inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 rounded-full border border-transparent px-1.5 text-[10px] leading-none font-semibold tracking-[0.08em] whitespace-nowrap uppercase [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       variant: {

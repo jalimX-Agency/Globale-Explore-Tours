@@ -65,7 +65,7 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "relative flex h-9 items-center gap-2.5 rounded-[2px] px-2.5 text-[13px] transition-colors",
+        "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors",
         collapsed && "justify-center px-0",
         active
           ? "bg-white/10 font-semibold text-white"
