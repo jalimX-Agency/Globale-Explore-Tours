@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { Button } from "@/components/ui/button";
+import { Button } from "@/components/admin/ui/button";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { ExperiencesTable } from "./experiences-table";
@@ -27,7 +27,7 @@ export default async function ExperiencesListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Expériences" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Expériences" }]} />
       <PageHeader
         title="Expériences"
         description={`${experienceTypes.length} expériences`}

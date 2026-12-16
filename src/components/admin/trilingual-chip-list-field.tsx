@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
-import { FormField, FormItem, FormControl } from "@/components/ui/form";
+import { FormField, FormItem, FormControl } from "@/components/admin/ui/form";
 import { useLang, LANG_SUFFIX } from "@/components/admin/lang-context";
 import { cn } from "@/lib/utils";
 

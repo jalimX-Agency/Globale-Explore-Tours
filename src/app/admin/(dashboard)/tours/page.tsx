@@ -30,7 +30,7 @@ export default async function ToursListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Voyages" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Voyages" }]} />
       <PageHeader
         title="Voyages"
         description={`${tours.length} voyages au catalogue`}

@@ -3,9 +3,9 @@
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Search, ChevronLeft, ChevronRight } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Button } from "@/components/ui/button";
+import { Input } from "@/components/admin/ui/input";
+import { Checkbox } from "@/components/admin/ui/checkbox";
+import { Button } from "@/components/admin/ui/button";
 import { toggleTourTravelerType } from "./actions";
 
 export type TripOption = {

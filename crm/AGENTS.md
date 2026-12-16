@@ -1,0 +1,16 @@
+# GET CRM (Laravel 13)
+
+CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.js (dossier `crm/`, hors du build Vercel).
+
+- Cahier des charges et décisions validées : `C:\Users\pc\Documents\JalimX\clients\Globale explore tours\crm\` (les décisions priment sur le .docx).
+- Règles de gestion RG1–RG30 : implémentées dans `app/Models`, `app/Services`, `app/Policies` ; chaque règle sensible a un test dans `tests/Feature`.
+- Montants en centimes (entiers), jamais de flottant. Droits vérifiés côté serveur (Policies + `scopeVisibleTo`).
+- Tests : `php artisan test`. Dev local : SQLite ; production prévue : PostgreSQL sur Railway (UE).
+- Ne jamais lire ni copier les fichiers sensibles du dossier administratif (identifiants, RIB).
+
+## Intégration avec le tableau de bord Next.js
+- Le CRM n'a pas d'interface propre : c'est une **API JSON** (`routes/api.php`, Sanctum). L'interface vit dans l'admin Next.js, section `/admin/crm` (`src/app/admin/(crm)`).
+- Connexion unique : `src/lib/auth.ts` essaie le compte du site (Prisma) et le compte CRM (Laravel) avec le même email + mot de passe. Le jeton Laravel reste dans le cookie JWT chiffré ; il n'est jamais envoyé au navigateur (`src/lib/crm.ts`, appels côté serveur uniquement).
+- Les comptes « CRM seul » (apporteurs) ont le rôle `crm` : `isCrmOnly()` les exclut de toutes les actions du site et redirige `/admin` vers `/admin/crm`.
+- Variable à définir côté Next (Vercel + local) : `CRM_API_URL` (ex. `http://127.0.0.1:8000` en local).
+- Données de test locales : `CRM_SEED_PASSWORD=... CRM_SEED_DEMO=1 php artisan migrate:fresh --seed` (refuse de tourner sans mot de passe, ne crée pas de fausses fiches en production).

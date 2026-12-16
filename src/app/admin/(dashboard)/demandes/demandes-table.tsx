@@ -4,9 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Trash2, Mail, Phone, Route, MessageSquare, Info } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/admin/ui/badge";
+import { Button } from "@/components/admin/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogFooter, DialogTitle } from "@/components/admin/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -17,7 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
   AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
+} from "@/components/admin/ui/alert-dialog";
 import { DataTable } from "@/components/admin/data-table";
 import { TrustpilotInviteButton } from "@/components/admin/trustpilot-invite-button";
 import { BookingStatusForm } from "./booking-status-form";

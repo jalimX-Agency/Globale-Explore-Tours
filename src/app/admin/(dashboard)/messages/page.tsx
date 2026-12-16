@@ -28,7 +28,7 @@ export default async function MessagesListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Tableau de bord", href: "/admin" }, { label: "Messages" }]} />
+      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Messages" }]} />
       <PageHeader
         title="Messages"
         description={
