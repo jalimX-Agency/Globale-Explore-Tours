@@ -187,6 +187,40 @@ class ApiTest extends TestCase
         $this->assertTrue($u->tokens()->first()->last_used_at->greaterThan($first), 'stale value must refresh');
     }
 
+    public function test_contact_list_filters_counts_and_marks_clients(): void
+    {
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $client = Contact::create(['last_name' => 'Client', 'email' => 'c@a.fr']);
+        TripFile::create(['reference' => 'GE-20260101-0009', 'contact_id' => $client->id, 'status' => 'confirme', 'total_cents' => 100]);
+        $prospect = Contact::create(['last_name' => 'Prospect', 'email' => 'p@a.fr']);
+        TravelRequest::create(['contact_id' => $prospect->id, 'stage' => 'nouveau', 'destination' => 'Japon']);
+        Contact::create(['last_name' => 'Autre', 'phone' => '+212600000001']);
+
+        Sanctum::actingAs($admin);
+        $res = $this->getJson('/api/contacts')->assertOk();
+        $this->assertSame(['all' => 3, 'prospects' => 1, 'clients' => 1, 'sans_relance' => 1], $res->json('meta.counts'));
+        $this->assertSame('client', collect($res->json('data'))->firstWhere('id', $client->id)['state']);
+
+        $this->getJson('/api/contacts?filter=prospects')->assertJsonCount(1, 'data')->assertJsonPath('data.0.destination', 'Japon');
+        $this->getJson('/api/contacts?filter=clients')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $client->id);
+        // a text search must not match every record that has a phone number
+        $this->getJson('/api/contacts?q=prosp')->assertJsonCount(1, 'data');
+    }
+
+    public function test_contact_history_shows_stage_moves_without_raw_values(): void
+    {
+        $admin = $this->user(Role::Direction, 'mourad@get.fr');
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr']);
+        Sanctum::actingAs($admin);
+        $id = $this->postJson('/api/requests', ['contact_id' => $c->id])->json('id');
+        $this->postJson("/api/requests/$id/stage", ['stage' => 'a_contacter'])->assertOk();
+
+        $history = $this->getJson("/api/contacts/{$c->id}")->assertOk()->json('history');
+        $this->assertSame('request.stage', $history[0]['action']);
+        $this->assertSame(['Nouveau', 'À contacter'], [$history[0]['from'], $history[0]['to']]);
+        $this->assertSame(['id', 'action', 'by', 'at', 'from', 'to'], array_keys($history[0]));
+    }
+
     public function test_tasks_are_private_to_their_owner(): void
     {
         $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);

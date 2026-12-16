@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ContactSource;
+use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Contact;
+use App\Models\TravelRequest;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -37,31 +40,54 @@ class ContactController extends Controller
         $this->authorize('viewAny', Contact::class);
         $q = trim((string) $request->query('q', ''));
 
-        $query = Contact::query()->visibleTo($request->user())->whereNull('archived_at')
-            ->with(['travelRequests' => fn ($r) => $r->latest()])
+        $filter = (string) $request->query('filter', '');
+        $closed = ['gagne', 'perdu'];
+        $won = ['confirme', 'solde', 'termine'];
+        $scopes = [
+            'prospects' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->whereNotIn('stage', $closed))
+                ->whereDoesntHave('tripFiles', fn ($f) => $f->whereIn('status', $won)),
+            'clients' => fn ($b) => $b->whereHas('tripFiles', fn ($f) => $f->whereIn('status', $won)),
+            // RG8 : un prospect actif sans prochaine relance.
+            'sans_relance' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->missingFollowUp()),
+        ];
+
+        $base = Contact::query()->visibleTo($request->user())->whereNull('archived_at')
             ->when($q !== '', fn ($b) => $b->where(function ($w) use ($q) {
                 $like = '%'.str_replace(['%', '_'], ['\%', '\_'], mb_strtolower($q)).'%';
+                $digits = preg_replace('/\D+/', '', $q);
                 $w->whereRaw('lower(last_name) like ?', [$like])
                     ->orWhereRaw('lower(coalesce(first_name, \'\')) like ?', [$like])
                     ->orWhere('email_normalized', 'like', $like)
-                    ->orWhere('phone_e164', 'like', '%'.preg_replace('/\D+/', '', $q).'%')
                     ->orWhereRaw('lower(coalesce(country, \'\')) like ?', [$like]);
-            }))
-            ->latest('id');
+                // Sans chiffres, « %% » correspondrait à tous les téléphones.
+                if ($digits !== '') {
+                    $w->orWhere('phone_e164', 'like', '%'.$digits.'%');
+                }
+            }));
 
-        $page = $query->paginate(25);
+        $counts = ['all' => (clone $base)->count()];
+        foreach ($scopes as $key => $scope) {
+            $counts[$key] = $scope(clone $base)->count();
+        }
+
+        $page = (isset($scopes[$filter]) ? $scopes[$filter](clone $base) : $base)
+            ->with(['travelRequests' => fn ($r) => $r->latest()])
+            ->withExists(['tripFiles as is_client' => fn ($f) => $f->whereIn('status', $won)])
+            ->latest('id')->paginate(25);
 
         return [
             'data' => $page->getCollection()->map(function (Contact $c) {
                 $open = $c->travelRequests->first(fn ($r) => $r->stage->isActive());
 
                 return self::payload($c) + [
-                    'state' => $open ? 'prospect' : 'contact',
+                    'state' => $c->is_client ? 'client' : ($open ? 'prospect' : 'contact'),
                     'stage' => $open?->stage->value,
+                    'stage_label' => $open?->stage->label(),
+                    'destination' => $open?->destination,
                     'next_follow_up_at' => $open?->next_follow_up_at?->toIso8601String(),
                 ];
             })->values(),
-            'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+            'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts],
         ];
     }
 
@@ -118,7 +144,34 @@ class ContactController extends Controller
         return self::payload($contact) + [
             'state' => $contact->state(),
             'requests' => $contact->travelRequests->map(fn ($r) => TravelRequestController::payload($r))->values(),
+            'history' => self::history($contact),
         ];
+    }
+
+    /**
+     * Activité de la fiche et de ses demandes. Volontairement réduite (qui, quoi, quand, étapes) :
+     * les valeurs avant/après et les adresses IP du journal ne sortent pas de l'API.
+     */
+    private static function history(Contact $contact): array
+    {
+        $contactType = $contact->getMorphClass();
+        $requestType = (new TravelRequest)->getMorphClass();
+
+        $logs = ActivityLog::query()
+            ->where(fn ($q) => $q
+                ->where(fn ($w) => $w->where('subject_type', $contactType)->where('subject_id', $contact->id))
+                ->orWhere(fn ($w) => $w->where('subject_type', $requestType)->whereIn('subject_id', $contact->travelRequests->pluck('id'))))
+            ->latest('id')->limit(20)->get();
+        $names = User::query()->whereIn('id', $logs->pluck('user_id')->filter()->unique())->pluck('name', 'id');
+
+        return $logs->map(fn (ActivityLog $l) => [
+            'id' => $l->id,
+            'action' => $l->action,
+            'by' => $names[$l->user_id] ?? null,
+            'at' => $l->created_at?->toIso8601String(),
+            'from' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->before['stage'] ?? '')?->label() : null,
+            'to' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->after['stage'] ?? '')?->label() : null,
+        ])->all();
     }
 
     public function update(Request $request, Contact $contact)

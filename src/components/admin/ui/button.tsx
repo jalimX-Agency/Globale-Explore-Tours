@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 // Admin button. Mirrors the public site's buttons: small uppercase label, wide tracking, 2-3px
 // corners. `accent` is the logo red — at most ONE per view (the page's main call to action);
 // `default` is ink; everything else is quieter.
-const buttonVariants = cva(
+const variants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md border border-transparent text-[11.5px] leading-none font-semibold tracking-[0.1em] whitespace-nowrap uppercase transition-colors outline-none select-none " +
     "focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background " +
     "disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
@@ -35,6 +35,12 @@ const buttonVariants = cva(
     defaultVariants: { variant: "default", size: "default" },
   }
 )
+
+// Always merged through cn(): this is also used directly on <Link>/<a>, where plain concatenation
+// let the base `border-transparent` beat the outline border (conflicts need tailwind-merge).
+function buttonVariants(props?: Parameters<typeof variants>[0]) {
+  return cn(variants(props))
+}
 
 function Button({
   className,

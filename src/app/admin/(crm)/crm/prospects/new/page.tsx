@@ -11,7 +11,7 @@ export default async function NewProspectPage() {
   return (
     <div className="space-y-6">
       <AdminBreadcrumb items={[{ label: "CRM", href: "/admin/crm" }, { label: "Prospects & clients", href: "/admin/crm/prospects" }, { label: "Nouveau" }]} />
-      <PageHeader title="Nouveau prospect" description="Saisie rapide : moins de 30 secondes" />
+      <PageHeader title="Nouveau prospect" description="Seuls le nom et un moyen de contact sont obligatoires" />
       <NewContactForm isAdmin={isAdmin} />
     </div>
   );

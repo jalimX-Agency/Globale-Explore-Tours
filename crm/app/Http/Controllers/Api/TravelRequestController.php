@@ -91,7 +91,7 @@ class TravelRequestController extends Controller
             'destination' => ['nullable', 'string', 'max:255'],
             'budget_cents' => ['nullable', 'integer', 'min:0'],
             'desired_start' => ['nullable', 'date'],
-            'desired_end' => ['nullable', 'date'],
+            'desired_end' => ['nullable', 'date', Rule::when($request->filled('desired_start'), 'after_or_equal:desired_start')],
             'travelers_count' => ['nullable', 'integer', 'min:1', 'max:200'],
             'next_follow_up_at' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:5000'],

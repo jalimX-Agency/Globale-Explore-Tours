@@ -4,50 +4,115 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 
-export type FormState = { error?: string; duplicate?: boolean; duplicateId?: number | null };
+export type FormState = { ok?: boolean; error?: string; duplicate?: boolean; duplicateId?: number | null };
 
 const str = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
   return v === "" ? null : v;
 };
 
+/** "YYYY-MM-DD 09:00", `days` from today: the value behind the one-click follow-up buttons. */
+function inDays(days: number): string {
+  const d = new Date(Date.now() + days * 86_400_000);
+  return `${d.toISOString().slice(0, 10)} 09:00`;
+}
+
+/** Euros typed by a person ("2 500", "2500,50") to the integer cents the API stores. */
+function cents(f: FormData, k: string): number | null {
+  const v = str(f, k)?.replace(/\s/g, "").replace(",", ".");
+  const n = v ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
+}
+
+const requestFields = (f: FormData) => ({
+  destination: str(f, "destination"),
+  travelers_count: Number(f.get("travelers_count")) || null,
+  budget_cents: cents(f, "budget"),
+  desired_start: str(f, "desired_start"),
+  desired_end: str(f, "desired_end"),
+  notes: str(f, "notes"),
+});
+
+function formError(e: unknown): FormState {
+  if (!(e instanceof CrmApiError)) throw e;
+  if (e.status === 409) return { error: e.message, duplicate: true, duplicateId: (e.body?.duplicate_id as number | null) ?? null };
+  const errors = (e.body?.errors ?? {}) as Record<string, string[]>;
+  return { error: Object.values(errors)[0]?.[0] ?? e.message };
+}
+
+const contactFields = (f: FormData) => ({
+  civility: str(f, "civility"),
+  first_name: str(f, "first_name"),
+  last_name: str(f, "last_name"),
+  email: str(f, "email"),
+  phone: str(f, "phone"),
+  whatsapp: f.get("same_whatsapp") === "1" ? str(f, "phone") : str(f, "whatsapp"),
+  country: str(f, "country"),
+  nationality: str(f, "nationality"),
+  language: str(f, "language") ?? "fr",
+});
+
 export async function createContact(_: FormState, f: FormData): Promise<FormState> {
   let id: number;
   try {
-    const body = {
-      civility: str(f, "civility"),
-      first_name: str(f, "first_name"),
-      last_name: str(f, "last_name"),
-      email: str(f, "email"),
-      phone: str(f, "phone"),
-      country: str(f, "country"),
-      language: str(f, "language") ?? "fr",
-      force: f.get("force") === "1",
-    };
-    const created = await crmFetch<{ id: number }>("/contacts", { method: "POST", body });
+    const source = str(f, "source");
+    const created = await crmFetch<{ id: number }>("/contacts", {
+      method: "POST",
+      body: { ...contactFields(f), ...(source ? { source } : {}), force: f.get("force") === "1" },
+    });
     id = created.id;
-    if (f.get("with_request") === "1") {
-      await crmFetch("/requests", { method: "POST", body: { contact_id: id, destination: str(f, "destination") } });
-    }
   } catch (e) {
-    if (e instanceof CrmApiError) {
-      if (e.status === 409) return { error: e.message, duplicate: true, duplicateId: (e.body?.duplicate_id as number | null) ?? null };
-      if (e.status === 422) {
-        const errors = (e.body?.errors ?? {}) as Record<string, string[]>;
-        return { error: Object.values(errors)[0]?.[0] ?? e.message };
-      }
-      return { error: e.message };
+    return formError(e);
+  }
+  if (f.get("with_request") === "1") {
+    try {
+      await crmFetch("/requests", {
+        method: "POST",
+        body: { contact_id: id, ...requestFields(f), next_follow_up_at: inDays(Number(f.get("follow_up")) || 1) },
+      });
+    } catch (e) {
+      // The contact exists now: staying on the form would make a retry look like a duplicate.
+      const reason = encodeURIComponent(`Fiche enregistrée, mais pas la demande : ${formError(e).error}`);
+      redirect(`/admin/crm/prospects/${id}?erreur=${reason}`);
     }
-    throw e;
   }
   redirect(`/admin/crm/prospects/${id}`);
 }
 
+export async function updateContact(id: number, _: FormState, f: FormData): Promise<FormState> {
+  try {
+    await crmFetch(`/contacts/${id}`, { method: "PATCH", body: contactFields(f) });
+  } catch (e) {
+    return formError(e);
+  }
+  revalidatePath(`/admin/crm/prospects/${id}`);
+  return { ok: true };
+}
+
+export async function updateRequest(contactId: number, requestId: number, _: FormState, f: FormData): Promise<FormState> {
+  try {
+    await crmFetch(`/requests/${requestId}`, { method: "PATCH", body: requestFields(f) });
+  } catch (e) {
+    return formError(e);
+  }
+  revalidatePath(`/admin/crm/prospects/${contactId}`);
+  return { ok: true };
+}
+
+export async function followUpIn(contactId: number, requestId: number, days: number): Promise<void> {
+  await crmFetch(`/requests/${requestId}`, { method: "PATCH", body: { next_follow_up_at: inDays(days) } });
+  revalidatePath(`/admin/crm/prospects/${contactId}`);
+}
+
 export async function createRequest(contactId: number, f: FormData) {
-  await crmFetch("/requests", {
-    method: "POST",
-    body: { contact_id: contactId, destination: str(f, "destination"), travelers_count: Number(f.get("travelers_count")) || null },
-  });
+  try {
+    await crmFetch("/requests", {
+      method: "POST",
+      body: { contact_id: contactId, ...requestFields(f) },
+    });
+  } catch (e) {
+    redirect(`/admin/crm/prospects/${contactId}?erreur=${encodeURIComponent(formError(e).error ?? "")}`);
+  }
   revalidatePath(`/admin/crm/prospects/${contactId}`);
 }
 
