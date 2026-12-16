@@ -1,11 +1,8 @@
 import { NextAuthOptions, type Session } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { db } from "@/lib/db";
-import bcrypt from "bcryptjs";
-
 type CrmRole = "direction" | "tech_admin" | "apporteur";
 
-/** Calls the Laravel CRM login. Best effort: a CRM outage must never lock site admins out. */
+/** Calls the Laravel login, the only place accounts and passwords are checked. */
 async function crmLogin(email: string, password: string) {
   const base = process.env.CRM_API_URL;
   if (!base) return null;
@@ -26,10 +23,10 @@ async function crmLogin(email: string, password: string) {
 }
 
 /**
- * Login is shared between two account stores: the website console (Prisma `User`) and the CRM
- * (Laravel). Someone may have either or both; the same email + password unlocks both.
- *  - role "admin": website console access (existing behaviour, unchanged).
- *  - role "crm":   CRM only (apporteurs) — locked out of every site-admin page and action.
+ * The CRM database (Laravel, on Railway) is the only source of truth for accounts. The website's
+ * own Prisma `User` table is no longer read.
+ *  - role "admin": direction and technical admin — website console and CRM.
+ *  - role "crm":   apporteurs — CRM only, locked out of every site-admin page and action.
  * The Laravel API token stays in the encrypted JWT cookie and is never sent to the browser.
  */
 export const authOptions: NextAuthOptions = {
@@ -40,22 +37,16 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
-        let site: { id: string; email: string; name: string; role: string } | null = null;
-        const user = await db.user.findUnique({ where: { email: credentials.email } });
-        if (user && (await bcrypt.compare(credentials.password, user.password))) {
-          site = { id: user.id, email: user.email, name: user.name, role: user.role };
-        }
-
-        const crm = await crmLogin(credentials.email, credentials.password);
-        if (!site && !crm) return null;
+        const crm = await crmLogin(credentials.email.trim(), credentials.password);
+        if (!crm) return null;
 
         return {
-          id: site?.id ?? `crm-${crm!.user.id}`,
-          email: site?.email ?? crm!.user.email,
-          name: site?.name ?? crm!.user.name,
-          role: site ? site.role : "crm",
-          crmToken: crm?.token,
-          crmRole: crm?.user.role,
+          id: String(crm.user.id),
+          email: crm.user.email,
+          name: crm.user.name,
+          role: crm.user.role === "apporteur" ? "crm" : "admin",
+          crmToken: crm.token,
+          crmRole: crm.user.role,
         };
       },
     }),
@@ -70,6 +61,8 @@ export const authOptions: NextAuthOptions = {
         token.crmToken = u.crmToken;
         token.crmRole = u.crmRole;
       }
+      // A session opened before the CRM became the only account store has no CRM token: end it.
+      if (!token.crmToken) throw new Error("Session expirée, reconnectez-vous.");
       return token;
     },
     session({ session, token }) {

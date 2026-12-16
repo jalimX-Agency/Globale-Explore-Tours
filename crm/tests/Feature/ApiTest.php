@@ -221,6 +221,33 @@ class ApiTest extends TestCase
         $this->assertSame(['id', 'action', 'by', 'at', 'from', 'to'], array_keys($history[0]));
     }
 
+    public function test_password_change_needs_the_current_one_and_signs_out_other_devices(): void
+    {
+        $u = $this->user(Role::Direction, 'admin@get.fr');
+        $u->update(['password' => 'ancien-mot-de-passe']);
+        $other = $u->createToken('autre')->accessToken;
+        $token = $u->createToken('ici')->plainTextToken;
+        $body = ['current_password' => 'faux', 'password' => 'nouveau-mot-de-passe', 'password_confirmation' => 'nouveau-mot-de-passe'];
+
+        $this->withToken($token)->putJson('/api/me/password', $body)->assertStatus(422);
+        $this->withToken($token)->putJson('/api/me/password', ['current_password' => 'ancien-mot-de-passe'] + $body)->assertNoContent();
+
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('nouveau-mot-de-passe', $u->fresh()->password));
+        $this->assertNull($u->tokens()->find($other->id));
+        $this->assertSame(1, $u->tokens()->count());
+    }
+
+    public function test_ensure_admin_creates_once_and_never_resets_the_password(): void
+    {
+        putenv('CRM_ADMIN_PASSWORD=premier-mot-de-passe');
+        $this->artisan('crm:ensure-admin')->assertSuccessful();
+        $hash = User::where('email', 'admin@globaleexploretours.com')->value('password');
+        putenv('CRM_ADMIN_PASSWORD=autre-mot-de-passe-long');
+        $this->artisan('crm:ensure-admin')->assertSuccessful();
+        $this->assertSame($hash, User::where('email', 'admin@globaleexploretours.com')->value('password'));
+        putenv('CRM_ADMIN_PASSWORD');
+    }
+
     public function test_tasks_are_private_to_their_owner(): void
     {
         $anais = $this->user(Role::Apporteur, 'anais@get.fr', true);

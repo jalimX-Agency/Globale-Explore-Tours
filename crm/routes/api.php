@@ -12,6 +12,7 @@ Route::post('/auth/login', [AuthController::class, 'login']);
 Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
+    Route::put('/me/password', [AuthController::class, 'password'])->middleware('throttle:5,15');
 
     Route::get('/dashboard', DashboardController::class);
 

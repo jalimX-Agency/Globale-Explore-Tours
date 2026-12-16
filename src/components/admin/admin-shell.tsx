@@ -238,7 +238,12 @@ export function AdminShell({
         </nav>
 
         <div className="border-t border-sidebar-border p-3">
-          <div className={cn("flex items-center gap-2.5 rounded-lg px-1 py-1.5", compact && "justify-center")}>
+          <Link
+            href="/admin/profil"
+            aria-label="Mon profil"
+            aria-current={pathname === "/admin/profil" ? "page" : undefined}
+            className={cn("flex items-center gap-2.5 rounded-lg px-1 py-1.5 outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/60 aria-[current=page]:bg-white/10", compact && "justify-center")}
+          >
             <span
               className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white text-foreground"
               title={compact ? userEmail : undefined}
@@ -248,10 +253,10 @@ export function AdminShell({
             {!compact && (
               <div className="min-w-0 flex-1 leading-tight">
                 <div className="truncate text-xs font-medium text-white">{userEmail}</div>
-                <div className="text-xs text-white/50">{roleLabel}</div>
+                <div className="text-xs text-white/50">{roleLabel} · Mon profil</div>
               </div>
             )}
-          </div>
+          </Link>
           <Button
             variant="ghost"
             size="sm"

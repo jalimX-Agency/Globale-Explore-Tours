@@ -34,7 +34,8 @@ class DatabaseSeeder extends Seeder
 
         $apporteurs = [];
         foreach ($accounts as [$name, $email, $role, $isApporteur]) {
-            $user = User::updateOrCreate(['email' => $email], ['name' => $name, 'password' => $password, 'role' => $role, 'active' => true]);
+            // firstOrCreate: seeding again must never reset a password someone has since changed.
+            $user = User::firstOrCreate(['email' => $email], ['name' => $name, 'password' => $password, 'role' => $role, 'active' => true]);
             if ($isApporteur) {
                 $apporteurs[$email] = Apporteur::firstOrCreate(['user_id' => $user->id], ['name' => $name, 'started_on' => now()]);
             }

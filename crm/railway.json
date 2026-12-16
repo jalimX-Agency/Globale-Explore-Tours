@@ -1,7 +1,7 @@
 {
   "$schema": "https://railway.com/railway.schema.json",
   "deploy": {
-    "preDeployCommand": ["php artisan migrate --force"],
+    "preDeployCommand": ["/bin/sh -c \"php artisan migrate --force && php artisan crm:ensure-admin\""],
     "healthcheckPath": "/up",
     "restartPolicyType": "ON_FAILURE",
     "restartPolicyMaxRetries": 5
