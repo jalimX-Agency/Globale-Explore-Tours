@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { FormField, FormItem, FormControl } from "@/components/admin/ui/form";
-import { useLang, LANG_SUFFIX } from "@/components/admin/lang-context";
+import { useLang, LANG_SUFFIX, type Lang } from "@/components/admin/lang-context";
 import { cn } from "@/lib/utils";
 
 // Sibling of <TrilingualField> for the same comma-joined-string fields (e.g. Tour.includes)
@@ -13,13 +13,17 @@ export function TrilingualChipListField({
   control,
   baseName,
   label,
+  lang: fixedLang,
 }: {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   control: any;
   baseName: string;
   label: string;
+  /** Pins the field to one language, for side-by-side layouts. */
+  lang?: Lang;
 }) {
-  const { lang } = useLang();
+  const page = useLang();
+  const lang = fixedLang ?? page.lang;
   const name = `${baseName}${LANG_SUFFIX[lang]}`;
   const [draft, setDraft] = useState("");
 

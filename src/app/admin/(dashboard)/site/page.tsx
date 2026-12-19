@@ -1,91 +1,133 @@
 import Link from "next/link";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { db } from "@/lib/db";
-import { Card, CardContent } from "@/components/admin/ui/card";
 import { PageHeader } from "@/components/admin/page-header";
-import { MapPin, Globe2, Route, ArrowUpRight, CalendarCheck, Mail } from "lucide-react";
+import { Kpi } from "@/components/admin/ds/kpi";
+import { Panel } from "@/components/admin/ds/panel";
+import { buttonVariants } from "@/components/admin/ui/button";
+
+const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+const FOCUS = "rounded-xl focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
 export default async function AdminDashboardPage() {
-  const [destinationCount, regionCount, tourCount, pendingBookingCount, unreadMessageCount] = await Promise.all([
+  const [destinations, regions, tours, pendingCount, unreadCount, pending, unread] = await Promise.all([
     db.destination.count(),
     db.region.count(),
     db.tour.count(),
     db.booking.count({ where: { status: "pending" } }),
     db.contactMessage.count({ where: { read: false } }),
+    db.booking.findMany({
+      where: { status: "pending" },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, firstName: true, lastName: true, createdAt: true, tour: { select: { name: true } } },
+    }),
+    db.contactMessage.findMany({
+      where: { read: false },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, name: true, subject: true, createdAt: true },
+    }),
   ]);
 
-  const contentStats = [
-    { label: "Destinations", value: destinationCount, icon: MapPin, href: "/admin/destinations", iconBg: "bg-emerald-100", iconColor: "text-emerald-600" },
-    { label: "Régions", value: regionCount, icon: Globe2, href: "/admin/regions", iconBg: "bg-sky-100", iconColor: "text-sky-600" },
-    { label: "Voyages", value: tourCount, icon: Route, href: "/admin/destinations", iconBg: "bg-violet-100", iconColor: "text-violet-600" },
-  ];
-
-  const activityStats = [
-    { label: "Demandes en attente", value: pendingBookingCount, icon: CalendarCheck, href: "/admin/demandes", iconBg: "bg-rose-100", iconColor: "text-rose-600" },
-    { label: "Messages non lus", value: unreadMessageCount, icon: Mail, href: "/admin/messages", iconBg: "bg-cyan-100", iconColor: "text-cyan-600" },
+  const content = [
+    { label: "Destinations", value: destinations, href: "/admin/destinations" },
+    { label: "Régions", value: regions, href: "/admin/regions" },
+    { label: "Voyages", value: tours, href: "/admin/destinations" },
   ];
 
   return (
-    <div className="space-y-8">
-      <PageHeader title="Site web public" description="Aperçu rapide du contenu du site." />
+    <div className="space-y-4">
+      <PageHeader
+        title="Site web public"
+        action={
+          <a href="/" target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline" })}>
+            Voir le site
+            <ArrowUpRight className="size-4" aria-hidden />
+          </a>
+        }
+      />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {contentStats.map((stat) => (
-          <StatCard key={stat.label} {...stat} />
-        ))}
+      <div className="grid grid-cols-2 gap-4">
+        <Link href="/admin/demandes" className={`grid ${FOCUS}`}>
+          <Kpi label="Demandes en attente" value={pendingCount} tone={pendingCount > 0 ? "problem" : "neutral"} />
+        </Link>
+        <Link href="/admin/messages" className={`grid ${FOCUS}`}>
+          <Kpi label="Messages non lus" value={unreadCount} tone={unreadCount > 0 ? "problem" : "neutral"} />
+        </Link>
       </div>
 
-      <div className="space-y-3">
-        <h2 className="text-sm font-semibold text-muted-foreground uppercase">À traiter</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {activityStats.map((stat) => (
-            <StatCard key={stat.label} {...stat} highlight={stat.value > 0} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Demandes à traiter">
+          <Queue
+            href="/admin/demandes"
+            empty="Aucune demande en attente."
+            rows={pending.map((b) => ({
+              id: b.id,
+              title: `${b.firstName} ${b.lastName}`,
+              detail: b.tour?.name ?? "Sur mesure",
+              date: day(b.createdAt),
+            }))}
+          />
+        </Panel>
+        <Panel title="Messages à lire">
+          <Queue
+            href="/admin/messages"
+            empty="Aucun message non lu."
+            rows={unread.map((m) => ({ id: m.id, title: m.name, detail: m.subject || "Sans objet", date: day(m.createdAt) }))}
+          />
+        </Panel>
+      </div>
+
+      <Panel title="Contenu en ligne">
+        <ul className="grid grid-cols-3 divide-x divide-line">
+          {content.map((c) => (
+            <li key={c.label}>
+              <Link href={c.href} className={`block px-3 py-1 hover:bg-sunken ${FOCUS}`}>
+                <span className="eyebrow block">{c.label}</span>
+                <span className="font-display text-2xl font-medium tabular-nums">{c.value}</span>
+              </Link>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </Panel>
     </div>
   );
 }
 
-function StatCard({
-  label,
-  value,
-  icon: Icon,
+function Queue({
+  rows,
   href,
-  iconBg,
-  iconColor,
-  highlight = false,
+  empty,
 }: {
-  label: string;
-  value: number;
-  icon: typeof MapPin;
+  rows: { id: string; title: string; detail: string; date: string }[];
   href: string;
-  iconBg: string;
-  iconColor: string;
-  highlight?: boolean;
+  empty: string;
 }) {
+  if (rows.length === 0) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {empty}{" "}
+        <Link href={href} className="font-medium text-foreground underline underline-offset-4">
+          Voir tout
+        </Link>
+      </p>
+    );
+  }
   return (
-    <Link href={href} className="block">
-      <Card className="group/stat transition-shadow hover:shadow-md">
-        <CardContent className="flex items-center justify-between">
-          <div>
-            <div className="text-sm font-medium text-muted-foreground">{label}</div>
-            <div className="mt-1 text-3xl font-semibold tracking-tight text-foreground">{value}</div>
-          </div>
-          <div
-            className={
-              highlight
-                ? "flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-accent text-brand-paper"
-                : `flex size-11 shrink-0 items-center justify-center rounded-full ${iconBg} ${iconColor}`
-            }
-          >
-            <Icon className="size-5" />
-          </div>
-        </CardContent>
-        <div className="flex items-center gap-1 border-t border-border px-(--card-spacing) pt-3 text-xs font-medium text-muted-foreground transition-colors group-hover/stat:text-foreground">
-          Voir le détail
-          <ArrowUpRight className="size-3.5 transition-transform group-hover/stat:translate-x-0.5 group-hover/stat:-translate-y-0.5" />
-        </div>
-      </Card>
-    </Link>
+    <ul className="divide-y divide-line">
+      {rows.map((r) => (
+        <li key={r.id}>
+          <Link href={href} className={`flex items-center gap-3 py-2.5 hover:bg-sunken ${FOCUS}`}>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium">{r.title}</span>
+              <span className="block truncate text-xs text-muted-foreground">{r.detail}</span>
+            </span>
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.date}</span>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -9,7 +9,7 @@ export default async function EditTourPage({ params }: { params: Promise<{ id: s
   const tour = await db.tour.findUnique({
     where: { id },
     include: {
-      destination: { select: { id: true, name: true } },
+      destination: { select: { id: true, name: true, slug: true, regionSlug: true } },
       sections: { orderBy: { order: "asc" } },
       hotels: { orderBy: { order: "asc" } },
       chapters: {

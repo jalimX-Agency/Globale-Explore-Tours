@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Input } from "@/components/admin/ui/input";
 import { Button } from "@/components/admin/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
@@ -37,6 +39,7 @@ export function DataTable<T>({
   pageSizeOptions?: number[];
 }) {
   const clickable = rowHref ?? onRowClick;
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [rawPage, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(pageSizeOptions?.[0] ?? DEFAULT_PAGE_SIZE);
@@ -60,8 +63,8 @@ export function DataTable<T>({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3">
-        <div className="relative max-w-xs flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative min-w-56 max-w-xs flex-1">
           <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={query}
@@ -95,19 +98,23 @@ export function DataTable<T>({
         )}
       </div>
 
-      <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+      <div className="overflow-x-auto rounded-xl border border-line bg-card">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               {columns.map((col) => (
                 <TableHead
                   key={col.header}
-                  className="h-10 bg-muted/60 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+                  className="eyebrow h-10 border-b border-line"
                 >
                   {col.header}
                 </TableHead>
               ))}
-              {clickable && <TableHead className="h-10 w-8 bg-muted/60" />}
+              {clickable && (
+                <TableHead className="h-10 w-10 border-b border-line">
+                  <span className="sr-only">Ouvrir</span>
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -115,8 +122,13 @@ export function DataTable<T>({
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={columns.length + (clickable ? 1 : 0)} className="py-14 text-center">
                   <div className="flex flex-col items-center gap-2 text-muted-foreground">
-                    <Inbox className="size-6" />
+                    <Inbox className="size-6" aria-hidden />
                     <span className="text-sm">Aucun résultat.</span>
+                    {query && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setQuery("")}>
+                        Effacer la recherche
+                      </Button>
+                    )}
                   </div>
                 </TableCell>
               </TableRow>
@@ -125,7 +137,7 @@ export function DataTable<T>({
               <TableRow
                 key={i}
                 className={cnRow(clickable)}
-                onClick={rowHref ? () => (window.location.href = rowHref(row)) : onRowClick ? () => onRowClick(row) : undefined}
+                onClick={rowHref ? () => router.push(rowHref(row)) : onRowClick ? () => onRowClick(row) : undefined}
               >
                 {columns.map((col) => (
                   <TableCell key={col.header} className={col.className}>
@@ -133,8 +145,17 @@ export function DataTable<T>({
                   </TableCell>
                 ))}
                 {clickable && (
-                  <TableCell className="pr-3 text-right">
-                    <ChevronRight className="ml-auto size-4 text-muted-foreground/50 transition-transform group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
+                  <TableCell className="pr-2 text-right" onClick={(e) => e.stopPropagation()}>
+                    {/* The keyboard way in: the row's onClick is mouse-only. */}
+                    {rowHref ? (
+                      <Link href={rowHref(row)} aria-label={`Ouvrir ${getSearchText(row)}`} className={OPEN}>
+                        <ChevronRight className="size-4" aria-hidden />
+                      </Link>
+                    ) : (
+                      <button type="button" onClick={() => onRowClick?.(row)} aria-label={`Ouvrir ${getSearchText(row)}`} className={OPEN}>
+                        <ChevronRight className="size-4" aria-hidden />
+                      </button>
+                    )}
                   </TableCell>
                 )}
               </TableRow>
@@ -144,9 +165,9 @@ export function DataTable<T>({
       </div>
 
       {filtered.length > 0 && (
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground tabular-nums">
               {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, filtered.length)} sur {filtered.length}
             </p>
             {pageSizeOptions && pageSizeOptions.length > 1 && (
@@ -203,8 +224,9 @@ export function DataTable<T>({
   );
 }
 
+const OPEN =
+  "ml-auto inline-flex size-8 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-sunken hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
 function cnRow(clickable: unknown) {
-  return clickable
-    ? "group cursor-pointer focus-visible:bg-muted/50 focus-visible:outline-none"
-    : undefined;
+  return clickable ? "cursor-pointer" : undefined;
 }
