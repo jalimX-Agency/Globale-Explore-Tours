@@ -101,3 +101,25 @@ export const STAGES = [
   { value: "gagne", label: "Gagné" },
   { value: "perdu", label: "Perdu" },
 ] as const;
+
+export type SiteRequest = TravelRequest & {
+  contact_id: number;
+  contact_name: string;
+  contact_email: string | null;
+  contact_phone: string | null;
+  created_at: string;
+};
+
+export type SiteMessage = {
+  id: number;
+  name: string;
+  email: string;
+  phone: string | null;
+  subject: string | null;
+  message: string;
+  read: boolean;
+  contact_id: number | null;
+  received_at: string;
+};
+
+export type SiteMessageList = { data: SiteMessage[]; meta: { total: number; unread: number } };

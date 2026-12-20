@@ -40,15 +40,22 @@ class TravelRequestController extends Controller
         $this->authorize('viewAny', TravelRequest::class);
         $stage = $request->query('stage');
 
-        $page = TravelRequest::query()->visibleTo($request->user())->with('contact:id,first_name,last_name')
+        $source = $request->query('source');
+        $recent = $request->query('sort') === 'recent';
+
+        $page = TravelRequest::query()->visibleTo($request->user())->with('contact:id,first_name,last_name,email,phone')
             ->when($stage, fn ($q) => $q->where('stage', $stage))
+            ->when($source, fn ($q) => $q->where('source', $source))
             ->when($request->boolean('missing_follow_up'), fn ($q) => $q->missingFollowUp())
-            ->orderByRaw('next_follow_up_at is null desc')->orderBy('next_follow_up_at')->latest('id')
+            ->when($recent, fn ($q) => $q->latest(), fn ($q) => $q->orderByRaw('next_follow_up_at is null desc')->orderBy('next_follow_up_at'))
+            ->latest('id')
             ->paginate(min(max((int) $request->query('per_page', 25), 1), 200));
 
         return [
             'data' => $page->getCollection()->map(fn ($r) => self::payload($r) + [
                 'contact_name' => trim(($r->contact->first_name ?? '').' '.$r->contact->last_name),
+                'contact_email' => $r->contact->email,
+                'contact_phone' => $r->contact->phone,
             ])->values(),
             'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ];
@@ -107,6 +114,19 @@ class TravelRequestController extends Controller
         ActivityLog::record('request.updated', $travelRequest, $before, $travelRequest->only(array_keys($data)));
 
         return self::payload($travelRequest);
+    }
+
+    public function destroy(TravelRequest $travelRequest)
+    {
+        $this->authorize('delete', $travelRequest);
+        // Un devis est une pièce commerciale : la demande se classe « Perdu » au lieu de disparaître.
+        if ($travelRequest->quotes()->exists()) {
+            return response()->json(['message' => 'Cette demande a un devis : marquez-la « Perdu ».'], 422);
+        }
+        $travelRequest->delete();
+        ActivityLog::record('request.deleted', $travelRequest);
+
+        return response()->noContent();
     }
 
     public function stage(Request $request, TravelRequest $travelRequest)

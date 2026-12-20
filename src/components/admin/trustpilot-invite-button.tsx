@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import Script from "next/script";
 import { toast } from "sonner";
 import { Star } from "lucide-react";
 import { Button } from "@/components/admin/ui/button";
+import { TRUSTPILOT_SNIPPET } from "@/components/TrustpilotWidget";
 
 declare global {
   interface Window {
-    // Registered globally at page load by TrustpilotWidgetScript (src/components/TrustpilotWidget.tsx).
+    // Registered by the snippet below; the admin does not load it site-wide.
     tp?: (command: string, payload?: Record<string, unknown>) => void;
   }
 }
@@ -41,9 +43,12 @@ export function TrustpilotInviteButton({
   }
 
   return (
-    <Button type="button" variant="outline" size="sm" onClick={handleSend} disabled={sent}>
-      <Star className="size-3.5" />
-      {sent ? "Invitation envoyée" : "Demander un avis Trustpilot"}
-    </Button>
+    <>
+      <Script id="trustpilot-invite" strategy="afterInteractive">{TRUSTPILOT_SNIPPET}</Script>
+      <Button type="button" variant="outline" size="sm" onClick={handleSend} disabled={sent}>
+        <Star className="size-3.5" />
+        {sent ? "Invitation envoyée" : "Demander un avis Trustpilot"}
+      </Button>
+    </>
   );
 }

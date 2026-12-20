@@ -195,10 +195,12 @@ export function ContactHeader({
         <p className="text-sm break-words text-muted-foreground">{[email, phone, date].filter(Boolean).join(" · ")}</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <a href={`mailto:${email}?subject=${encodeURIComponent(subject)}`} className={buttonVariants({ variant: "accent" })}>
-          <Mail />
-          Répondre par email
-        </a>
+        {email && (
+          <a href={`mailto:${email}?subject=${encodeURIComponent(subject)}`} className={buttonVariants({ variant: "accent" })}>
+            <Mail />
+            Répondre par email
+          </a>
+        )}
         {whatsapp && (
           <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className={buttonVariants({ variant: "outline" })}>
             <MessageCircle />

@@ -121,7 +121,7 @@ export async function sendBookingNotificationToAdmin(data: {
     ${emailHeading(name)}
     ${emailDetailTable(rows)}
     ${data.message ? emailParagraph(escapeHtml(data.message).replace(/\n/g, "<br />")) : ""}
-    ${emailButton("Voir dans l'admin", `${BASE_URL}/admin/demandes`)}
+    ${emailButton("Voir dans l'admin", `${BASE_URL}/admin/crm/demandes`)}
   `;
 
   await resend.emails.send({
@@ -151,7 +151,7 @@ export async function sendContactNotification(data: {
     ${emailHeading(escapeHtml(data.subject || "Contact"))}
     ${emailDetailTable(rows)}
     ${emailParagraph(escapeHtml(data.message).replace(/\n/g, "<br />"))}
-    ${emailButton("Voir dans l'admin", `${BASE_URL}/admin/messages`)}
+    ${emailButton("Voir dans l'admin", `${BASE_URL}/admin/crm/messages`)}
   `;
 
   await resend.emails.send({

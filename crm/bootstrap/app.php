@@ -13,7 +13,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['crm.active' => \App\Http\Middleware\EnsureCrmUserActive::class]);
+        $middleware->alias(['crm.active' => \App\Http\Middleware\EnsureCrmUserActive::class, 'intake.key' => \App\Http\Middleware\VerifyIntakeKey::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

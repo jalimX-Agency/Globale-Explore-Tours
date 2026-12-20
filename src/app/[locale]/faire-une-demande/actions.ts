@@ -1,5 +1,8 @@
 "use server";
 
+import { randomUUID } from "crypto";
+import { after } from "next/server";
+import { flushToCrm, QUEUE_PREFIX, requestPayload, sendToCrm } from "@/lib/crm-intake";
 import { db } from "@/lib/db";
 import { sendBookingRequestConfirmation, sendBookingNotificationToAdmin } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -17,35 +20,36 @@ export async function submitBooking(raw: BookingServerValues, honeypot: string) 
 
   const values = bookingServerSchema.parse(raw);
 
-  const booking = await db.booking.create({
-    data: {
-      firstName: values.firstName,
-      lastName: values.lastName,
-      email: values.email,
-      phone: values.phone,
-      tourId: values.tourId || undefined,
-      preferredDate: values.preferredDate ? new Date(values.preferredDate) : undefined,
-      guests: values.guests,
-      children: values.children,
-      duration: values.duration,
-      budget: values.budget,
-      destinationsInterest: values.destinationsInterest,
-      hearAboutUs: values.hearAboutUs,
-      message: values.message,
-      language: values.language,
-    },
-    include: { tour: { select: { name: true, nameEn: true, nameEs: true } } },
-  });
+  const tour = values.tourId
+    ? await db.tour.findUnique({ where: { id: values.tourId }, select: { id: true, name: true, nameEn: true, nameEs: true } })
+    : null;
+  const preferredDate = values.preferredDate ? new Date(values.preferredDate) : null;
+  const request = {
+    firstName: values.firstName,
+    lastName: values.lastName,
+    email: values.email,
+    phone: values.phone,
+    preferredDate,
+    guests: values.guests,
+    children: values.children,
+    duration: values.duration,
+    budget: values.budget,
+    destinationsInterest: values.destinationsInterest,
+    hearAboutUs: values.hearAboutUs,
+    message: values.message,
+    language: values.language,
+  };
 
-  const tourName = booking.tour
-    ? pick(values.language, booking.tour.name, booking.tour.nameEn, booking.tour.nameEs)
-    : undefined;
-  const preferredDateLabel = booking.preferredDate
-    ? booking.preferredDate.toLocaleDateString(values.language)
-    : undefined;
+  // Kept in the CRM; here only if it could not be reached.
+  const id = `${QUEUE_PREFIX}${randomUUID()}`;
+  if (await sendToCrm("requests", requestPayload(id, request, tour?.name))) after(() => flushToCrm());
+  else await db.booking.create({ data: { ...request, id, tourId: tour?.id } });
+
+  const tourName = tour ? pick(values.language, tour.name, tour.nameEn, tour.nameEs) : undefined;
+  const preferredDateLabel = preferredDate?.toLocaleDateString(values.language);
 
   // Notification emails are best-effort — a failed send must never make the customer think
-  // their request was lost when it's already safely in the database.
+  // their request was lost when it's already safely stored.
   await Promise.allSettled([
     sendBookingRequestConfirmation({
       firstName: values.firstName,

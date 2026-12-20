@@ -14,6 +14,11 @@ return [
     |
     */
 
+    // Clé partagée avec le site public (32 caractères minimum).
+    'intake' => [
+        'key' => env('CRM_INTAKE_KEY'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

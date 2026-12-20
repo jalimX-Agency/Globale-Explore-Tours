@@ -1,0 +1,24 @@
+// Server-only: the guard and the loading shared by the two website inboxes.
+import { redirect, unstable_rethrow } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
+
+export async function assertSiteAdmin() {
+  const session = await getServerSession(authOptions);
+  if (!session || isCrmOnly(session) || !hasCrmAccess(session)) throw new Error("Unauthorized");
+}
+
+export async function redirectApporteurs() {
+  if (isCrmOnly(await getServerSession(authOptions))) redirect("/admin/crm");
+}
+
+/** A CRM that is down must show as a notice on the page, not as a crash. */
+export async function settle<T>(work: Promise<T>): Promise<{ data: T; error?: never } | { data?: never; error: string }> {
+  try {
+    return { data: await work };
+  } catch (e) {
+    unstable_rethrow(e); // redirects (expired session) keep working
+    console.error("CRM unavailable", e);
+    return { error: e instanceof Error ? e.message : "erreur inconnue" };
+  }
+}

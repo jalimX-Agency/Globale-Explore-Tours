@@ -1,6 +1,9 @@
 "use server";
 
+import { randomUUID } from "crypto";
+import { after } from "next/server";
 import { db } from "@/lib/db";
+import { flushToCrm, messagePayload, QUEUE_PREFIX, sendToCrm } from "@/lib/crm-intake";
 import { sendContactNotification, sendContactConfirmation } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { contactServerSchema, type ContactServerValues } from "./schema";
@@ -13,10 +16,13 @@ export async function submitContactMessage(raw: ContactServerValues, honeypot: s
 
   const { language, ...values } = contactServerSchema.parse(raw);
 
-  await db.contactMessage.create({ data: values });
+  // Kept in the CRM; here only if it could not be reached.
+  const id = `${QUEUE_PREFIX}${randomUUID()}`;
+  if (await sendToCrm("messages", messagePayload(id, values, { language }))) after(() => flushToCrm());
+  else await db.contactMessage.create({ data: { ...values, id } });
 
   // Notification emails are best-effort — a failed send must never make the sender think
-  // their message was lost when it's already safely in the database.
+  // their message was lost when it's already safely stored.
   await Promise.allSettled([
     sendContactNotification({
       name: values.name,

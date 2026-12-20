@@ -14,3 +14,8 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Les comptes « CRM seul » (apporteurs) ont le rôle `crm` : `isCrmOnly()` les exclut de toutes les actions du site et redirige `/admin` vers `/admin/crm`.
 - Variable à définir côté Next (Vercel + local) : `CRM_API_URL` (ex. `http://127.0.0.1:8000` en local).
 - Données de test locales : `CRM_SEED_PASSWORD=... CRM_SEED_DEMO=1 php artisan migrate:fresh --seed` (refuse de tourner sans mot de passe, ne crée pas de fausses fiches en production).
+
+## Formulaires du site (source unique : ce CRM)
+- Le site envoie à `POST /api/intake/{requests,messages}` avec l'en-tête `X-Intake-Key` (`CRM_INTAKE_KEY`, même valeur des deux côtés).
+- Si l'envoi échoue, le site garde la ligne dans Neon avec un identifiant `q_…`, la renvoie plus tard puis la supprime (`src/lib/crm-intake.ts`).
+- `intake_receipts` mémorise chaque envoi reçu : un renvoi ne crée pas de doublon et ne recrée pas ce qui a été supprimé.
