@@ -2,24 +2,10 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
-import { Badge } from "@/components/admin/ui/badge";
+import { Mail, MailOpen } from "lucide-react";
 import { Button } from "@/components/admin/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/admin/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/admin/ui/alert-dialog";
-import { DataTable } from "@/components/admin/data-table";
-import { MessageReadToggle } from "./message-read-toggle";
-import { deleteMessage } from "./actions";
+import { ContactHeader, DeleteButton, Inbox } from "@/components/admin/inbox";
+import { deleteMessage, setMessageRead } from "./actions";
 
 type Row = {
   id: string;
@@ -33,131 +19,73 @@ type Row = {
   createdAtFull: string;
 };
 
-function Field({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div>
-      <div className="text-xs font-medium text-muted-foreground uppercase">{label}</div>
-      <div className="mt-0.5 text-sm text-foreground">{value}</div>
-    </div>
-  );
-}
-
 export function MessagesTable({ data }: { data: Row[] }) {
-  // Local copy so a read-toggle or delete inside the dialog reflects immediately in the list
-  // behind it, without waiting on a full server round-trip/page revalidation.
+  // Local copy so reading or deleting shows at once, without waiting for the page to reload.
   const [rows, setRows] = useState(data);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const selected = rows.find((r) => r.id === selectedId) ?? null;
+  const patch = (id: string, read: boolean) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, read } : r)));
 
-  async function handleDelete() {
-    if (!selectedId) return;
-    setDeleting(true);
+  async function setRead(id: string, read: boolean) {
+    patch(id, read);
     try {
-      await deleteMessage(selectedId);
-      setRows((prev) => prev.filter((r) => r.id !== selectedId));
+      await setMessageRead(id, read);
+    } catch {
+      patch(id, !read);
+      toast.error("Impossible de mettre à jour le message");
+    }
+  }
+
+  async function remove(id: string) {
+    try {
+      await deleteMessage(id);
+      setRows((prev) => prev.filter((r) => r.id !== id));
       toast.success("Message supprimé");
-      setSelectedId(null);
     } catch {
       toast.error("Impossible de supprimer le message");
-    } finally {
-      setDeleting(false);
     }
   }
 
   return (
-    <>
-      <DataTable
-        data={rows}
-        searchPlaceholder="Rechercher un message..."
-        getSearchText={(m) => `${m.name} ${m.email} ${m.subject}`}
-        onRowClick={(m) => setSelectedId(m.id)}
-        columns={[
-          {
-            header: "De",
-            cell: (m) => (
-              <div className="flex items-center gap-2">
-                {!m.read && <span className="size-1.5 shrink-0 rounded-full bg-brand-accent" aria-label="Non lu" />}
-                <div>
-                  <div className={m.read ? "text-foreground" : "font-semibold text-foreground"}>{m.name}</div>
-                  <div className="text-xs text-muted-foreground">{m.email}</div>
-                </div>
-              </div>
-            ),
-          },
-          {
-            header: "Sujet",
-            cell: (m) => m.subject || <span className="text-muted-foreground">—</span>,
-          },
-          {
-            header: "Statut",
-            cell: (m) =>
-              m.read ? (
-                <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
-                  Lu
-                </Badge>
-              ) : (
-                <Badge variant="outline" className="border-orange-200 bg-orange-50 text-orange-700">
-                  Non lu
-                </Badge>
-              ),
-          },
-          { header: "Reçu le", className: "text-muted-foreground", cell: (m) => m.createdAt },
-        ]}
-      />
-
-      <Dialog open={!!selected} onOpenChange={(open) => !open && setSelectedId(null)}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-          {selected && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{selected.subject || "Message sans sujet"}</DialogTitle>
-              </DialogHeader>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field label="Nom" value={selected.name} />
-                <Field label="Email" value={selected.email} />
-                <Field label="Téléphone" value={selected.phone || "—"} />
-              </div>
-              <div className="border-t border-border pt-4">
-                <Field label="Message" value={<p className="whitespace-pre-wrap">{selected.message}</p>} />
-              </div>
-              <div className="border-t border-border pt-4">
-                <Field label="Reçu le" value={selected.createdAtFull} />
-              </div>
-
-              <div className="flex items-center justify-between gap-3 border-t border-border pt-4">
-                <MessageReadToggle
-                  key={selected.id}
-                  messageId={selected.id}
-                  initialRead={selected.read}
-                  onChange={(read) => setRows((prev) => prev.map((r) => (r.id === selected.id ? { ...r, read } : r)))}
-                />
-                <AlertDialog>
-                  <AlertDialogTrigger render={<Button type="button" variant="destructive" size="sm" />}>
-                    <Trash2 className="size-3.5" />
-                    Supprimer
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Supprimer ce message ?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Cette action est irréversible. Le message de {selected.name} sera définitivement supprimé.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Annuler</AlertDialogCancel>
-                      <AlertDialogAction onClick={handleDelete} disabled={deleting}>
-                        Supprimer définitivement
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
+    <Inbox
+      items={rows}
+      filters={[
+        { value: "unread", label: "Non lus", match: (m) => !m.read },
+        { value: "all", label: "Tous", match: () => true },
+      ]}
+      defaultFilter="all"
+      searchPlaceholder="Rechercher un nom, un email, un sujet..."
+      searchText={(m) => `${m.name} ${m.email} ${m.subject}`}
+      row={(m) => ({ name: m.name, line: m.subject || m.message, date: m.createdAt, marked: !m.read })}
+      onOpen={(m) => {
+        if (!m.read) void setRead(m.id, true);
+      }}
+      emptyText="Aucun message dans ce filtre."
+    >
+      {(m) => (
+        <>
+          <ContactHeader
+            name={m.name}
+            email={m.email}
+            phone={m.phone}
+            date={m.createdAtFull}
+            subject={`Re : ${m.subject || "votre message"}`}
+          />
+          <div className="max-w-2xl space-y-2 border-t border-line pt-4">
+            <h3 className="text-sm font-semibold">{m.subject || "Message sans sujet"}</h3>
+            <p className="text-sm break-words whitespace-pre-wrap">{m.message}</p>
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <Button type="button" variant="outline" size="sm" onClick={() => void setRead(m.id, !m.read)}>
+              {m.read ? <Mail /> : <MailOpen />}
+              {m.read ? "Marquer comme non lu" : "Marquer comme lu"}
+            </Button>
+            <DeleteButton
+              title="Supprimer ce message ?"
+              description={`Cette action est irréversible. Le message de ${m.name} sera définitivement supprimé.`}
+              onConfirm={() => remove(m.id)}
+            />
+          </div>
+        </>
+      )}
+    </Inbox>
   );
 }
