@@ -180,19 +180,30 @@ export function ContactHeader({
   phone,
   date,
   subject,
+  summary,
 }: {
   name: string;
   email: string;
   phone: string;
   date: string;
   subject: string;
+  /** Replaces the line under the name; email and phone then sit on the right. */
+  summary?: string;
 }) {
   const whatsapp = whatsappNumber(phone);
   return (
     <div className="space-y-3">
-      <div>
-        <h2 className="font-heading text-xl font-medium break-words uppercase">{name}</h2>
-        <p className="text-sm break-words text-muted-foreground">{[email, phone, date].filter(Boolean).join(" · ")}</p>
+      <div className="flex flex-wrap justify-between gap-x-6 gap-y-1">
+        <div className="min-w-0">
+          <h2 className="font-heading text-xl font-medium break-words uppercase">{name}</h2>
+          <p className="text-sm break-words text-muted-foreground">{summary ?? [email, phone, date].filter(Boolean).join(" · ")}</p>
+        </div>
+        {summary && (
+          <div className="min-w-0 text-sm break-words sm:text-right">
+            {phone && <p>{phone}</p>}
+            {email && <p>{email}</p>}
+          </div>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         {email && (

@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ContactHeader, DeleteButton, Facts, Inbox } from "@/components/admin/inbox";
+import { ContactHeader, DeleteButton, Inbox } from "@/components/admin/inbox";
 import { Segmented } from "@/components/admin/editor/list";
 import { TrustpilotInviteButton } from "@/components/admin/trustpilot-invite-button";
 import { Button } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
-import { frDate, type SiteRequest } from "@/lib/crm-types";
+import { frDate, isPast, type SiteRequest } from "@/lib/crm-types";
 import { deleteRequest, moveRequest } from "./actions";
+import { DemandeDetails, parseNotes } from "./demande-details";
 
 const STAGES = [
   { value: "nouveau", label: "Nouvelles" },
@@ -70,26 +71,21 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
       })}
       emptyText="Aucune demande à cette étape."
     >
-      {(r) => (
+      {(r) => {
+        const notes = parseNotes(r.notes);
+        const via = notes.fields["Connu via"];
+        return (
         <>
           <ContactHeader
             name={r.contact_name}
             email={r.contact_email ?? ""}
             phone={r.contact_phone ?? ""}
             date={frDate(r.created_at)}
+            summary={`Reçue le ${frDate(r.created_at)}${via ? ` · via ${via}` : ""}`}
             subject={r.destination ? `Votre demande : ${r.destination}` : "Votre demande de voyage"}
           />
           <StageControl row={r} onMove={move} />
-          <Facts
-            items={[
-              { label: "Destination", value: r.destination },
-              { label: "Départ souhaité", value: r.desired_start ? frDate(r.desired_start) : null },
-              { label: "Voyageurs", value: travellers(r) },
-              { label: "Prochaine relance", value: r.next_follow_up_at ? frDate(r.next_follow_up_at) : null },
-              ...(r.lost_reason ? [{ label: "Motif de perte", value: r.lost_reason }] : []),
-            ]}
-          />
-          {r.notes && <p className="max-w-2xl border-t border-line pt-4 text-sm break-words whitespace-pre-wrap">{r.notes}</p>}
+          <DemandeDetails request={{ ...r, id: r.requestId }} notes={notes} />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
             <Link href={`/admin/crm/prospects/${r.contact_id}`} className="text-sm font-semibold underline underline-offset-4">
               Ouvrir la fiche prospect
@@ -101,7 +97,8 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
             />
           </div>
         </>
-      )}
+        );
+      }}
     </Inbox>
   );
 }
@@ -112,7 +109,7 @@ function StageControl({ row, onMove }: { row: Row; onMove: (row: Row, stage: str
   const [reason, setReason] = useState("");
 
   return (
-    <div className="space-y-3 border-t border-line pt-4">
+    <div className="space-y-3 rounded-lg border border-line bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs text-muted-foreground">Étape</span>
         <Segmented
@@ -127,7 +124,13 @@ function StageControl({ row, onMove }: { row: Row; onMove: (row: Row, stage: str
         {row.stage === "gagne" && row.contact_email && (
           <TrustpilotInviteButton email={row.contact_email} name={row.contact_name} referenceId={row.id} />
         )}
+        {row.next_follow_up_at && (
+          <span className={`ml-auto text-sm ${isPast(row.next_follow_up_at) ? "text-destructive" : ""}`}>
+            À relancer le <strong>{frDate(row.next_follow_up_at)}</strong>
+          </span>
+        )}
       </div>
+      {row.lost_reason && <p className="text-sm">Motif de perte : {row.lost_reason}</p>}
       {losing && (
         <form
           className="flex flex-wrap items-center gap-2"
