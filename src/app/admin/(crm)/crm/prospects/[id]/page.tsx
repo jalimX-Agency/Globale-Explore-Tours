@@ -1,4 +1,6 @@
 import { notFound } from "next/navigation";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import type { ContactDetail } from "@/lib/crm-types";
 import { ContactRecord } from "@/components/admin/crm/contact-record";
@@ -22,5 +24,7 @@ export default async function ProspectPage({
     if (e instanceof CrmApiError && (e.status === 403 || e.status === 404)) notFound();
     throw e;
   }
-  return <ContactRecord c={c} erreur={erreur} />;
+  const session = await getServerSession(authOptions);
+  const isAdmin = ["direction", "tech_admin"].includes((session?.user as { crmRole?: string })?.crmRole ?? "");
+  return <ContactRecord c={c} erreur={erreur} isAdmin={isAdmin} />;
 }

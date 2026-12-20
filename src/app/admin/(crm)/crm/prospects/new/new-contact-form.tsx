@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createContact, type FormState } from "../../actions";
 import { SOURCES } from "@/lib/crm-types";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
@@ -20,6 +20,14 @@ export function NewContactForm({ isAdmin }: { isAdmin: boolean }) {
   const [withRequest, setWithRequest] = useState(true);
   const [missingReach, setMissingReach] = useState(false);
 
+  // The save button sits at the bottom of the screen: bring the server's answer into view.
+  const errorBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!state.error) return;
+    errorBox.current?.scrollIntoView({ block: "center" });
+    errorBox.current?.focus({ preventScroll: true });
+  }, [state]);
+
   // Submitted by hand rather than through `action=`, which would empty every field after a
   // server error (duplicate, invalid email…) and make the person type everything again.
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -37,7 +45,7 @@ export function NewContactForm({ isAdmin }: { isAdmin: boolean }) {
   return (
     <form onSubmit={onSubmit} className="max-w-3xl space-y-4">
       {state.error && (
-        <div role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div ref={errorBox} tabIndex={-1} role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {state.error}
           {state.duplicate && state.duplicateId && (
             <> <Link className="font-medium underline" href={`/admin/crm/prospects/${state.duplicateId}`}>Ouvrir la fiche existante</Link></>

@@ -10,12 +10,13 @@ import { Reach } from "@/components/admin/ds/reach";
 import { CopyButton } from "@/components/admin/ds/copy-button";
 import { SubmitButton } from "@/components/admin/ds/submit-button";
 import { cn } from "@/lib/utils";
-import { changeStage, createRequest, followUpIn, setFollowUp } from "@/app/admin/(crm)/crm/actions";
+import { changeStage, createRequest } from "@/app/admin/(crm)/crm/actions";
 import { EditContact, EditRequest } from "./edit-forms";
 import { Field, NotesField } from "./fields";
+import { LogExchange } from "./log-exchange";
+import { RecordActions } from "./record-actions";
 
 const PATH = STAGES.filter((s) => s.value !== "perdu");
-const QUICK = [{ days: 1, label: "Demain" }, { days: 3, label: "+3 jours" }, { days: 7, label: "+1 semaine" }, { days: 30, label: "+1 mois" }];
 
 /** Where the request stands on the way to "Gagné". */
 function StageTrack({ stage }: { stage: string }) {
@@ -43,8 +44,6 @@ function MoveButton({ contactId, requestId, stage, children, ...props }: { conta
 }
 
 function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest }) {
-  const open = !["gagne", "perdu"].includes(r.stage);
-  const next = r.next_follow_up_at ? followUpLabel(r.next_follow_up_at) : null;
   const order = STAGES.map((s) => s.value as string);
   const forward = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
   const others = r.allowed_next.filter((s) => s.value !== "perdu" && s !== forward);
@@ -53,6 +52,7 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
     r.budget_cents ? ["Budget", euros(r.budget_cents)] : null,
     r.travelers_count ? ["Voyageurs", String(r.travelers_count)] : null,
     r.desired_start ? ["Dates", r.desired_end ? `${frDate(r.desired_start)} au ${frDate(r.desired_end)}` : frDate(r.desired_start)] : null,
+    r.next_follow_up_at && !["gagne", "perdu"].includes(r.stage) ? ["Relance", frDate(r.next_follow_up_at)] : null,
   ].filter(Boolean) as string[][];
 
   return (
@@ -79,30 +79,6 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
         {r.notes && <p className="rounded-lg bg-sunken px-3 py-2 text-sm whitespace-pre-line">{r.notes}</p>}
         <div className="flex flex-wrap"><EditRequest contactId={contactId} r={r} /></div>
       </div>
-
-      {open && (
-        <div className={cn("space-y-2.5 border-t border-line p-4 sm:px-5", (!next || next.tone === "problem") && "bg-destructive/[0.05]")}>
-          <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-            Prochaine relance
-            {next ? <Chip tone={next.tone}>{next.text}</Chip> : <Chip tone="problem">Non planifiée</Chip>}
-            {r.next_follow_up_at && <span className="font-normal text-muted-foreground tabular-nums">{frDate(r.next_follow_up_at)}</span>}
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {QUICK.map((q) => (
-              <form key={q.days} action={followUpIn.bind(null, contactId, r.id, q.days)}>
-                <SubmitButton variant="outline" size="sm">{q.label}</SubmitButton>
-              </form>
-            ))}
-            <details>
-              <summary className="inline-flex h-8 cursor-pointer list-none items-center rounded-md px-3 text-[11px] font-semibold tracking-[0.1em] uppercase hover:bg-sunken">Autre date</summary>
-              <form action={setFollowUp.bind(null, contactId, r.id)} className="mt-2 flex flex-wrap items-center gap-2">
-                <Input name="next_follow_up_at" type="datetime-local" aria-label="Date de la prochaine relance" className="w-56" required />
-                <SubmitButton size="sm">Planifier</SubmitButton>
-              </form>
-            </details>
-          </div>
-        </div>
-      )}
 
       {r.allowed_next.length > 0 && (
         <div className="flex flex-wrap items-start gap-2 border-t border-line p-4 sm:px-5">
@@ -140,6 +116,7 @@ const ACTIONS: Record<string, string> = {
   "request.created": "Demande ajoutée",
   "request.updated": "Demande mise à jour",
   "request.stage": "Étape changée",
+  "contact.restored": "Fiche restaurée",
 };
 
 function Timeline({ entries }: { entries: HistoryEntry[] }) {
@@ -149,7 +126,8 @@ function Timeline({ entries }: { entries: HistoryEntry[] }) {
         <li key={h.id} className="relative flex gap-3 pb-4 last:pb-0">
           <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-foreground" />
           <div className="min-w-0 text-sm">
-            <p className="font-medium">{ACTIONS[h.action] ?? h.action}{h.from && h.to ? ` : ${h.from} → ${h.to}` : ""}</p>
+            <p className="font-medium">{h.label ?? ACTIONS[h.action] ?? h.action}{h.from && h.to ? ` : ${h.from} → ${h.to}` : ""}</p>
+            {h.note && <p className="my-1 rounded-md bg-sunken px-2 py-1.5 whitespace-pre-line">{h.note}</p>}
             <p className="text-xs text-muted-foreground tabular-nums">
               {h.at ? new Date(h.at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Casablanca" }) : ""}{h.by ? ` · ${h.by}` : ""}
             </p>
@@ -160,7 +138,11 @@ function Timeline({ entries }: { entries: HistoryEntry[] }) {
   );
 }
 
-export function ContactRecord({ c, erreur }: { c: ContactDetail; erreur?: string }) {
+export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur?: string; isAdmin: boolean }) {
+  // The request to call back first is the one the call report is about.
+  const urgent = c.requests
+    .filter((r) => !["gagne", "perdu"].includes(r.stage))
+    .sort((a, b) => (a.next_follow_up_at ? Date.parse(a.next_follow_up_at) : 0) - (b.next_follow_up_at ? Date.parse(b.next_follow_up_at) : 0))[0];
   const name = [c.civility, c.first_name, c.last_name].filter(Boolean).join(" ");
   const source = SOURCES.find((s) => s.value === c.source)?.label ?? c.source;
   const details = [
@@ -190,6 +172,13 @@ export function ContactRecord({ c, erreur }: { c: ContactDetail; erreur?: string
         <Reach labels className="w-full [&>a]:flex-1 [&>a]:px-2 sm:w-auto sm:[&>a]:flex-none sm:[&>a]:px-4" name={name} phone={c.phone} whatsapp={c.whatsapp} email={c.email} />
       </header>
 
+      {isAdmin && (
+        <div className={cn("flex flex-wrap items-center justify-between gap-3", c.archived && "rounded-xl border border-line-strong bg-sunken px-4 py-3")}>
+          <p className="text-sm font-medium">{c.archived ? "Fiche archivée : absente des listes et du pipeline." : ""}</p>
+          <RecordActions id={c.id} name={name} archived={c.archived} />
+        </div>
+      )}
+
       {erreur && <div role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{erreur}</div>}
 
       <datalist id="lost-reasons">
@@ -198,6 +187,12 @@ export function ContactRecord({ c, erreur }: { c: ContactDetail; erreur?: string
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="space-y-4">
+          {!c.archived && (
+            <LogExchange
+              contactId={c.id}
+              request={urgent ? { id: urgent.id, destination: urgent.destination, follow: urgent.next_follow_up_at ? followUpLabel(urgent.next_follow_up_at) : null } : null}
+            />
+          )}
           {c.requests.length === 0 && (
             <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucune demande pour ce contact. Ajoutez la première ci-dessous.</p>
           )}

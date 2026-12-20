@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Contact extends Model
 {
@@ -36,12 +37,42 @@ class Contact extends Model
         static::saving(function (Contact $c) {
             $c->email_normalized = ContactNormalizer::email($c->email);
             $c->phone_e164 = ContactNormalizer::phone($c->phone);
+            $c->search_text = self::searchable($c->first_name, $c->last_name, $c->email, $c->country);
 
             // RG1 : email ou téléphone obligatoire.
             if ($c->email_normalized === null && $c->phone_e164 === null) {
                 throw new \InvalidArgumentException('Un email ou un téléphone est obligatoire.');
             }
         });
+    }
+
+    /** Minuscules sans accents : « López » et « lopez » se valent, sur SQLite comme sur Postgres. */
+    public static function searchable(?string ...$parts): string
+    {
+        return Str::lower(Str::ascii(implode(' ', array_filter($parts))));
+    }
+
+    /**
+     * Recherche d'une fiche : chaque mot doit se retrouver (nom, email, pays), dans n'importe quel ordre ;
+     * une saisie faite de chiffres est un téléphone, au format local comme international.
+     */
+    public function scopeSearch(Builder $query, string $term): Builder
+    {
+        $like = fn (string $s) => '%'.addcslashes($s, '%_\\').'%';
+
+        if (preg_match('/^[\d\s+().\/-]+$/', $term) && preg_match('/\d/', $term)) {
+            // « 06 12… » et « 0033 6 12… » : le numéro enregistré commence par +33, sans ces zéros.
+            $digits = ltrim(preg_replace('/\D+/', '', $term), '0');
+
+            return $digits === '' ? $query : $query->where('phone_e164', 'like', '%'.$digits.'%');
+        }
+
+        foreach (preg_split('/\s+/', self::searchable($term), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            // « % » et « _ » tapés par la personne restent des caractères ordinaires.
+            $query->whereRaw("search_text like ? escape '\\'", [$like($word)]);
+        }
+
+        return $query;
     }
 
     public function apporteur(): BelongsTo

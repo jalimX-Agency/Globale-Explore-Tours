@@ -39,7 +39,7 @@ export function NotesField({ defaultValue, className }: { defaultValue?: string;
 }
 
 /** Single choice shown as pills: fewer clicks than a dropdown for 2 to 4 options. */
-export function Pills({ legend, name, options, defaultValue }: { legend: string; name: string; options: { value: string; label: string }[]; defaultValue: string }) {
+export function Pills({ legend, name, options, defaultValue }: { legend: string; name: string; options: { value: string; label: string }[]; defaultValue?: string }) {
   return (
     <fieldset>
       <legend className="mb-1.5 text-[13px] font-medium">{legend}</legend>

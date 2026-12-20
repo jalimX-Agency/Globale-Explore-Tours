@@ -15,11 +15,11 @@ class DashboardController extends Controller
     public function __invoke(Request $request)
     {
         $user = $request->user();
-        $active = TravelRequest::query()->visibleTo($user)->whereNotIn('stage', [RequestStage::Won->value, RequestStage::Lost->value]);
+        $active = TravelRequest::query()->visibleTo($user)->live()->whereNotIn('stage', [RequestStage::Won->value, RequestStage::Lost->value]);
 
         // One grouped query answers three tiles: per-stage counts, active prospects and the RG8
         // "no follow-up planned" alert (it used to be three separate round trips).
-        $stages = TravelRequest::query()->visibleTo($user)
+        $stages = TravelRequest::query()->visibleTo($user)->live()
             ->selectRaw('stage, count(*) as n, sum(case when next_follow_up_at is null then 1 else 0 end) as no_follow_up')
             ->groupBy('stage')->toBase()->get()->keyBy('stage'); // toBase: raw strings, not the enum cast
         $byStage = $stages->map(fn ($r) => (int) $r->n);

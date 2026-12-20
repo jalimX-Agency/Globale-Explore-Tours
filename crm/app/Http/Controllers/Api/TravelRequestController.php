@@ -43,7 +43,7 @@ class TravelRequestController extends Controller
         $source = $request->query('source');
         $recent = $request->query('sort') === 'recent';
 
-        $page = TravelRequest::query()->visibleTo($request->user())->with('contact:id,first_name,last_name,email,phone')
+        $page = TravelRequest::query()->visibleTo($request->user())->live()->with('contact:id,first_name,last_name,email,phone')
             ->when($stage, fn ($q) => $q->where('stage', $stage))
             ->when($source, fn ($q) => $q->where('source', $source))
             ->when($request->boolean('missing_follow_up'), fn ($q) => $q->missingFollowUp())

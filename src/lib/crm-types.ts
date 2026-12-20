@@ -15,13 +15,14 @@ export type ContactRow = {
   stage_label: string | null;
   destination: string | null;
   next_follow_up_at: string | null;
+  request_id: number | null;
 };
 
 export type ContactList = Paginated<ContactRow> & {
-  meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number } };
+  meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number; a_relancer: number; archives: number } };
 };
 
-export type HistoryEntry = { id: number; action: string; by: string | null; at: string | null; from: string | null; to: string | null };
+export type HistoryEntry = { id: number | string; action: string; by: string | null; at: string | null; from: string | null; to: string | null; label?: string | null; note?: string | null };
 
 export type TravelRequest = {
   id: number;
@@ -45,6 +46,7 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   whatsapp: string | null;
   nationality: string | null;
   requests: TravelRequest[];
+  archived: boolean;
 };
 
 export type Dashboard = {

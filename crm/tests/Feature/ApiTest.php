@@ -198,7 +198,7 @@ class ApiTest extends TestCase
 
         Sanctum::actingAs($admin);
         $res = $this->getJson('/api/contacts')->assertOk();
-        $this->assertSame(['all' => 3, 'prospects' => 1, 'clients' => 1, 'sans_relance' => 1], $res->json('meta.counts'));
+        $this->assertSame(['all' => 3, 'prospects' => 1, 'clients' => 1, 'sans_relance' => 1, 'a_relancer' => 0, 'archives' => 0], $res->json('meta.counts'));
         $this->assertSame('client', collect($res->json('data'))->firstWhere('id', $client->id)['state']);
 
         $this->getJson('/api/contacts?filter=prospects')->assertJsonCount(1, 'data')->assertJsonPath('data.0.destination', 'Japon');

@@ -99,9 +99,38 @@ export async function updateRequest(contactId: number, requestId: number, _: For
   return { ok: true };
 }
 
-export async function followUpIn(contactId: number, requestId: number, days: number): Promise<void> {
-  await crmFetch(`/requests/${requestId}`, { method: "PATCH", body: { next_follow_up_at: inDays(days) } });
+export type BulkAction = "follow_up" | "archive" | "restore" | "delete";
+export type BulkResult = { done: number; kept: string[]; error?: never } | { error: string };
+
+/** One action on one or many records. `days` is only read by "follow_up". */
+export async function bulkContacts(ids: number[], action: BulkAction, days = 1): Promise<BulkResult> {
+  try {
+    const res = await crmFetch<{ done: number; kept: string[] }>("/contacts/bulk", {
+      method: "POST",
+      body: { ids, action, ...(action === "follow_up" ? { next_follow_up_at: inDays(days) } : {}) },
+    });
+    revalidatePath("/admin/crm", "layout");
+    return res;
+  } catch (e) {
+    return { error: formError(e).error ?? "L'action n'a pas abouti." };
+  }
+}
+
+/** "Que s'est-il passé ?": what was said and when to call again, saved together. */
+export async function logExchange(contactId: number, requestId: number | null, _: FormState, f: FormData): Promise<FormState> {
+  const days = String(f.get("follow_up") ?? "");
+  const date = str(f, "follow_up_date");
+  const next = days === "date" ? date : days === "" || days === "none" ? null : inDays(Number(days));
+  try {
+    await crmFetch(`/contacts/${contactId}/exchanges`, {
+      method: "POST",
+      body: { outcome: str(f, "outcome"), body: str(f, "body"), request_id: requestId, next_follow_up_at: requestId ? next : null },
+    });
+  } catch (e) {
+    return formError(e);
+  }
   revalidatePath(`/admin/crm/prospects/${contactId}`);
+  return { ok: true };
 }
 
 export async function createRequest(contactId: number, f: FormData) {
@@ -129,13 +158,6 @@ export async function changeStage(contactId: number, requestId: number, f: FormD
   }
   revalidatePath(`/admin/crm/prospects/${contactId}`);
   redirect(`/admin/crm/prospects/${contactId}`);
-}
-
-export async function setFollowUp(contactId: number, requestId: number, f: FormData): Promise<void> {
-  const when = str(f, "next_follow_up_at");
-  if (!when) return;
-  await crmFetch(`/requests/${requestId}`, { method: "PATCH", body: { next_follow_up_at: when } });
-  revalidatePath(`/admin/crm/prospects/${contactId}`);
 }
 
 export async function completeTask(id: number): Promise<void> {

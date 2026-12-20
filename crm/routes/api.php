@@ -27,6 +27,8 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::get('/contacts', [ContactController::class, 'index']);
     Route::post('/contacts', [ContactController::class, 'store']);
+    Route::post('/contacts/bulk', [ContactController::class, 'bulk']);
+    Route::post('/contacts/{contact}/exchanges', [ContactController::class, 'exchange']);
     Route::get('/contacts/{contact}', [ContactController::class, 'show']);
     Route::patch('/contacts/{contact}', [ContactController::class, 'update']);
     Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);

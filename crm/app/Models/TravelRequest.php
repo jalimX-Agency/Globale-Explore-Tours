@@ -42,6 +42,12 @@ class TravelRequest extends Model
         return $this->hasMany(Quote::class);
     }
 
+    /** Les demandes d'une fiche archivée sortent des listes, du pipeline et du tableau de bord. */
+    public function scopeLive($query)
+    {
+        return $query->whereHas('contact', fn ($c) => $c->whereNull('archived_at'));
+    }
+
     /** Transition contrôlée du pipeline ; « Perdu » exige un motif (6.2). */
     public function moveTo(RequestStage $to, ?string $lostReason = null): void
     {
