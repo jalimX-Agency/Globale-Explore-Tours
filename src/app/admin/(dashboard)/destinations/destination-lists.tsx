@@ -2,88 +2,13 @@
 
 // The repeatable parts of a destination page (content blocks, team, FAQ), each edited as a
 // list with the selected item's fields beside it.
-import { useState } from "react";
-import { useFormContext, useWatch } from "react-hook-form";
+import { useFormContext } from "react-hook-form";
 import { BiField, TextField, type Translation } from "@/components/admin/editor/fields";
-import { AddButton, Chips, Empty, Panel, Row, Split, moved, useRevision } from "@/components/admin/editor/list";
+import { ListEditor } from "@/components/admin/editor/list-editor";
 import { MediaUploadField } from "@/components/admin/media-upload-field";
 import type { DestinationFormValues } from "./schema";
 
 export type BlockName = "seeAndDoBlocks" | "bestOfBlocks" | "clientLovedBlocks";
-type ListName = BlockName | "teamMembers" | "faqs";
-
-function ListEditor<N extends ListName>({
-  name,
-  noun,
-  emptyText,
-  addLabel,
-  newItem,
-  describe,
-  children,
-}: {
-  name: N;
-  noun: string;
-  emptyText: string;
-  addLabel: string;
-  newItem: () => DestinationFormValues[N][number];
-  describe: (item: DestinationFormValues[N][number]) => { name: string; detail: string; keys: string[] };
-  children: (path: `${N}.${number}`) => React.ReactNode;
-}) {
-  const { control, setValue } = useFormContext<DestinationFormValues>();
-  const items = useWatch({ control, name }) as DestinationFormValues[N][number][];
-  const [selected, setSelected] = useState(0);
-  const [revision, bump] = useRevision();
-
-  const commit = (next: DestinationFormValues[N][number][], select: number) => {
-    setValue(name, next as never, { shouldDirty: true });
-    setSelected(select);
-    bump();
-  };
-
-  return (
-    <Split
-      list={
-        <>
-          {items.length === 0 && <Empty>{emptyText}</Empty>}
-          <ul>
-            {items.map((item, i) => {
-              const row = describe(item);
-              return (
-                <Row
-                  key={i}
-                  number={i + 1}
-                  name={row.name}
-                  detail={row.detail}
-                  selected={selected === i}
-                  onSelect={() => setSelected(i)}
-                  chips={<Chips row={item} keys={row.keys} />}
-                />
-              );
-            })}
-          </ul>
-          <div className="border-t border-line p-4">
-            <AddButton onClick={() => commit([...items, newItem()], items.length)}>{addLabel}</AddButton>
-          </div>
-        </>
-      }
-      panel={
-        items[selected] && (
-          <Panel
-            key={`${selected}-${revision}`}
-            title={`${noun} ${selected + 1}`}
-            index={selected}
-            count={items.length}
-            onMove={(to) => commit(moved(items, selected, to), to)}
-            onRemove={() => commit(items.filter((_, i) => i !== selected), Math.max(0, selected - 1))}
-            removeLabel="Retirer"
-          >
-            {children(`${name}.${selected}`)}
-          </Panel>
-        )
-      }
-    />
-  );
-}
 
 const SECTION: Record<BlockName, "seeAndDo" | "bestOf" | "clientLoved"> = {
   seeAndDoBlocks: "seeAndDo",

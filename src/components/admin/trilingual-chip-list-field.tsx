@@ -71,6 +71,7 @@ export function TrilingualChipListField({
                     </span>
                   ))}
                   <input
+                    aria-label={label}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     onKeyDown={(e) => {

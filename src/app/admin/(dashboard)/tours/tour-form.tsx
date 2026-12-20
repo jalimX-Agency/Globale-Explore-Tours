@@ -26,6 +26,8 @@ import { MediaUploadField } from "@/components/admin/media-upload-field";
 import { MediaUploadListField } from "@/components/admin/media-upload-list-field";
 import { LangProvider } from "@/components/admin/lang-context";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
+import { useUnsavedGuard } from "@/components/admin/editor/use-unsaved-guard";
+import { withoutEmpty } from "@/components/admin/editor/without-empty";
 
 import { tourFormSchema, type TourFormValues } from "./schema";
 import { createTour, updateTour, deleteTour } from "./actions";
@@ -61,6 +63,7 @@ export function TourForm({
     defaultValues,
   });
   const { isDirty } = form.formState;
+  useUnsavedGuard(isDirty);
   const values = useWatch({ control: form.control }) as TourFormValues;
 
   function onSubmit(rawValues: TourFormValues) {
@@ -68,8 +71,12 @@ export function TourForm({
     let n = 0;
     const next: TourFormValues = {
       ...rawValues,
-      chapters: rawValues.chapters.map((c) => ({ ...c, days: c.days.map((d) => ({ ...d, dayNumber: ++n })) })),
+      sections: withoutEmpty(rawValues.sections),
+      hotels: withoutEmpty(rawValues.hotels),
+      chapters: withoutEmpty(rawValues.chapters).map((c) => ({ ...c, days: c.days.map((d) => ({ ...d, dayNumber: ++n })) })),
     };
+    const dropped = (["sections", "hotels", "chapters"] as const).some((k) => next[k].length < rawValues[k].length);
+    if (dropped) toast.info("Les éléments vides n'ont pas été enregistrés.");
     startTransition(async () => {
       try {
         if (tourId) {

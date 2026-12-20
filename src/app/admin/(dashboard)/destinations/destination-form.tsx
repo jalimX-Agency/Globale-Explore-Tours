@@ -28,6 +28,8 @@ import {
 
 import { MediaUploadField } from "@/components/admin/media-upload-field";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
+import { useUnsavedGuard } from "@/components/admin/editor/use-unsaved-guard";
+import { withoutEmpty } from "@/components/admin/editor/without-empty";
 import { BiField, TextField, TRANSLATIONS, type Translation } from "@/components/admin/editor/fields";
 import { Empty, Segmented } from "@/components/admin/editor/list";
 
@@ -60,9 +62,19 @@ export function DestinationForm({
     defaultValues,
   });
   const { isDirty } = form.formState;
+  useUnsavedGuard(isDirty);
   const values = useWatch({ control: form.control }) as DestinationFormValues;
 
-  function onSubmit(next: DestinationFormValues) {
+  function onSubmit(raw: DestinationFormValues) {
+    const next: DestinationFormValues = {
+      ...raw,
+      seeAndDoBlocks: withoutEmpty(raw.seeAndDoBlocks),
+      bestOfBlocks: withoutEmpty(raw.bestOfBlocks),
+      clientLovedBlocks: withoutEmpty(raw.clientLovedBlocks),
+      faqs: withoutEmpty(raw.faqs),
+    };
+    const dropped = (["seeAndDoBlocks", "bestOfBlocks", "clientLovedBlocks", "faqs"] as const).some((k) => next[k].length < raw[k].length);
+    if (dropped) toast.info("Les éléments vides n'ont pas été enregistrés.");
     startTransition(async () => {
       try {
         if (destinationId) {

@@ -10,7 +10,7 @@ import { Button } from "@/components/admin/ui/button";
 import { MediaUploadField } from "@/components/admin/media-upload-field";
 import { MediaUploadListField } from "@/components/admin/media-upload-list-field";
 import { BiField, TextField, type Translation } from "@/components/admin/editor/fields";
-import { AddButton, Chips, Empty, Panel, Row, Split, moved, replaced, useRevision } from "@/components/admin/editor/list";
+import { AddButton, Chips, Empty, Panel, Row, Split, moved, replaced, useRevision, useUndoableRemove } from "@/components/admin/editor/list";
 import type { TourFormValues } from "./schema";
 
 type Chapter = TourFormValues["chapters"][number];
@@ -62,6 +62,7 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
   const chapters = useWatch({ control, name: "chapters" });
   const [selected, setSelected] = useState<{ chapter: number; day: number | null }>({ chapter: 0, day: null });
   const [revision, bump] = useRevision();
+  const remove = useUndoableRemove();
 
   const commit = (next: Chapter[]) => {
     setValue("chapters", next, { shouldDirty: true });
@@ -70,7 +71,7 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
   const setDays = (c: number, days: Day[]) => commit(replaced(chapters, c, { ...chapters[c], days }));
   const offsets = chapters.map((_, i) => chapters.slice(0, i).reduce((sum, c) => sum + c.days.length, 0));
 
-  const c = selected.chapter;
+  const c = Math.max(0, Math.min(selected.chapter, chapters.length - 1));
   const chapter = chapters[c];
   const d = selected.day !== null && chapter?.days[selected.day] ? selected.day : null;
   const path = `chapters.${c}` as const;
@@ -111,6 +112,8 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
                 <Button
                   type="button"
                   variant="link"
+                  className="max-lg:min-h-11"
+                  data-reveal="add"
                   onClick={() => {
                     setDays(i, [...item.days, newDay()]);
                     setSelected({ chapter: i, day: item.days.length });
@@ -148,8 +151,10 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
             onRemove={() => {
               const days = chapter.days.length;
               if (days && !window.confirm(`Retirer cette étape et ses ${days} jour(s) ?`)) return;
-              commit(chapters.filter((_, i) => i !== c));
-              setSelected({ chapter: Math.max(0, c - 1), day: null });
+              remove("chapters", c, () => {
+                setSelected({ chapter: Math.max(0, c - 1), day: null });
+                bump();
+              });
             }}
             removeLabel="Retirer cette étape"
           >
@@ -168,8 +173,10 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
               setSelected({ chapter: c, day: to });
             }}
             onRemove={() => {
-              setDays(c, chapter.days.filter((_, i) => i !== d));
-              setSelected({ chapter: c, day: null });
+              remove(`chapters.${c}.days`, d, () => {
+                setSelected({ chapter: c, day: null });
+                bump();
+              });
             }}
             removeLabel="Retirer ce jour"
           >
@@ -191,12 +198,14 @@ export function SectionsEditor({ lang }: { lang: Translation }) {
   const sections = useWatch({ control, name: "sections" });
   const [selected, setSelected] = useState(0);
   const [revision, bump] = useRevision();
+  const remove = useUndoableRemove();
   const commit = (next: TourFormValues["sections"], select: number) => {
     setValue("sections", next, { shouldDirty: true });
     setSelected(select);
     bump();
   };
-  const current = sections[selected];
+  const index = Math.max(0, Math.min(selected, sections.length - 1));
+  const current = sections[index];
 
   return (
     <Split
@@ -210,7 +219,7 @@ export function SectionsEditor({ lang }: { lang: Translation }) {
                 number={i + 1}
                 name={section.heading.trim() || "Titre à renseigner"}
                 detail={section.body}
-                selected={selected === i}
+                selected={index === i}
                 onSelect={() => setSelected(i)}
                 chips={<Chips row={section} keys={["heading", "body"]} />}
               />
@@ -224,16 +233,21 @@ export function SectionsEditor({ lang }: { lang: Translation }) {
       panel={
         current && (
           <Panel
-            key={`${selected}-${revision}`}
-            title={`Section ${selected + 1}`}
-            index={selected}
+            key={`${index}-${revision}`}
+            title={`Section ${index + 1}`}
+            index={index}
             count={sections.length}
-            onMove={(to) => commit(moved(sections, selected, to), to)}
-            onRemove={() => commit(sections.filter((_, i) => i !== selected), Math.max(0, selected - 1))}
+            onMove={(to) => commit(moved(sections, index, to), to)}
+            onRemove={() =>
+              remove("sections", index, () => {
+                setSelected(Math.max(0, index - 1));
+                bump();
+              })
+            }
             removeLabel="Retirer cette section"
           >
-            <BiField control={control} name={`sections.${selected}.heading`} label="Titre" lang={lang} stacked />
-            <BiField control={control} name={`sections.${selected}.body`} label="Texte" lang={lang} multiline stacked />
+            <BiField control={control} name={`sections.${index}.heading`} label="Titre" lang={lang} stacked />
+            <BiField control={control} name={`sections.${index}.body`} label="Texte" lang={lang} multiline stacked />
           </Panel>
         )
       }
@@ -246,12 +260,14 @@ export function HotelsEditor({ lang }: { lang: Translation }) {
   const hotels = useWatch({ control, name: "hotels" });
   const [selected, setSelected] = useState(0);
   const [revision, bump] = useRevision();
+  const remove = useUndoableRemove();
   const commit = (next: TourFormValues["hotels"], select: number) => {
     setValue("hotels", next, { shouldDirty: true });
     setSelected(select);
     bump();
   };
-  const current = hotels[selected];
+  const index = Math.max(0, Math.min(selected, hotels.length - 1));
+  const current = hotels[index];
 
   return (
     <Split
@@ -265,7 +281,7 @@ export function HotelsEditor({ lang }: { lang: Translation }) {
                 number={i + 1}
                 name={hotel.name.trim() || "Nom à renseigner"}
                 detail={hotel.description}
-                selected={selected === i}
+                selected={index === i}
                 onSelect={() => setSelected(i)}
                 chips={<Chips row={hotel} keys={["name", "description"]} />}
               />
@@ -279,17 +295,22 @@ export function HotelsEditor({ lang }: { lang: Translation }) {
       panel={
         current && (
           <Panel
-            key={`${selected}-${revision}`}
-            title={`Hôtel ${selected + 1}`}
-            index={selected}
+            key={`${index}-${revision}`}
+            title={`Hôtel ${index + 1}`}
+            index={index}
             count={hotels.length}
-            onMove={(to) => commit(moved(hotels, selected, to), to)}
-            onRemove={() => commit(hotels.filter((_, i) => i !== selected), Math.max(0, selected - 1))}
+            onMove={(to) => commit(moved(hotels, index, to), to)}
+            onRemove={() =>
+              remove("hotels", index, () => {
+                setSelected(Math.max(0, index - 1));
+                bump();
+              })
+            }
             removeLabel="Retirer cet hôtel"
           >
-            <BiField control={control} name={`hotels.${selected}.name`} label="Nom" lang={lang} stacked />
-            <BiField control={control} name={`hotels.${selected}.description`} label="Description" lang={lang} multiline stacked />
-            <MediaUploadField control={control} name={`hotels.${selected}.image`} label="Image" folder="tours" />
+            <BiField control={control} name={`hotels.${index}.name`} label="Nom" lang={lang} stacked />
+            <BiField control={control} name={`hotels.${index}.description`} label="Description" lang={lang} multiline stacked />
+            <MediaUploadField control={control} name={`hotels.${index}.image`} label="Image" folder="tours" />
           </Panel>
         )
       }
