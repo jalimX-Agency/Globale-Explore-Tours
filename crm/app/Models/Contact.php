@@ -112,10 +112,21 @@ class Contact extends Model
             ->first();
     }
 
+    /**
+     * Client : une demande gagnée ou un dossier confirmé. La seule définition, partagée par la fiche,
+     * les listes et le tableau de bord.
+     */
+    public function scopeClients(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q
+            ->whereHas('travelRequests', fn ($r) => $r->where('stage', 'gagne'))
+            ->orWhereHas('tripFiles', fn ($f) => $f->whereIn('status', ['confirme', 'solde', 'termine'])));
+    }
+
     /** contact / prospect / client : état déduit, jamais saisi (6.1). */
     public function state(): string
     {
-        if ($this->tripFiles()->whereIn('status', ['confirme', 'solde', 'termine'])->exists()) {
+        if (static::query()->whereKey($this->id)->clients()->exists()) {
             return 'client';
         }
 

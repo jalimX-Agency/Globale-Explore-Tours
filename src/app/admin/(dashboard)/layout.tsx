@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
+import { inboxCounts } from "@/lib/crm-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/admin/ui/sonner";
 
@@ -19,7 +20,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   return (
     <>
-      <AdminShell userEmail={session.user?.email ?? ""} defaultCollapsed={defaultCollapsed} canCrm={hasCrmAccess(session)}>
+      <AdminShell
+        userEmail={session.user?.email ?? ""}
+        defaultCollapsed={defaultCollapsed}
+        canCrm={hasCrmAccess(session)}
+        inbox={hasCrmAccess(session) ? inboxCounts() : undefined}
+      >
         {children}
       </AdminShell>
       <Toaster richColors position="top-center" />

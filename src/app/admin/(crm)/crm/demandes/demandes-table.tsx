@@ -1,14 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { ContactHeader, DeleteButton, Inbox } from "@/components/admin/inbox";
 import { Segmented } from "@/components/admin/editor/list";
 import { TrustpilotInviteButton } from "@/components/admin/trustpilot-invite-button";
-import { Button } from "@/components/admin/ui/button";
-import { Input } from "@/components/admin/ui/input";
-import { frDate, isPast, type SiteRequest } from "@/lib/crm-types";
+import { Chip } from "@/components/admin/ds/chip";
+import { LostReason } from "@/components/admin/crm/lost-reason";
+import { followUpLabel, frDate, type SiteRequest } from "@/lib/crm-types";
 import { deleteRequest, moveRequest } from "./actions";
 import { DemandeDetails, parseNotes } from "./demande-details";
 
@@ -106,10 +106,11 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
 // Only the steps the CRM allows from here are offered; "Perdu" first asks why.
 function StageControl({ row, onMove }: { row: Row; onMove: (row: Row, stage: string, reason?: string) => Promise<void> }) {
   const [losing, setLosing] = useState(false);
-  const [reason, setReason] = useState("");
+  const root = useRef<HTMLDivElement>(null);
+  const follow = row.stage !== "gagne" && row.stage !== "perdu" && row.next_follow_up_at ? followUpLabel(row.next_follow_up_at) : null;
 
   return (
-    <div className="space-y-3 rounded-lg border border-line bg-card px-4 py-3">
+    <div ref={root} className="space-y-3 rounded-lg border border-line bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
         <span className="text-xs text-muted-foreground">Étape</span>
         <Segmented
@@ -124,26 +125,26 @@ function StageControl({ row, onMove }: { row: Row; onMove: (row: Row, stage: str
         {row.stage === "gagne" && row.contact_email && (
           <TrustpilotInviteButton email={row.contact_email} name={row.contact_name} referenceId={row.id} />
         )}
-        {row.next_follow_up_at && (
-          <span className={`ml-auto text-sm ${isPast(row.next_follow_up_at) ? "text-destructive" : ""}`}>
-            À relancer le <strong>{frDate(row.next_follow_up_at)}</strong>
+        {follow && (
+          <span className="ml-auto inline-flex items-center gap-2 text-sm">
+            Relance <Chip tone={follow.tone}>{follow.text}</Chip>
           </span>
         )}
       </div>
       {row.lost_reason && <p className="text-sm">Motif de perte : {row.lost_reason}</p>}
       {losing && (
-        <form
-          className="flex flex-wrap items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setLosing(false);
-            void onMove(row, "perdu", reason);
-          }}
-        >
-          <Input aria-label="Motif de perte" placeholder="Pourquoi est-elle perdue ?" value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus className="max-w-xs" />
-          <Button type="submit" size="sm">Marquer perdue</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setLosing(false)}>Annuler</Button>
-        </form>
+        <div className="max-w-lg rounded-lg bg-sunken p-3">
+          <LostReason
+            onConfirm={(reason) => {
+              setLosing(false);
+              void onMove(row, "perdu", reason);
+            }}
+            onCancel={() => {
+              setLosing(false);
+              root.current?.querySelector<HTMLButtonElement>("[aria-pressed]:last-of-type")?.focus(); // back on "Perdu"
+            }}
+          />
+        </div>
       )}
     </div>
   );

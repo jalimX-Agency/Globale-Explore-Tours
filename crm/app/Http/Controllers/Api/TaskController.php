@@ -50,8 +50,19 @@ class TaskController extends Controller
 
     public function complete(Request $request, Task $task)
     {
+        return self::setStatus($request, $task, 'terminee');
+    }
+
+    /** Annuler un « Fait » cliqué par erreur. */
+    public function reopen(Request $request, Task $task)
+    {
+        return self::setStatus($request, $task, 'a_faire');
+    }
+
+    private static function setStatus(Request $request, Task $task, string $status): array
+    {
         abort_unless($task->owner_id === $request->user()->id || $request->user()->isAdmin(), 403);
-        $task->update(['status' => 'terminee']);
+        $task->update(['status' => $status]);
 
         return self::payload($task);
     }

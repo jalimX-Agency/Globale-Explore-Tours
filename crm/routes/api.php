@@ -24,6 +24,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::put('/me/password', [AuthController::class, 'password'])->middleware('throttle:5,15');
 
     Route::get('/dashboard', DashboardController::class);
+    Route::get('/inbox-counts', [DashboardController::class, 'inbox']);
 
     Route::get('/contacts', [ContactController::class, 'index']);
     Route::post('/contacts', [ContactController::class, 'store']);
@@ -47,4 +48,5 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::get('/tasks', [TaskController::class, 'index']);
     Route::post('/tasks', [TaskController::class, 'store']);
     Route::post('/tasks/{task}/complete', [TaskController::class, 'complete']);
+    Route::post('/tasks/{task}/reopen', [TaskController::class, 'reopen']);
 });

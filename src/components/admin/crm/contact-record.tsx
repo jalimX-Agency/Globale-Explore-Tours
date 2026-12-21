@@ -1,4 +1,4 @@
-import { ArrowRight, History, Plus } from "lucide-react";
+import { ArrowRight, ChevronDown, History, Plus } from "lucide-react";
 import { euros, followUpLabel, frDate, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type HistoryEntry, type TravelRequest } from "@/lib/crm-types";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { Badge } from "@/components/admin/ui/badge";
@@ -11,11 +11,13 @@ import { CopyButton } from "@/components/admin/ds/copy-button";
 import { SubmitButton } from "@/components/admin/ds/submit-button";
 import { cn } from "@/lib/utils";
 import { changeStage, createRequest } from "@/app/admin/(crm)/crm/actions";
-import { EditContact, EditRequest } from "./edit-forms";
+import { ContactEditor } from "./contact-editor";
+import { RequestEditor } from "./request-editor";
 import { Field, NotesField } from "./fields";
 import { LogExchange } from "./log-exchange";
 import { RecordActions } from "./record-actions";
 
+const isClosed = (r: TravelRequest) => r.stage === "gagne" || r.stage === "perdu";
 const PATH = STAGES.filter((s) => s.value !== "perdu");
 
 /** Where the request stands on the way to "Gagné". */
@@ -48,36 +50,55 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
   const forward = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
   const others = r.allowed_next.filter((s) => s.value !== "perdu" && s !== forward);
   const canLose = r.allowed_next.some((s) => s.value === "perdu");
-  const facts = [
-    r.budget_cents ? ["Budget", euros(r.budget_cents)] : null,
-    r.travelers_count ? ["Voyageurs", String(r.travelers_count)] : null,
-    r.desired_start ? ["Dates", r.desired_end ? `${frDate(r.desired_start)} au ${frDate(r.desired_end)}` : frDate(r.desired_start)] : null,
-    r.next_follow_up_at && !["gagne", "perdu"].includes(r.stage) ? ["Relance", frDate(r.next_follow_up_at)] : null,
-  ].filter(Boolean) as string[][];
+
+  const closed = r.stage === "gagne" || r.stage === "perdu";
+  const follow = r.next_follow_up_at ? followUpLabel(r.next_follow_up_at) : null;
+  const step = PATH.findIndex((s) => s.value === r.stage);
+  const bad = "bg-[var(--color-status-danger-soft)] text-[var(--color-status-danger-text)]";
+  const warn = "bg-[var(--color-status-warning-soft)] text-[var(--color-status-warning-text)]";
+  // What is known, and for an open request what is still to ask on the next call.
+  const facts: { key: string; label: string; value: string; tone?: string }[] = [
+    { key: "budget", label: "Budget", value: r.budget_cents ? euros(r.budget_cents) : "" },
+    { key: "voyageurs", label: "Voyageurs", value: r.travelers_count ? String(r.travelers_count) : "" },
+    { key: "dates", label: "Dates", value: r.desired_start ? (r.desired_end ? `${frDate(r.desired_start)} au ${frDate(r.desired_end)}` : frDate(r.desired_start)) : "" },
+  ].map((f) => (f.value || closed ? { ...f, value: f.value || "—" } : { ...f, value: "À demander", tone: warn }));
+  if (!closed) facts.push(follow ? { key: "relance", label: "Relance", value: follow.text, tone: follow.tone === "problem" ? bad : follow.tone === "warn" ? warn : undefined } : { key: "relance", label: "Relance", value: "À planifier", tone: bad });
 
   return (
-    <section className="overflow-hidden rounded-xl border border-line bg-card">
+    <section className="overflow-clip rounded-xl border border-line bg-card">
       <div className="space-y-4 p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 className="font-display text-xl leading-tight font-medium">{r.destination ?? "Destination à préciser"}</h2>
-          {r.stage === "perdu" ? <Chip tone="problem">Perdu</Chip> : r.stage === "gagne" ? <Chip tone="money">Gagné</Chip> : <Chip tone="info">{r.stage_label}</Chip>}
-        </div>
+        <RequestEditor
+          contactId={contactId}
+          r={r}
+          head={
+            <>
+              <h2 className="font-display text-xl leading-tight font-medium">{r.destination ?? "Destination à préciser"}</h2>
+              {step >= 0 && !closed && <p className="mt-1 text-[13px] text-muted-foreground">Étape {step + 1} sur {PATH.length}</p>}
+            </>
+          }
+          chip={r.stage === "perdu" ? <Chip tone="problem">Perdu</Chip> : r.stage === "gagne" ? <Chip tone="money">Gagné</Chip> : <Chip tone="info">{r.stage_label}</Chip>}
+          view={
+            <div className="space-y-4">
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {facts.map((f) => (
+                  <div key={f.label} data-fact={f.key} className={cn("rounded-lg border border-line px-3 py-2", f.tone)}>
+                    <dt className="eyebrow !text-inherit">{f.label}</dt>
+                    <dd className="mt-0.5 text-sm font-medium tabular-nums">{f.value}</dd>
+                  </div>
+                ))}
+              </dl>
 
-        {facts.length > 0 && (
-          <dl className="flex flex-wrap gap-x-8 gap-y-2">
-            {facts.map(([k, v]) => (
-              <div key={k}>
-                <dt className="eyebrow">{k}</dt>
-                <dd className="mt-0.5 text-sm font-medium tabular-nums">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-
-        {r.stage !== "perdu" && <StageTrack stage={r.stage} />}
+              {r.notes && (
+                <div data-fact="notes" className="rounded-lg bg-sunken px-3 py-2.5">
+                  <p className="eyebrow">Message du client</p>
+                  <p className="mt-1 text-sm whitespace-pre-line">{r.notes}</p>
+                </div>
+              )}
+            </div>
+          }
+        />
         {r.lost_reason && <p className="text-sm text-muted-foreground">Motif de perte : {r.lost_reason}</p>}
-        {r.notes && <p className="rounded-lg bg-sunken px-3 py-2 text-sm whitespace-pre-line">{r.notes}</p>}
-        <div className="flex flex-wrap"><EditRequest contactId={contactId} r={r} /></div>
+        {r.stage !== "perdu" && <StageTrack stage={r.stage} />}
       </div>
 
       {r.allowed_next.length > 0 && (
@@ -106,6 +127,22 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
         </div>
       )}
     </section>
+  );
+}
+
+/** A finished request takes one line until it is opened. */
+function ClosedRequest({ contactId, r }: { contactId: number; r: TravelRequest }) {
+  return (
+    <details className="group rounded-xl border border-line bg-card">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <span className="min-w-0 truncate text-sm font-medium">{r.destination ?? "Destination à préciser"}</span>
+        <span className="flex items-center gap-2">
+          {r.stage === "perdu" ? <Chip tone="problem">Perdu</Chip> : <Chip tone="money">Gagné</Chip>}
+          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+        </span>
+      </summary>
+      <div className="border-t border-line p-2 sm:p-3"><RequestPanel contactId={contactId} r={r} /></div>
+    </details>
   );
 }
 
@@ -146,13 +183,13 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
   const name = [c.civility, c.first_name, c.last_name].filter(Boolean).join(" ");
   const source = SOURCES.find((s) => s.value === c.source)?.label ?? c.source;
   const details = [
-    { label: "Email", value: c.email, copy: true },
-    { label: "Téléphone", value: c.phone, copy: true },
-    { label: "WhatsApp", value: c.whatsapp, copy: true },
-    { label: "Pays", value: c.country },
-    { label: "Nationalité", value: c.nationality },
-    { label: "Source", value: source },
-  ].filter((d) => d.value) as { label: string; value: string; copy?: boolean }[];
+    { key: "email", label: "Email", value: c.email, copy: true },
+    { key: "phone", label: "Téléphone", value: c.phone, copy: true },
+    { key: "whatsapp", label: "WhatsApp", value: c.whatsapp, copy: true },
+    { key: "country", label: "Pays", value: c.country },
+    { key: "nationality", label: "Nationalité", value: c.nationality },
+    { key: "source", label: "Source", value: source },
+  ].filter((d) => d.value) as { key: string; label: string; value: string; copy?: boolean }[];
 
   return (
     <div className="space-y-5">
@@ -196,7 +233,8 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
           {c.requests.length === 0 && (
             <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucune demande pour ce contact. Ajoutez la première ci-dessous.</p>
           )}
-          {c.requests.map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} />)}
+          {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} />)}
+          {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} />)}
 
           <details className="group rounded-xl border border-dashed border-line-strong bg-card" open={c.requests.length === 0}>
             <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium">
@@ -218,20 +256,24 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
         </div>
 
         <div className="space-y-4">
-          <Panel title="Coordonnées">
-            <dl className="divide-y divide-line text-sm">
-              {details.map((d) => (
-                <div key={d.label} className="flex items-center justify-between gap-3 py-1.5 first:pt-0">
-                  <dt className="text-muted-foreground">{d.label}</dt>
-                  <dd className="flex min-w-0 items-center gap-1 font-medium">
-                    <span className="truncate" title={d.value}>{d.value}</span>
-                    {d.copy && <CopyButton value={d.value} label={d.label} />}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-3 flex flex-wrap"><EditContact c={c} /></div>
-          </Panel>
+          <section className="overflow-clip rounded-xl border border-line bg-card p-4">
+            <ContactEditor
+              c={c}
+              view={
+                <dl className="divide-y divide-line text-sm">
+                  {details.map((d) => (
+                    <div key={d.label} data-fact={d.key} className="flex items-center justify-between gap-3 py-1.5 first:pt-0">
+                      <dt className="text-muted-foreground">{d.label}</dt>
+                      <dd className="flex min-w-0 items-center gap-1 font-medium">
+                        <span className="truncate" title={d.value}>{d.value}</span>
+                        {d.copy && <CopyButton value={d.value} label={d.label} />}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              }
+            />
+          </section>
 
           <Panel title="Historique" action={<History className="size-4 text-muted-foreground" strokeWidth={1.5} aria-hidden />}>
             {c.history.length > 0 ? <Timeline entries={c.history} /> : <p className="text-sm text-muted-foreground">Rien pour l&apos;instant.</p>}

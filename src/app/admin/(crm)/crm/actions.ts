@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { crmFetch, CrmApiError } from "@/lib/crm";
+import type { TravelRequest } from "@/lib/crm-types";
 
 export type FormState = { ok?: boolean; error?: string; duplicate?: boolean; duplicateId?: number | null };
 
@@ -160,29 +161,57 @@ export async function changeStage(contactId: number, requestId: number, f: FormD
   redirect(`/admin/crm/prospects/${contactId}`);
 }
 
-export async function completeTask(id: number): Promise<void> {
-  await crmFetch(`/tasks/${id}/complete`, { method: "POST" });
-  revalidatePath("/admin/crm");
-}
-
-export async function addTask(f: FormData): Promise<void> {
-  const title = str(f, "title");
-  if (!title) return;
-  await crmFetch("/tasks", { method: "POST", body: { title, due_at: str(f, "due_at") } });
-  revalidatePath("/admin/crm");
-}
-
-/** Drag-and-drop move on the pipeline board. Returns an error message instead of redirecting. */
-export async function moveCard(requestId: number, stage: string): Promise<{ ok: true } | { ok: false; error: string }> {
+/** Ticks a task off, or puts it back when "Fait" was a slip. */
+export async function setTaskDone(id: number, done: boolean): Promise<FormState> {
   try {
-    await crmFetch(`/requests/${requestId}/stage`, { method: "POST", body: { stage } });
+    await crmFetch(`/tasks/${id}/${done ? "complete" : "reopen"}`, { method: "POST" });
   } catch (e) {
-    if (e instanceof CrmApiError && (e.status === 422 || e.status === 403)) return { ok: false, error: e.message };
-    throw e;
+    return formError(e);
   }
-  revalidatePath("/admin/crm/pipeline");
   revalidatePath("/admin/crm");
   return { ok: true };
+}
+
+export async function addTask(f: FormData): Promise<FormState> {
+  const title = str(f, "title");
+  if (!title) return { error: "Écrivez ce qu'il y a à faire." };
+  try {
+    await crmFetch("/tasks", { method: "POST", body: { title, due_at: str(f, "due_at") } });
+  } catch (e) {
+    return formError(e);
+  }
+  revalidatePath("/admin/crm");
+  return { ok: true };
+}
+
+/** The next follow-up of one request: in a number of days, or back at an exact date (undo). */
+export async function setFollowUp(requestId: number, when: number | string): Promise<FormState> {
+  try {
+    await crmFetch(`/requests/${requestId}`, {
+      method: "PATCH",
+      body: { next_follow_up_at: typeof when === "number" ? inDays(when) : when },
+    });
+  } catch (e) {
+    return formError(e);
+  }
+  revalidatePath("/admin/crm", "layout");
+  return { ok: true };
+}
+
+/** Moves a card on the pipeline board and returns it as the CRM now holds it, with its next possible stages. */
+export async function moveCard(
+  requestId: number,
+  stage: string,
+  lostReason?: string,
+): Promise<{ ok: true; request: TravelRequest } | { ok: false; error: string }> {
+  let request: TravelRequest;
+  try {
+    request = await crmFetch<TravelRequest>(`/requests/${requestId}/stage`, { method: "POST", body: { stage, lost_reason: lostReason || null } });
+  } catch (e) {
+    return { ok: false, error: formError(e).error ?? "L'étape n'a pas changé." };
+  }
+  revalidatePath("/admin/crm", "layout");
+  return { ok: true, request };
 }
 
 export async function changePassword(_: FormState, f: FormData): Promise<FormState> {

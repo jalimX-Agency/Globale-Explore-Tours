@@ -47,11 +47,10 @@ class ContactController extends Controller
 
         $filter = (string) $request->query('filter', '');
         $closed = ['gagne', 'perdu'];
-        $won = ['confirme', 'solde', 'termine'];
         $scopes = [
             'prospects' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->whereNotIn('stage', $closed))
-                ->whereDoesntHave('tripFiles', fn ($f) => $f->whereIn('status', $won)),
-            'clients' => fn ($b) => $b->whereHas('tripFiles', fn ($f) => $f->whereIn('status', $won)),
+                ->whereNotIn('id', Contact::query()->clients()->select('id')),
+            'clients' => fn ($b) => $b->clients(),
             // RG8 : un prospect actif sans prochaine relance.
             'sans_relance' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->missingFollowUp()),
             // À appeler : une relance due aujourd'hui ou en retard.
@@ -84,17 +83,17 @@ class ContactController extends Controller
 
         $page = $list
             ->with(['travelRequests' => fn ($r) => $r->latest()])
-            ->withExists(['tripFiles as is_client' => fn ($f) => $f->whereIn('status', $won)])
             ->latest('id')->paginate(25);
+        $clients = Contact::query()->whereKey($page->getCollection()->modelKeys())->clients()->pluck('id')->flip();
 
         return [
-            'data' => $page->getCollection()->map(function (Contact $c) {
+            'data' => $page->getCollection()->map(function (Contact $c) use ($clients) {
                 // La demande la plus urgente : celle qu'il faut relancer en premier.
                 $open = $c->travelRequests->filter(fn ($r) => $r->stage->isActive())
                     ->sortBy(fn ($r) => $r->next_follow_up_at?->getTimestamp() ?? 0)->first();
 
                 return self::payload($c) + [
-                    'state' => $c->is_client ? 'client' : ($open ? 'prospect' : 'contact'),
+                    'state' => $clients->has($c->id) ? 'client' : ($open ? 'prospect' : 'contact'),
                     'stage' => $open?->stage->value,
                     'stage_label' => $open?->stage->label(),
                     'destination' => $open?->destination,

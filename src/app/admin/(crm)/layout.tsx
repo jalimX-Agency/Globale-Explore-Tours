@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
+import { inboxCounts } from "@/lib/crm-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/admin/ui/sonner";
 
@@ -27,9 +28,13 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         defaultCollapsed={cookieStore.get("admin-sidebar-collapsed")?.value === "1"}
         canSite={!isCrmOnly(session)}
         canCrm
+        inbox={isCrmOnly(session) ? undefined : inboxCounts()} // not awaited: the page never waits for the badges
         roleLabel={ROLE_LABELS[crmRole] ?? "CRM"}
       >
-        {children}
+        {/* On a phone: 16px fields (below that iOS zooms in) and buttons big enough for a thumb. */}
+        <div className="max-lg:[&_:is(input,select,textarea)]:text-base max-lg:[&_:is(input:not([type=checkbox],[type=radio]),select)]:min-h-10 max-lg:[&_[data-slot=button]]:min-h-10 max-lg:[&_[data-slot=button]]:min-w-10">
+          {children}
+        </div>
       </AdminShell>
       <Toaster richColors position="top-center" />
     </>

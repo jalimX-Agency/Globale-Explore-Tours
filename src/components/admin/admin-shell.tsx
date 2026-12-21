@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
@@ -24,6 +24,7 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import type { InboxCounts } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/admin/ui/button";
 
@@ -47,9 +48,9 @@ const CRM_NAV_ITEMS = [
 ];
 
 // What visitors send from the website: for the direction, not for apporteurs.
-const SITE_INBOX_ITEMS = [
-  { href: "/admin/crm/demandes", label: "Demandes", icon: CalendarCheck, exact: false },
-  { href: "/admin/crm/messages", label: "Messages", icon: Mail, exact: false },
+const SITE_INBOX_ITEMS: NavItem[] = [
+  { href: "/admin/crm/demandes", label: "Demandes", icon: CalendarCheck, exact: false, count: "requests" },
+  { href: "/admin/crm/messages", label: "Messages", icon: Mail, exact: false, count: "messages" },
 ];
 
 type NavItem = {
@@ -57,9 +58,29 @@ type NavItem = {
   label: string;
   icon: typeof LayoutDashboard;
   exact: boolean;
+  count?: keyof InboxCounts;
 };
 
-function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: string; collapsed: boolean }) {
+const COUNT_LABEL = { requests: "à traiter", messages: "non lus" };
+
+/** How many wait behind a menu entry. Arrives after the page; absent at zero or when the CRM is down. */
+function NavCount({ counts, of, collapsed }: { counts: Promise<InboxCounts | null>; of: keyof InboxCounts; collapsed: boolean }) {
+  const n = use(counts)?.[of] ?? 0;
+  if (n === 0) return null;
+  return (
+    <span
+      className={cn(
+        "rounded-full bg-brand-accent-dark font-semibold text-white tabular-nums",
+        collapsed ? "absolute top-1 right-2.5 size-2" : "ml-auto min-w-5 px-1.5 text-center text-[11px] leading-5",
+      )}
+    >
+      {!collapsed && <span aria-hidden>{n > 99 ? "99+" : n}</span>}
+      <span className="sr-only">{n} {COUNT_LABEL[of]}</span>
+    </span>
+  );
+}
+
+function NavLink({ item, pathname, collapsed, inbox }: { item: NavItem; pathname: string; collapsed: boolean; inbox?: Promise<InboxCounts | null> }) {
   const active = item.exact ? pathname === item.href : pathname.startsWith(item.href);
   const Icon = item.icon;
   return (
@@ -68,7 +89,7 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
       aria-current={active ? "page" : undefined}
       title={collapsed ? item.label : undefined}
       className={cn(
-        "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors",
+        "relative flex h-11 items-center gap-2.5 rounded-md px-2.5 text-[13px] transition-colors lg:h-9",
         collapsed && "justify-center px-0",
         active
           ? "bg-white/10 font-semibold text-white"
@@ -80,6 +101,11 @@ function NavLink({ item, pathname, collapsed }: { item: NavItem; pathname: strin
       )}
       <Icon className="size-4 shrink-0" strokeWidth={active ? 1.6 : 1.3} aria-hidden />
       {!collapsed && item.label}
+      {inbox && item.count && (
+        <Suspense fallback={null}>
+          <NavCount counts={inbox} of={item.count} collapsed={collapsed} />
+        </Suspense>
+      )}
     </Link>
   );
 }
@@ -132,6 +158,7 @@ export function AdminShell({
   canSite = true,
   canCrm = false,
   roleLabel = "Administrateur",
+  inbox,
   children,
 }: {
   userEmail: string;
@@ -141,6 +168,8 @@ export function AdminShell({
   /** CRM section (needs a Laravel CRM account). */
   canCrm?: boolean;
   roleLabel?: string;
+  /** New requests and unread messages, still loading when the page is sent. */
+  inbox?: Promise<InboxCounts | null>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -186,7 +215,7 @@ export function AdminShell({
         onKeyDown={(e) => e.key === "Escape" && setOpenedOn(null)}
         className={cn(
           "fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[translate,visibility] duration-200 motion-reduce:transition-none",
-          "lg:visible lg:static lg:z-auto lg:translate-x-0 lg:transition-[width]",
+          "lg:visible lg:sticky lg:top-0 lg:z-auto lg:h-dvh lg:self-start lg:translate-x-0 lg:transition-[width]",
           drawer ? "visible translate-x-0" : "invisible -translate-x-full",
           compact ? "lg:w-16" : "lg:w-60"
         )}
@@ -220,7 +249,7 @@ export function AdminShell({
                 <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">CRM</div>
               )}
               {[...CRM_NAV_ITEMS, ...(canSite ? SITE_INBOX_ITEMS : [])].map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} collapsed={compact} />
+                <NavLink key={item.href} item={item} pathname={pathname} collapsed={compact} inbox={inbox} />
               ))}
             </div>
           )}
@@ -242,7 +271,7 @@ export function AdminShell({
             className={cn("flex items-center gap-2.5 rounded-lg px-1 py-1.5 outline-none hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-white/60 aria-[current=page]:bg-white/10", compact && "justify-center")}
           >
             <span
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white text-foreground"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-medium text-white"
               title={compact ? userEmail : undefined}
             >
               {userEmail.slice(0, 2).toUpperCase()}
@@ -250,14 +279,14 @@ export function AdminShell({
             {!compact && (
               <div className="min-w-0 flex-1 leading-tight">
                 <div className="truncate text-xs font-medium text-white">{userEmail}</div>
-                <div className="text-xs text-white/50">{roleLabel} · Mon profil</div>
+                <div className="mt-0.5 truncate text-xs text-white/50" title={roleLabel}>{roleLabel}</div>
               </div>
             )}
           </Link>
           <Button
             variant="ghost"
             size="sm"
-            className={cn("mt-2 w-full justify-center bg-white/[0.06] text-white hover:bg-white/10 hover:text-white", compact && "px-0")}
+            className={cn("mt-2 w-full max-lg:h-10 justify-center bg-white/[0.06] text-white hover:bg-white/10 hover:text-white", compact && "px-0")}
             title={compact ? "Déconnexion" : undefined}
             onClick={() => signOut({ callbackUrl: "/admin/login" })}
           >

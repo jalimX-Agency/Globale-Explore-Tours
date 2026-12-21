@@ -1,4 +1,4 @@
-import { frDate, type SiteRequest } from "@/lib/crm-types";
+import { euros, frDate, type SiteRequest } from "@/lib/crm-types";
 
 // The CRM keeps what the form sent as one text: the visitor's message, then "Label : value" lines
 // (crm/app/Services/SiteIntake.php). This splits it back so each part can be shown on its own.
@@ -40,6 +40,12 @@ function travellers(r: SiteRequest, text?: string) {
   return [plural(adults, "adulte"), children ? plural(children, "enfant") : ""].filter(Boolean).join(", ");
 }
 
+/** "7000" was typed as a bare number; anything else ("1 000 à 2 000 €") already reads well. */
+function budget(text?: string) {
+  const n = Number(text?.replace(/\s/g, ""));
+  return text && Number.isFinite(n) ? euros(n * 100).replace(",00", "") : text;
+}
+
 /** What was typed in the form, only when it is not what the prospect's record already says. */
 function typedDifferently(r: SiteRequest, typed?: string) {
   if (!typed) return null;
@@ -58,7 +64,7 @@ export function DemandeDetails({ request: r, notes }: { request: SiteRequest; no
     ["Destination", r.destination],
     ["Voyage choisi", fields.Voyage],
     ["Voyageurs", travellers(r, fields.Voyageurs)],
-    ["Budget par personne", fields["Budget par personne"]],
+    ["Budget par personne", budget(fields["Budget par personne"])],
     ["Durée souhaitée", fields["Durée souhaitée"]],
     ["Départ souhaité", r.desired_start ? frDate(r.desired_start) : null],
     ["Destinations d'intérêt", interests === r.destination ? undefined : interests],

@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\Apporteur;
 use App\Models\Contact;
+use App\Models\SiteMessage;
+use App\Models\Task;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
@@ -205,6 +207,73 @@ class ApiTest extends TestCase
         $this->getJson('/api/contacts?filter=clients')->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $client->id);
         // a text search must not match every record that has a phone number
         $this->getJson('/api/contacts?q=prosp')->assertJsonCount(1, 'data');
+    }
+
+    public function test_a_won_request_makes_a_client_everywhere(): void
+    {
+        $won = Contact::create(['last_name' => 'Gagne', 'email' => 'g@a.fr']);
+        TravelRequest::create(['contact_id' => $won->id, 'stage' => 'gagne']);
+        $lost = Contact::create(['last_name' => 'Perdu', 'email' => 'x@a.fr']);
+        TravelRequest::create(['contact_id' => $lost->id, 'stage' => 'perdu']);
+        $archived = Contact::create(['last_name' => 'Archive', 'email' => 'z@a.fr', 'archived_at' => now()]);
+        TravelRequest::create(['contact_id' => $archived->id, 'stage' => 'gagne']);
+
+        Sanctum::actingAs($this->user(Role::Direction, 'mourad@get.fr'));
+        $this->getJson('/api/dashboard')->assertJsonPath('clients', 1);
+        $this->getJson("/api/contacts/{$won->id}")->assertJsonPath('state', 'client');
+        $this->getJson("/api/contacts/{$lost->id}")->assertJsonPath('state', 'contact');
+        $list = $this->getJson('/api/contacts?filter=clients')->assertJsonCount(1, 'data')->assertJsonPath('data.0.state', 'client');
+        $this->assertSame(1, $list->json('meta.counts.clients'));
+
+        // Un client qui redemande un voyage reste un client, dans un seul onglet.
+        TravelRequest::create(['contact_id' => $won->id, 'stage' => 'nouveau']);
+        $this->getJson('/api/contacts?filter=prospects')->assertJsonCount(0, 'data');
+        $this->getJson('/api/contacts?filter=clients')->assertJsonCount(1, 'data')->assertJsonPath('data.0.stage', 'nouveau');
+    }
+
+    public function test_dashboard_lists_every_follow_up_due_and_the_coming_week(): void
+    {
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr', 'phone' => '+33612345678']);
+        $follow = fn ($at) => TravelRequest::create(['contact_id' => $c->id, 'next_follow_up_at' => $at])->id;
+        $ids = [];
+        for ($i = 12; $i > 0; $i--) {
+            $ids[] = $follow(now()->subDays($i));
+        }
+        $ids[] = $follow(now()->endOfDay()->subMinute());
+        $ids[] = $follow(now()->addDays(3));
+        $follow(now()->addDays(20));
+
+        Sanctum::actingAs($this->user(Role::Direction, 'mourad@get.fr'));
+        $res = $this->getJson('/api/dashboard')->assertOk()->assertJsonPath('follow_ups_due', 1)->assertJsonPath('upcoming_follow_ups.0.phone', '+33612345678');
+        $this->assertSame($ids, array_column($res->json('upcoming_follow_ups'), 'id'));
+        $this->assertSame(1, $this->getJson('/api/contacts')->json('meta.counts.a_relancer'));
+    }
+
+    public function test_inbox_counts_are_for_admins_and_count_what_is_untreated(): void
+    {
+        $c = Contact::create(['last_name' => 'A', 'email' => 'a@a.fr']);
+        TravelRequest::create(['contact_id' => $c->id, 'source' => 'site']);
+        TravelRequest::create(['contact_id' => $c->id, 'source' => 'site', 'stage' => 'a_contacter']);
+        TravelRequest::create(['contact_id' => $c->id, 'source' => 'email']);
+        SiteMessage::create(['name' => 'B', 'email' => 'b@a.fr', 'message' => 'x', 'received_at' => now()]);
+        SiteMessage::create(['name' => 'B', 'email' => 'b@a.fr', 'message' => 'x', 'received_at' => now(), 'read' => true]);
+
+        Sanctum::actingAs($this->user(Role::Direction, 'mourad@get.fr'));
+        $this->getJson('/api/inbox-counts')->assertExactJson(['requests' => 1, 'messages' => 1]);
+        Sanctum::actingAs($this->user(Role::Apporteur, 'anais@get.fr', true));
+        $this->getJson('/api/inbox-counts')->assertForbidden();
+    }
+
+    public function test_a_finished_task_can_be_reopened_by_its_owner_only(): void
+    {
+        $owner = $this->user(Role::Apporteur, 'anais@get.fr', true);
+        $task = Task::create(['title' => 'Appeler', 'owner_id' => $owner->id]);
+
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/tasks/{$task->id}/complete")->assertJsonPath('status', 'terminee');
+        $this->postJson("/api/tasks/{$task->id}/reopen")->assertJsonPath('status', 'a_faire');
+        Sanctum::actingAs($this->user(Role::Apporteur, 'autre@get.fr', true));
+        $this->postJson("/api/tasks/{$task->id}/reopen")->assertForbidden();
     }
 
     public function test_contact_history_shows_stage_moves_without_raw_values(): void

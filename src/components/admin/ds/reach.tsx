@@ -1,13 +1,14 @@
 import { Mail, MessageCircle, Phone } from "lucide-react";
 import { buttonVariants } from "@/components/admin/ui/button";
+import { whatsappNumber } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
 
 /** Call / WhatsApp / email: the three things done with a contact, one tap each. */
 export function Reach({ name, phone, whatsapp, email, labels = false, className }: {
   name: string; phone: string | null; whatsapp?: string | null; email: string | null; labels?: boolean; className?: string;
 }) {
-  const wa = (whatsapp ?? phone)?.replace(/\D/g, "");
-  const look = buttonVariants(labels ? { variant: "outline" } : { variant: "ghost", size: "icon-sm" });
+  const wa = whatsappNumber(whatsapp) ?? whatsappNumber(phone);
+  const look = buttonVariants(labels ? { variant: "outline" } : { variant: "ghost", size: "icon-sm" }) + " max-lg:min-h-10 max-lg:min-w-10";
   const items = [
     phone && { href: `tel:${phone}`, label: "Appeler", Icon: Phone },
     wa && { href: `https://wa.me/${wa}`, label: "WhatsApp", Icon: MessageCircle, external: true },

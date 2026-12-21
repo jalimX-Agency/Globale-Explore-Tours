@@ -113,7 +113,7 @@ function Queue({
     <ul className="divide-y divide-line">
       {rows.map((r) => (
         <li key={r.id}>
-          <Link href={href} className={`flex items-center gap-3 py-2.5 hover:bg-sunken ${FOCUS}`}>
+          <Link href={`${href}?id=${r.id}`} className={`flex items-center gap-3 py-2.5 hover:bg-sunken ${FOCUS}`}>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{r.title}</span>
               <span className="block truncate text-xs text-muted-foreground">{r.detail}</span>

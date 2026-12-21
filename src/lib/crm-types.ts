@@ -56,29 +56,57 @@ export type Dashboard = {
   tasks_todo: number;
   missing_follow_up: number;
   by_stage: { value: string; label: string; count: number }[];
-  upcoming_follow_ups: { id: number; contact_id: number; contact_name: string; stage_label: string; next_follow_up_at: string; overdue: boolean }[];
+  // Everything due, then the coming week. The optional fields are missing while an older CRM is still deployed.
+  upcoming_follow_ups: {
+    id: number;
+    contact_id: number;
+    contact_name: string;
+    phone?: string | null;
+    whatsapp?: string | null;
+    email?: string | null;
+    destination?: string | null;
+    stage_label: string;
+    next_follow_up_at: string;
+    overdue: boolean;
+  }[];
+  follow_ups_due?: number; // people, not requests
   revenue_cents?: number; // only present for administrators
   my_commission_cents?: number; // only present for apporteurs
 };
+
+/** What the website sent and nobody has dealt with yet. */
+export type InboxCounts = { requests: number; messages: number };
 
 export type CrmTask = { id: number; title: string; due_at: string | null; status: string; overdue_days: number };
 
 export const euros = (cents: number) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
 
-export const frDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("fr-FR") : "—");
+// The CRM's own time zone, so the server (UTC) and every browser name the same day.
+const ZONE = "Europe/Paris";
 
-/** True when a date is already behind us (used to flag late follow-ups). */
-export const isPast = (iso: string) => new Date(iso).getTime() < Date.now();
+export const frDate = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("fr-FR", { timeZone: ZONE }) : "—");
+
+/** Days from today to a date: 0 today, negative when it is behind us. */
+export function daysUntil(iso: string): number {
+  const day = (d: Date) => Date.parse(d.toLocaleDateString("sv-SE", { timeZone: ZONE }));
+  return Math.round((day(new Date(iso)) - day(new Date())) / 86_400_000);
+}
 
 /** "Aujourd'hui", "Demain", "Dans 4 j", "En retard de 3 j": what a follow-up date means right now. */
 export function followUpLabel(iso: string): { text: string; tone: "problem" | "warn" | "neutral" } {
-  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  const diff = Math.round((day(new Date(iso)) - day(new Date())) / 86_400_000);
+  const diff = daysUntil(iso);
   if (diff < 0) return { text: `En retard de ${-diff} j`, tone: "problem" };
   if (diff === 0) return { text: "Aujourd'hui", tone: "warn" };
   if (diff === 1) return { text: "Demain", tone: "neutral" };
   return { text: diff <= 14 ? `Dans ${diff} j` : frDate(iso), tone: "neutral" };
+}
+
+/** The number wa.me needs, or null when it was written without its country code. */
+export function whatsappNumber(phone: string | null | undefined): string | null {
+  const compact = (phone ?? "").replace(/[^\d+]/g, "");
+  const international = compact.startsWith("+") ? compact.slice(1) : compact.startsWith("00") ? compact.slice(2) : "";
+  return international.length >= 8 ? international : null;
 }
 
 export const SOURCES = [
