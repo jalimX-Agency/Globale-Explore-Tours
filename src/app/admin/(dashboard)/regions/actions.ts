@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { SITE_CHROME_TAG } from "@/lib/siteChrome";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -27,4 +28,5 @@ export async function updateRegion(id: string, raw: RegionFormValues) {
 
   revalidatePath("/admin/regions");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }

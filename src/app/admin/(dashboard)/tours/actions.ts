@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { SITE_CHROME_TAG } from "@/lib/siteChrome";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
@@ -123,6 +124,7 @@ export async function createTour(destinationId: string, raw: TourFormValues) {
 
   revalidatePath("/admin/destinations");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
   redirect(`/admin/tours/${tour.id}`);
 }
 
@@ -151,6 +153,7 @@ export async function updateTour(id: string, raw: TourFormValues) {
 
   revalidatePath("/admin/destinations");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }
 
 export async function deleteTour(id: string) {
@@ -171,4 +174,5 @@ export async function deleteTour(id: string) {
 
   revalidatePath("/admin/destinations");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }

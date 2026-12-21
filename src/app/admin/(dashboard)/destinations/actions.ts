@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { SITE_CHROME_TAG } from "@/lib/siteChrome";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
@@ -93,6 +94,7 @@ export async function createDestination(raw: DestinationFormValues) {
   // in the shared layout) lists every destination — revalidating the whole locale layout
   // tree is simpler and more robust than enumerating every literal locale/page path.
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
   redirect(`/admin/destinations/${destination.id}`);
 }
 
@@ -143,6 +145,7 @@ export async function updateDestination(id: string, raw: DestinationFormValues) 
 
   revalidatePath("/admin/destinations");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }
 
 export async function deleteDestination(id: string) {
@@ -158,6 +161,7 @@ export async function deleteDestination(id: string) {
 
   revalidatePath("/admin/destinations");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }
 
 export async function getRegionOptions() {

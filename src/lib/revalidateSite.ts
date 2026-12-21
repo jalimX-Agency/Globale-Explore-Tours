@@ -2,6 +2,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { db } from "@/lib/db";
 import { BLOG_DESTINATIONS } from "@/lib/blogDestinations";
 import { LOCALES } from "@/lib/i18n/locales";
+import { SITE_CHROME_TAG } from "@/lib/siteChrome";
 
 // Public pages are cached for 7 days (`revalidate` in each page file) so the database is not
 // woken up by every crawler visit: Neon bills compute while it is awake, and a request at least
@@ -11,6 +12,7 @@ import { LOCALES } from "@/lib/i18n/locales";
 /** Every public page. For changes that touch many pages (trips, destinations, menus). */
 export function revalidateAllPages() {
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
   revalidateTag("blog", { expire: 0 });
   revalidatePath("/sitemap.xml");
   revalidatePath("/llms.txt");

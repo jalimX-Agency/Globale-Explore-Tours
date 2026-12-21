@@ -1,6 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
+import { SITE_CHROME_TAG } from "@/lib/siteChrome";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
@@ -96,6 +97,7 @@ export async function createExperienceType(raw: ExperienceTypeFormValues) {
 
   revalidatePath("/admin/experiences");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
   redirect(`/admin/experiences/${experienceType.id}`);
 }
 
@@ -149,6 +151,7 @@ export async function updateExperienceType(id: string, raw: ExperienceTypeFormVa
 
   revalidatePath("/admin/experiences");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }
 
 // Deleting a page cascades to its sub-pages (onDelete: Cascade on parentId) — so the R2
@@ -167,6 +170,7 @@ export async function deleteExperienceType(id: string) {
 
   revalidatePath("/admin/experiences");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }
 
 // Re-uploads an R2-hosted image under a fresh key, so a duplicated row never shares an R2
@@ -280,6 +284,7 @@ export async function duplicateExperienceType(id: string) {
 
   revalidatePath("/admin/experiences");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
   return { id: created.id };
 }
 
@@ -303,4 +308,5 @@ export async function toggleTourTravelerType(tourId: string, travelerTypeKey: st
   revalidatePath("/admin/experiences");
   revalidatePath("/admin/tours");
   revalidatePath("/[locale]", "layout");
+  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
 }
