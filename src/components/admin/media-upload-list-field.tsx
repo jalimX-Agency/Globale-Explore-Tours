@@ -86,7 +86,7 @@ export function MediaUploadListField({
                 variant="destructive"
                 size="icon-sm"
                 aria-label="Retirer le média"
-                className="size-6 bg-white/90 text-foreground hover:bg-white"
+                className="size-6 bg-white/90 text-foreground hover:bg-white max-lg:size-11"
                 onClick={() => removeAt(index)}
               >
                 <X className="size-3" />

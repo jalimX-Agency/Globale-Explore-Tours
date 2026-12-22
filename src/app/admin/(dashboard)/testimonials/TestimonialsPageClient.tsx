@@ -5,11 +5,14 @@ import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/admin/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/admin/ui/dialog";
+import { phoneSheet } from "@/components/admin/ui/sheet-class";
+import { DiscardDialog } from "@/components/admin/confirm-dialog";
 import { PageHeader } from "@/components/admin/page-header";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { TestimonialsTable, type TestimonialRow } from "./testimonials-table";
 import { TestimonialForm } from "./testimonial-form";
 import type { TestimonialFormValues } from "./schema";
+import { cn } from "@/lib/utils";
 
 const emptyValues: TestimonialFormValues = {
   quote: "",
@@ -24,8 +27,13 @@ export function TestimonialsPageClient({ data }: { data: TestimonialRow[] }) {
   const router = useRouter();
   const [editing, setEditing] = useState<TestimonialRow | "new" | null>(null);
 
+  const [dirty, setDirty] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
   function close() {
     setEditing(null);
+    setDirty(false);
+    setLeaving(false);
   }
 
   function onSaved() {
@@ -60,8 +68,8 @@ export function TestimonialsPageClient({ data }: { data: TestimonialRow[] }) {
       />
       <TestimonialsTable data={data} onRowClick={(row) => setEditing(row)} />
 
-      <Dialog open={editing !== null} onOpenChange={(open) => !open && close()}>
-        <DialogContent className="sm:max-w-lg">
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && (dirty ? setLeaving(true) : close())}>
+        <DialogContent className={cn(phoneSheet, "max-h-dvh overflow-y-auto sm:max-w-lg")}>
           <DialogHeader>
             <DialogTitle>{editing === "new" ? "Nouveau témoignage" : "Modifier le témoignage"}</DialogTitle>
           </DialogHeader>
@@ -70,12 +78,14 @@ export function TestimonialsPageClient({ data }: { data: TestimonialRow[] }) {
               key={editing === "new" ? "new" : editing.id}
               testimonialId={editing === "new" ? undefined : editing.id}
               defaultValues={defaultValues}
+              onDirtyChange={setDirty}
               onSuccess={onSaved}
               onDeleted={onSaved}
             />
           )}
         </DialogContent>
       </Dialog>
+      <DiscardDialog open={leaving} onStay={() => setLeaving(false)} onDiscard={close} />
     </div>
   );
 }

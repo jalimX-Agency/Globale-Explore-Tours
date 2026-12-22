@@ -112,7 +112,7 @@ export function MediaUploadField({
               <label
                 htmlFor={inputId}
                 aria-label="Remplacer le média"
-                className="inline-flex cursor-pointer items-center justify-center rounded-md bg-white/90 p-1.5 text-foreground transition-colors hover:bg-white"
+                className="inline-flex cursor-pointer items-center justify-center rounded-md bg-white/90 p-1.5 text-foreground transition-colors hover:bg-white max-lg:size-11"
               >
                 {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
               </label>
@@ -121,7 +121,7 @@ export function MediaUploadField({
                 variant="destructive"
                 size="icon-sm"
                 aria-label="Retirer le média"
-                className="bg-white/90 text-foreground hover:bg-white"
+                className="bg-white/90 text-foreground hover:bg-white max-lg:size-11"
                 onClick={() => field.onChange("")}
               >
                 <X className="size-3.5" />

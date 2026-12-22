@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls } from "@/lib/r2";
 import { formatDuration, formatWhenLabel } from "@/lib/tourFormatting";
 import { tourFormSchema, type TourFormValues } from "./schema";
@@ -109,9 +110,10 @@ async function syncChildren(tourId: string, values: TourFormValues, tx: Transact
   }
 }
 
-export async function createTour(destinationId: string, raw: TourFormValues) {
+export async function createTour(destinationId: string, raw: TourFormValues): Promise<SaveResult> {
   await assertAdmin();
   const values = tourFormSchema.parse(raw);
+  if (await db.tour.findFirst({ where: { slug: values.slug }, select: { id: true } })) return SLUG_TAKEN;
 
   const tour = await db.$transaction(
     async (tx) => {
@@ -127,9 +129,10 @@ export async function createTour(destinationId: string, raw: TourFormValues) {
   redirect(`/admin/tours/${tour.id}`);
 }
 
-export async function updateTour(id: string, raw: TourFormValues) {
+export async function updateTour(id: string, raw: TourFormValues): Promise<SaveResult> {
   await assertAdmin();
   const values = tourFormSchema.parse(raw);
+  if (await db.tour.findFirst({ where: { slug: values.slug, NOT: { id } }, select: { id: true } })) return SLUG_TAKEN;
 
   // Snapshot every R2 URL this tour references before the write, so any image/video the
   // admin removed or replaced (cover, gallery, chapter galleries, day photos...) can be

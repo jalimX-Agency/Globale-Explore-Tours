@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls } from "@/lib/r2";
 import { destinationFormSchema, type DestinationFormValues } from "./schema";
 
@@ -51,9 +52,10 @@ async function syncChildren(destinationId: string, values: DestinationFormValues
   }
 }
 
-export async function createDestination(raw: DestinationFormValues) {
+export async function createDestination(raw: DestinationFormValues): Promise<SaveResult> {
   await assertAdmin();
   const values = destinationFormSchema.parse(raw);
+  if (await db.destination.findFirst({ where: { slug: values.slug }, select: { id: true } })) return SLUG_TAKEN;
 
   // Neon's serverless compute can cold-start on a connection that's been idle for a
   // while (very plausible for an admin tool used sporadically through the day), which
@@ -94,9 +96,10 @@ export async function createDestination(raw: DestinationFormValues) {
   redirect(`/admin/destinations/${destination.id}`);
 }
 
-export async function updateDestination(id: string, raw: DestinationFormValues) {
+export async function updateDestination(id: string, raw: DestinationFormValues): Promise<SaveResult> {
   await assertAdmin();
   const values = destinationFormSchema.parse(raw);
+  if (await db.destination.findFirst({ where: { slug: values.slug, NOT: { id } }, select: { id: true } })) return SLUG_TAKEN;
 
   // Snapshot every R2 URL this destination references before the write (hero image, content
   // block images, team photos) so anything removed or replaced can be cleaned up from R2

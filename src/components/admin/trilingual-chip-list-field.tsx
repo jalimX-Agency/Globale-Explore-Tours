@@ -50,7 +50,7 @@ export function TrilingualChipListField({
               <FormControl>
                 <div
                   className={cn(
-                    "flex min-h-9 flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm",
+                    "flex min-h-9 max-lg:min-h-11 flex-wrap items-center gap-1.5 rounded-md border border-input bg-transparent px-2 py-1.5 text-sm",
                     "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
                   )}
                 >
@@ -64,7 +64,7 @@ export function TrilingualChipListField({
                         type="button"
                         onClick={() => field.onChange(items.filter((_, i) => i !== index).join(","))}
                         aria-label={`Retirer ${item}`}
-                        className="text-muted-foreground hover:text-foreground"
+                        className="relative text-muted-foreground after:absolute after:-inset-2 hover:text-foreground max-lg:after:-inset-3.5"
                       >
                         <X className="size-3" />
                       </button>

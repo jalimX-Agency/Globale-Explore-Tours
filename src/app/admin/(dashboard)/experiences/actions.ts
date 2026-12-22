@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls, uploadToR2, R2_PUBLIC_URL } from "@/lib/r2";
 import { experienceTypeFormSchema, type ExperienceTypeFormValues } from "./schema";
 
@@ -54,9 +55,10 @@ async function syncChildren(experienceTypeId: string, values: ExperienceTypeForm
   }
 }
 
-export async function createExperienceType(raw: ExperienceTypeFormValues) {
+export async function createExperienceType(raw: ExperienceTypeFormValues): Promise<SaveResult> {
   await assertAdmin();
   const values = experienceTypeFormSchema.parse(raw);
+  if (await db.experienceType.findFirst({ where: { slug: values.slug }, select: { id: true } })) return SLUG_TAKEN;
 
   const experienceType = await db.$transaction(async (tx) => {
     const created = await tx.experienceType.create({
@@ -100,9 +102,10 @@ export async function createExperienceType(raw: ExperienceTypeFormValues) {
   redirect(`/admin/experiences/${experienceType.id}`);
 }
 
-export async function updateExperienceType(id: string, raw: ExperienceTypeFormValues) {
+export async function updateExperienceType(id: string, raw: ExperienceTypeFormValues): Promise<SaveResult> {
   await assertAdmin();
   const values = experienceTypeFormSchema.parse(raw);
+  if (await db.experienceType.findFirst({ where: { slug: values.slug, NOT: { id } }, select: { id: true } })) return SLUG_TAKEN;
 
   const before = await db.experienceType.findUnique({
     where: { id },

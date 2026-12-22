@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -12,17 +12,10 @@ import { Textarea } from "@/components/admin/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
 import { Form, FormField, FormItem, FormLabel, FormControl, FormMessage } from "@/components/admin/ui/form";
 import { DialogFooter } from "@/components/admin/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/admin/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
+import { TOUCH } from "@/components/admin/editor/touch";
+import { UnsavedGuard } from "@/components/admin/editor/unsaved-guard";
+import { cn } from "@/lib/utils";
 
 import { testimonialFormSchema, TESTIMONIAL_SOURCES, type TestimonialFormValues } from "./schema";
 import { createTestimonial, updateTestimonial, deleteTestimonial } from "./actions";
@@ -39,11 +32,14 @@ const SOURCE_LABEL: Record<string, string> = {
 export function TestimonialForm({
   testimonialId,
   defaultValues,
+  onDirtyChange,
   onSuccess,
   onDeleted,
 }: {
   testimonialId?: string;
   defaultValues: TestimonialFormValues;
+  /** Lets the dialog ask before it closes on unsaved text. */
+  onDirtyChange: (dirty: boolean) => void;
   onSuccess: () => void;
   onDeleted: () => void;
 }) {
@@ -53,8 +49,13 @@ export function TestimonialForm({
     resolver: zodResolver(testimonialFormSchema),
     defaultValues,
   });
+  const [removing, setRemoving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { isDirty } = form.formState;
+  useEffect(() => onDirtyChange(isDirty), [isDirty, onDirtyChange]);
 
   function onSubmit(values: TestimonialFormValues) {
+    setError(null);
     startTransition(async () => {
       try {
         if (testimonialId) {
@@ -65,8 +66,8 @@ export function TestimonialForm({
           toast.success("Témoignage ajouté");
         }
         onSuccess();
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Une erreur est survenue lors de l'enregistrement");
+      } catch {
+        setError("L'enregistrement n'a pas abouti. Votre texte est toujours là : réessayez.");
       }
     });
   }
@@ -79,14 +80,15 @@ export function TestimonialForm({
         toast.success("Témoignage supprimé");
         onDeleted();
       } catch {
-        toast.error("Impossible de supprimer le témoignage");
+        setRemoving(false);
+        setError("La suppression n'a pas abouti. Réessayez.");
       }
     });
   }
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5">
+      <form onSubmit={form.handleSubmit(onSubmit)} className={cn("space-y-5", TOUCH)}>
         <FormField
           control={form.control}
           name="quote"
@@ -156,7 +158,7 @@ export function TestimonialForm({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Source</FormLabel>
-                <Select value={field.value} onValueChange={(v) => v && field.onChange(v)}>
+                <Select value={field.value} onValueChange={(v) => v && field.onChange(v)} items={SOURCE_LABEL}>
                   <FormControl>
                     <SelectTrigger className="w-full">
                       <SelectValue />
@@ -187,32 +189,35 @@ export function TestimonialForm({
           />
         </div>
 
-        <DialogFooter className="items-center sm:justify-between">
+        {error && (
+          <p role="alert" className="rounded-lg bg-[var(--color-status-danger-soft)] px-3 py-2 text-sm text-[var(--color-status-danger-text)]">
+            {error}
+          </p>
+        )}
+        <DialogFooter className="sm:justify-between">
           {testimonialId ? (
-            <AlertDialog>
-              <AlertDialogTrigger render={<Button type="button" variant="destructive" size="sm" />}>
-                <Trash2 className="size-3.5" />
-                Supprimer
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Supprimer définitivement ce témoignage ?</AlertDialogTitle>
-                  <AlertDialogDescription>Cette action est irréversible.</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Annuler</AlertDialogCancel>
-                  <AlertDialogAction onClick={onDelete}>Supprimer définitivement</AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <Button type="button" variant="destructive" disabled={pending} onClick={() => setRemoving(true)}>
+              <Trash2 />
+              Supprimer
+            </Button>
           ) : (
-            <span />
+            <span className="max-sm:hidden" />
           )}
           <Button type="submit" disabled={pending}>
             {pending ? "Enregistrement..." : "Enregistrer"}
           </Button>
         </DialogFooter>
       </form>
+      <UnsavedGuard dirty={isDirty} />
+      <ConfirmDialog
+        open={removing}
+        onCancel={() => setRemoving(false)}
+        onConfirm={onDelete}
+        title="Supprimer définitivement ce témoignage ?"
+        description="Cette action est irréversible."
+        confirmLabel="Supprimer définitivement"
+        pending={pending}
+      />
     </Form>
   );
 }

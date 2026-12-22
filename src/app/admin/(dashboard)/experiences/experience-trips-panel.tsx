@@ -141,7 +141,7 @@ export function ExperienceTripsPanel({ travelerTypeKey, trips }: { travelerTypeK
                 setStatus(value);
                 resetToFirstPage();
               }}
-              className={`rounded px-3 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded px-3 py-1.5 max-lg:min-h-11 text-xs font-medium transition-colors ${
                 status === value ? "bg-brand-ink text-brand-paper" : "text-muted-foreground hover:bg-muted"
               }`}
             >

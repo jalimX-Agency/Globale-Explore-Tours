@@ -2,11 +2,12 @@
 
 // The list-and-panel editor behind the "Programme" and "Hôtels" tabs: a list of rows on the
 // left, the fields of the selected row on the right. Rows are edited straight in the form, so
-// "Enregistrer" at the top of the page saves them with everything else.
+// "Enregistrer" saves them with everything else.
 import { useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/admin/ui/button";
+import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { MediaUploadField } from "@/components/admin/media-upload-field";
 import { MediaUploadListField } from "@/components/admin/media-upload-list-field";
 import { BiField, TextField, type Translation } from "@/components/admin/editor/fields";
@@ -64,6 +65,8 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
   const [revision, bump] = useRevision();
   const remove = useUndoableRemove();
 
+  const [confirming, setConfirming] = useState(false);
+
   const commit = (next: Chapter[]) => {
     setValue("chapters", next, { shouldDirty: true });
     bump();
@@ -76,65 +79,72 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
   const d = selected.day !== null && chapter?.days[selected.day] ? selected.day : null;
   const path = `chapters.${c}` as const;
 
+  const removeChapter = () =>
+    remove("chapters", c, () => {
+      setSelected({ chapter: Math.max(0, c - 1), day: null });
+      bump();
+    });
+
   return (
-    <Split
-      list={
-        <>
-          {chapters.length === 0 && <Empty>Aucune étape. Ajoutez la première pour construire le programme.</Empty>}
-          {chapters.map((item, i) => (
-            <div key={i}>
-              <ul>
-                <Row
-                  number={<span className="font-heading uppercase">É{i + 1}</span>}
-                  name={item.title.trim() || `Étape ${i + 1}`}
-                  detail={`${item.days.length} jour${item.days.length > 1 ? "s" : ""} · ${
-                    item.mapMarkerX === 50 && item.mapMarkerY === 50 ? "non placée sur la carte" : "placée sur la carte"
-                  }`}
-                  selected={c === i && d === null}
-                  onSelect={() => setSelected({ chapter: i, day: null })}
-                  chips={<Chips row={item} keys={["title", "intro"]} />}
-                />
-              </ul>
-              <ul className="pl-6">
-                {item.days.map((day, j) => (
+    <>
+      <Split
+        list={
+          <>
+            {chapters.length === 0 && <Empty>Aucune étape. Ajoutez la première pour construire le programme.</Empty>}
+            {chapters.map((item, i) => (
+              <div key={i}>
+                <ul>
                   <Row
-                    key={j}
-                    number={offsets[i] + j + 1}
-                    name={day.location.trim() || "Lieu à renseigner"}
-                    detail={day.title}
-                    selected={c === i && d === j}
-                    onSelect={() => setSelected({ chapter: i, day: j })}
-                    chips={<Chips row={day} keys={["location", "title", "description"]} />}
+                    number={<span className="font-heading uppercase">É{i + 1}</span>}
+                    name={item.title.trim() || `Étape ${i + 1}`}
+                    detail={`${item.days.length} jour${item.days.length > 1 ? "s" : ""} · ${
+                      item.mapMarkerX === 50 && item.mapMarkerY === 50 ? "non placée sur la carte" : "placée sur la carte"
+                    }`}
+                    selected={c === i && d === null}
+                    onSelect={() => setSelected({ chapter: i, day: null })}
+                    chips={<Chips row={item} keys={["title", "intro"]} />}
                   />
-                ))}
-              </ul>
-              <div className="border-t border-line py-2 pl-10">
-                <Button
-                  type="button"
-                  variant="link"
-                  className="max-lg:min-h-11"
-                  data-reveal="add"
-                  onClick={() => {
-                    setDays(i, [...item.days, newDay()]);
-                    setSelected({ chapter: i, day: item.days.length });
-                  }}
-                >
-                  <Plus />
-                  Ajouter un jour
-                </Button>
+                </ul>
+                <ul className="pl-6">
+                  {item.days.map((day, j) => (
+                    <Row
+                      key={j}
+                      number={offsets[i] + j + 1}
+                      name={day.location.trim() || "Lieu à renseigner"}
+                      detail={day.title}
+                      selected={c === i && d === j}
+                      onSelect={() => setSelected({ chapter: i, day: j })}
+                      chips={<Chips row={day} keys={["location", "title", "description"]} />}
+                    />
+                  ))}
+                </ul>
+                <div className="border-t border-line py-2 pl-10">
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="max-lg:min-h-11"
+                    data-reveal="add"
+                    onClick={() => {
+                      setDays(i, [...item.days, newDay()]);
+                      setSelected({ chapter: i, day: item.days.length });
+                    }}
+                  >
+                    <Plus />
+                    Ajouter un jour
+                  </Button>
+                </div>
               </div>
+            ))}
+            <div className="border-t border-line p-4">
+              <AddButton
+                onClick={() => {
+                  commit([...chapters, newChapter()]);
+                  setSelected({ chapter: chapters.length, day: null });
+                }}
+              >
+                Ajouter une étape
+              </AddButton>
             </div>
-          ))}
-          <div className="border-t border-line p-4">
-            <AddButton
-              onClick={() => {
-                commit([...chapters, newChapter()]);
-                setSelected({ chapter: chapters.length, day: null });
-              }}
-            >
-              Ajouter une étape
-            </AddButton>
-          </div>
         </>
       }
       panel={
@@ -148,14 +158,7 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
               commit(moved(chapters, c, to));
               setSelected({ chapter: to, day: null });
             }}
-            onRemove={() => {
-              const days = chapter.days.length;
-              if (days && !window.confirm(`Retirer cette étape et ses ${days} jour(s) ?`)) return;
-              remove("chapters", c, () => {
-                setSelected({ chapter: Math.max(0, c - 1), day: null });
-                bump();
-              });
-            }}
+            onRemove={() => (chapter.days.length > 0 ? setConfirming(true) : removeChapter())}
             removeLabel="Retirer cette étape"
           >
             <BiField control={control} name={`${path}.title`} label="Titre" lang={lang} stacked />
@@ -190,6 +193,18 @@ export function ChaptersEditor({ lang }: { lang: Translation }) {
         )
       }
     />
+    <ConfirmDialog
+      open={confirming}
+      onCancel={() => setConfirming(false)}
+      onConfirm={() => {
+        setConfirming(false);
+        removeChapter();
+      }}
+      title={`Retirer l'étape ${c + 1} ?`}
+      description={`Ses ${chapter?.days.length ?? 0} jour${(chapter?.days.length ?? 0) > 1 ? "s seront retirés" : " sera retiré"} avec elle. Rien n'est définitif avant l'enregistrement du voyage.`}
+      confirmLabel="Retirer l'étape"
+    />
+    </>
   );
 }
 

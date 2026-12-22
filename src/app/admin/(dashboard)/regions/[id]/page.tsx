@@ -34,6 +34,7 @@ export default async function EditRegionPage({ params }: { params: Promise<{ id:
   return (
     <RegionForm
       regionId={region.id}
+      slug={region.slug}
       displayName={displayName}
       defaultValues={defaultValues}
       destinations={destinations}
