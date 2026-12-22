@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Badge } from "@/components/admin/ui/badge";
-import { Checkbox } from "@/components/admin/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
 import { DataTable } from "@/components/admin/data-table";
+import { chosen, type ListFilter, type ListSort } from "@/components/admin/list-filters";
+import { useListParams } from "@/components/admin/list-params";
 import { RowThumbnail } from "@/components/admin/row-thumbnail";
 import { Star } from "lucide-react";
 import { THEMES, TRAVELER_TYPES, FORMATS } from "./schema";
@@ -38,35 +38,41 @@ function sortRows(rows: Row[], sort: SortKey): Row[] {
   return sorted;
 }
 
-export function ToursTable({ data }: { data: Row[] }) {
-  const [destinationId, setDestinationId] = useState("all");
-  const [theme, setTheme] = useState("all");
-  const [travelerType, setTravelerType] = useState("all");
-  const [format, setFormat] = useState("all");
-  const [featuredOnly, setFeaturedOnly] = useState(false);
-  const [sort, setSort] = useState<SortKey>("order");
+const SORT: ListSort = { options: Object.entries(SORT_OPTIONS).map(([value, label]) => ({ value, label })), fallback: "order" };
+const TOGGLES = [{ key: "featured", label: "Mis en avant uniquement" }];
+const price = (t: Row) => `${t.price.toLocaleString("fr-FR")} ${t.currency}`;
 
-  const destinationOptions = useMemo(() => {
-    const seen = new Map<string, string>();
-    for (const t of data) seen.set(t.destination.id, t.destination.name);
-    return Array.from(seen.entries())
-      .map(([id, name]) => ({ id, name }))
-      .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+export function ToursTable({ data }: { data: Row[] }) {
+  const { params } = useListParams();
+
+  const filters = useMemo<ListFilter[]>(() => {
+    const seen = new Map(data.map((t) => [t.destination.id, t.destination.name]));
+    const destinations = Array.from(seen, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, "fr"));
+    return [
+      { key: "destination", label: "Destination", options: destinations, all: "Toutes les destinations", width: "w-48" },
+      { key: "theme", label: "Thème", options: THEMES, all: "Tous les thèmes", width: "w-40" },
+      { key: "voyageurs", label: "Voyageurs", options: TRAVELER_TYPES, all: "Tous les voyageurs" },
+      { key: "format", label: "Format", options: FORMATS, all: "Tous les formats" },
+    ];
   }, [data]);
 
   const filtered = useMemo(() => {
-    let rows = data;
-    if (destinationId !== "all") rows = rows.filter((t) => t.destination.id === destinationId);
-    if (theme !== "all") rows = rows.filter((t) => t.theme === theme);
-    if (travelerType !== "all") rows = rows.filter((t) => t.travelerTypes.split(",").map((s) => s.trim()).includes(travelerType));
-    if (format !== "all") rows = rows.filter((t) => t.format === format);
-    if (featuredOnly) rows = rows.filter((t) => t.featured);
-    return sortRows(rows, sort);
-  }, [data, destinationId, theme, travelerType, format, featuredOnly, sort]);
+    const [destination, theme, traveler, format] = filters.map((f) => chosen(f, params)?.value);
+    const rows = data.filter(
+      (t) =>
+        (!destination || t.destination.id === destination) &&
+        (!theme || t.theme === theme) &&
+        (!traveler || t.travelerTypes.split(",").some((s) => s.trim() === traveler)) &&
+        (!format || t.format === format) &&
+        (params.get("featured") !== "1" || t.featured),
+    );
+    return sortRows(rows, (chosen({ key: "sort", options: SORT.options }, params)?.value ?? SORT.fallback) as SortKey);
+  }, [data, filters, params]);
 
   const columns = [
     {
       header: "Voyage",
+      className: "min-w-64 whitespace-normal",
       cell: (t: Row) => (
         <div className="flex items-center gap-2.5">
           <RowThumbnail src={t.image} alt={t.name} />
@@ -79,7 +85,7 @@ export function ToursTable({ data }: { data: Row[] }) {
       header: "Thème",
       cell: (t: Row) =>
         t.theme ? (
-          <Badge variant="outline" className="border-violet-200 bg-violet-50 text-violet-700">
+          <Badge variant="outline">
             {THEME_LABELS[t.theme] ?? t.theme}
           </Badge>
         ) : (
@@ -89,7 +95,7 @@ export function ToursTable({ data }: { data: Row[] }) {
     {
       header: "Prix",
       className: "text-right tabular-nums",
-      cell: (t: Row) => `${t.price.toLocaleString("fr-FR")} ${t.currency}`,
+      cell: price,
     },
     {
       header: "Statut",
@@ -102,100 +108,18 @@ export function ToursTable({ data }: { data: Row[] }) {
     },
   ];
 
-  const toolbarExtra = (
-    <div className="flex flex-wrap items-center gap-2">
-      <Select
-        value={destinationId}
-        onValueChange={(v) => v && setDestinationId(v)}
-        items={{ all: "Toutes les destinations", ...Object.fromEntries(destinationOptions.map((d) => [d.id, d.name])) }}
-      >
-        <SelectTrigger size="sm" className="w-48">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Toutes les destinations</SelectItem>
-          {destinationOptions.map((d) => (
-            <SelectItem key={d.id} value={d.id}>
-              {d.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select value={theme} onValueChange={(v) => v && setTheme(v)} items={{ all: "Tous les thèmes", ...THEME_LABELS }}>
-        <SelectTrigger size="sm" className="w-40">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Tous les thèmes</SelectItem>
-          {THEMES.map((t) => (
-            <SelectItem key={t.value} value={t.value}>
-              {t.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select
-        value={travelerType}
-        onValueChange={(v) => v && setTravelerType(v)}
-        items={{ all: "Tous les voyageurs", ...Object.fromEntries(TRAVELER_TYPES.map((t) => [t.value, t.label])) }}
-      >
-        <SelectTrigger size="sm" className="w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Tous les voyageurs</SelectItem>
-          {TRAVELER_TYPES.map((t) => (
-            <SelectItem key={t.value} value={t.value}>
-              {t.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <Select value={format} onValueChange={(v) => v && setFormat(v)} items={{ all: "Tous les formats", ...Object.fromEntries(FORMATS.map((f) => [f.value, f.label])) }}>
-        <SelectTrigger size="sm" className="w-44">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Tous les formats</SelectItem>
-          {FORMATS.map((f) => (
-            <SelectItem key={f.value} value={f.value}>
-              {f.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-
-      <label className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <Checkbox checked={featuredOnly} onCheckedChange={(c) => setFeaturedOnly(c === true)} />
-        Mis en avant uniquement
-      </label>
-
-      <Select value={sort} onValueChange={(v) => v && setSort(v as SortKey)} items={SORT_OPTIONS}>
-        <SelectTrigger size="sm" className="w-52">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(SORT_OPTIONS).map(([key, label]) => (
-            <SelectItem key={key} value={key}>
-              Trier par : {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-
   return (
     <DataTable
       data={filtered}
+      noun={["voyage", "voyages"]}
       searchPlaceholder="Rechercher un voyage..."
       getSearchText={(t) => `${t.name} ${t.destination.name}`}
       rowHref={(t) => `/admin/tours/${t.id}`}
       columns={columns}
-      toolbarExtra={toolbarExtra}
+      card={(t) => ({ image: t.image, title: t.name, meta: [t.destination.name, price(t), t.hidden && "Masqué"].filter(Boolean).join(" · ") })}
+      filters={filters}
+      toggles={TOGGLES}
+      sort={SORT}
       pageSizeOptions={[10, 25, 50]}
     />
   );

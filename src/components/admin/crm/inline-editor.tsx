@@ -26,7 +26,7 @@ export function Label({ text, children, className }: { text: string; children: R
  *
  * The parent owns the values. `onOpen` resets them; `save` sends them.
  */
-export function InlineEditor({ editLabel, savedLabel, head, chip, view, version, dirty, changed, onOpen, save, children }: {
+export function InlineEditor({ editLabel, savedLabel, head, chip, view, version, dirty, changed, onOpen, save, stacked, children }: {
   /** Names the pencil and the form: "Modifier la demande". */
   editLabel: string;
   savedLabel: string;
@@ -40,6 +40,8 @@ export function InlineEditor({ editLabel, savedLabel, head, chip, view, version,
   changed: string[];
   onOpen: () => void;
   save: () => Promise<FormState>;
+  /** On a phone, put the buttons under the title: for rows with several of them. */
+  stacked?: boolean;
   children: React.ReactNode;
 }) {
   const panelId = useId();
@@ -152,7 +154,7 @@ export function InlineEditor({ editLabel, savedLabel, head, chip, view, version,
   return (
     <div ref={root} className="@container scroll-mt-20 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0 flex-1">{head}</div>
+        <div className={cn("min-w-0 flex-1", stacked && "max-sm:basis-full")}>{head}</div>
         {chip}
         {saved && (
           <span role="status" className="inline-flex h-8 items-center gap-1 text-[13px] font-medium">

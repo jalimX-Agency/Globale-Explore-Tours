@@ -25,6 +25,8 @@ export function DestinationsTable({ data }: { data: Row[] }) {
       searchPlaceholder="Rechercher une destination..."
       getSearchText={(d) => `${d.name} ${d.region}`}
       rowHref={(d) => `/admin/destinations/${d.id}`}
+      noun={["destination", "destinations"]}
+      card={(d) => ({ image: d.heroImage, title: d.name, meta: `${d.region} · ${d._count.tours} voyage${d._count.tours > 1 ? "s" : ""}` })}
       columns={[
         {
           header: "Nom",

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Trash2, ExternalLink, ChevronRight, Plus } from "lucide-react";
 
+import { listHref } from "@/components/admin/list-params";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Badge } from "@/components/admin/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/admin/ui/tabs";
@@ -162,7 +163,7 @@ export function ExperienceTypeForm({
       try {
         await deleteExperienceType(experienceTypeId);
         toast.success("Page supprimée");
-        router.push("/admin/experiences");
+        router.push(listHref("/admin/experiences"));
       } catch {
         toast.error("Impossible de supprimer cette page");
       }

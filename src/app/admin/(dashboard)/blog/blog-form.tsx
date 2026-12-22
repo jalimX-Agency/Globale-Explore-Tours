@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ExternalLink, Trash2 } from "lucide-react";
 
+import { listHref } from "@/components/admin/list-params";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
 import { Textarea } from "@/components/admin/ui/textarea";
@@ -115,7 +116,7 @@ export function BlogForm({
       try {
         await deleteBlogPost(postId);
         toast.success("Article supprimé");
-        router.push("/admin/blog");
+        router.push(listHref("/admin/blog"));
       } catch {
         toast.error("Impossible de supprimer l'article");
       }

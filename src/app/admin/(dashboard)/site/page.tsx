@@ -28,7 +28,7 @@ export default async function AdminDashboardPage() {
   const content = [
     { label: "Destinations", value: destinations, href: "/admin/destinations" },
     { label: "Régions", value: regions, href: "/admin/regions" },
-    { label: "Voyages", value: tours, href: "/admin/destinations" },
+    { label: "Voyages", value: tours, href: "/admin/tours" },
   ];
 
   return (

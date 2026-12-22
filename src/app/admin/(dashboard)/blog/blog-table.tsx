@@ -13,6 +13,8 @@ export function BlogTable({ data }: { data: Row[] }) {
       searchPlaceholder="Rechercher un article..."
       getSearchText={(p) => `${p.title} ${p.category} ${p.author}`}
       rowHref={(p) => `/admin/blog/${p.id}`}
+      noun={["article", "articles"]}
+      card={(p) => ({ image: p.image, title: p.title, meta: [p.category, p.author].filter(Boolean).join(" · ") })}
       columns={[
         {
           header: "Titre",

@@ -20,12 +20,6 @@ const SOURCE_LABEL: Record<string, string> = {
   google: "Google",
 };
 
-const SOURCE_COLOR: Record<string, string> = {
-  website: "border-slate-200 bg-slate-50 text-slate-600",
-  tripadvisor: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  google: "border-sky-200 bg-sky-50 text-sky-700",
-};
-
 export function TestimonialsTable({
   data,
   onRowClick,
@@ -39,6 +33,8 @@ export function TestimonialsTable({
       searchPlaceholder="Rechercher un témoignage..."
       getSearchText={(t) => `${t.author} ${t.location} ${t.quote}`}
       onRowClick={onRowClick}
+      noun={["témoignage", "témoignages"]}
+      card={(t) => ({ title: `« ${t.quote} »`, meta: `${t.author} · ${t.rating}/5 · ${SOURCE_LABEL[t.source] ?? t.source}` })}
       columns={[
         {
           header: "Témoignage",
@@ -65,7 +61,7 @@ export function TestimonialsTable({
         {
           header: "Source",
           cell: (t) => (
-            <Badge variant="outline" className={SOURCE_COLOR[t.source] ?? "text-muted-foreground"}>
+            <Badge variant="outline">
               {SOURCE_LABEL[t.source] ?? t.source}
             </Badge>
           ),

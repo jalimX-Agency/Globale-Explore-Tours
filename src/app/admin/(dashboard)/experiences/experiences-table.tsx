@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Badge } from "@/components/admin/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/admin/ui/tabs";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
 import { DataTable } from "@/components/admin/data-table";
+import { chosen, type ListFilter, type ListSort } from "@/components/admin/list-filters";
+import { useListParams } from "@/components/admin/list-params";
 import { RowThumbnail } from "@/components/admin/row-thumbnail";
 import { ExperienceRowMenu } from "./experience-row-menu";
 
@@ -21,6 +22,7 @@ const THEME_FILTER_LABELS: Record<string, string> = {
   culture: "Culture",
   relax: "Détente",
   family: "Famille",
+  cruise: "Croisière",
 };
 
 const SORT_OPTIONS = {
@@ -43,22 +45,14 @@ type Row = {
   _count: { children: number };
 };
 
+function typeName(e: Row) {
+  if (e.kind === "who" && e.travelerTypeKey) return TRAVELER_TYPE_LABELS[e.travelerTypeKey] ?? e.travelerTypeKey;
+  return e.filterTheme && (THEME_FILTER_LABELS[e.filterTheme] ?? e.filterTheme);
+}
+
 function TypeBadge(e: Row) {
-  if (e.kind === "who" && e.travelerTypeKey) {
-    return (
-      <Badge variant="outline" className="border-sky-200 bg-sky-50 text-sky-700">
-        {TRAVELER_TYPE_LABELS[e.travelerTypeKey] ?? e.travelerTypeKey}
-      </Badge>
-    );
-  }
-  if (e.filterTheme) {
-    return (
-      <Badge variant="outline" className="border-violet-200 bg-violet-50 text-violet-700">
-        {THEME_FILTER_LABELS[e.filterTheme] ?? e.filterTheme}
-      </Badge>
-    );
-  }
-  return <span className="text-muted-foreground">—</span>;
+  const name = typeName(e);
+  return name ? <Badge variant="outline">{name}</Badge> : <span className="text-muted-foreground">—</span>;
 }
 
 function sortRows(rows: Row[], sort: SortKey): Row[] {
@@ -69,25 +63,32 @@ function sortRows(rows: Row[], sort: SortKey): Row[] {
   return sorted;
 }
 
-// One tab's worth of the list: its own type/theme/sort state, filtered+sorted before handing
-// off to DataTable (which layers its own text search + pagination on top).
-function ExperienceKindTab({ rows, typeLabel }: { rows: Row[]; typeLabel: "traveler" | "theme" }) {
-  const [type, setType] = useState("all");
-  const [sort, setSort] = useState<SortKey>("updated");
+const SORT: ListSort = { options: Object.entries(SORT_OPTIONS).map(([value, label]) => ({ value, label })), fallback: "updated" };
 
-  const typeOptions = useMemo(() => {
+// One tab's worth of the list. Its type and sort come from the URL, like the search and page of DataTable.
+function ExperienceKindTab({ rows, typeLabel }: { rows: Row[]; typeLabel: "traveler" | "theme" }) {
+  const { params } = useListParams();
+
+  const filters = useMemo<ListFilter[]>(() => {
     const keys = new Set(rows.map((r) => (typeLabel === "traveler" ? r.travelerTypeKey : r.filterTheme)).filter(Boolean));
+    if (keys.size === 0) return [];
     const labels = typeLabel === "traveler" ? TRAVELER_TYPE_LABELS : THEME_FILTER_LABELS;
-    return Array.from(keys).map((k) => ({ value: k, label: labels[k] ?? k }));
+    return [
+      {
+        key: "type",
+        label: typeLabel === "traveler" ? "Type" : "Thème",
+        options: Array.from(keys, (k) => ({ value: k, label: labels[k] ?? k })),
+        all: typeLabel === "traveler" ? "Tous les types" : "Tous les thèmes",
+        width: "w-40",
+      },
+    ];
   }, [rows, typeLabel]);
 
   const filtered = useMemo(() => {
-    const byType =
-      type === "all"
-        ? rows
-        : rows.filter((r) => (typeLabel === "traveler" ? r.travelerTypeKey : r.filterTheme) === type);
-    return sortRows(byType, sort);
-  }, [rows, type, sort, typeLabel]);
+    const type = filters[0] && chosen(filters[0], params)?.value;
+    const byType = type ? rows.filter((r) => (typeLabel === "traveler" ? r.travelerTypeKey : r.filterTheme) === type) : rows;
+    return sortRows(byType, (chosen({ key: "sort", options: SORT.options }, params)?.value ?? SORT.fallback) as SortKey);
+  }, [rows, filters, params, typeLabel]);
 
   const columns = [
     {
@@ -112,77 +113,54 @@ function ExperienceKindTab({ rows, typeLabel }: { rows: Row[]; typeLabel: "trave
     },
   ];
 
-  const toolbarExtra = (
-    <div className="flex items-center gap-2">
-      {typeOptions.length > 0 && (
-        <Select
-          value={type}
-          onValueChange={(v) => v && setType(v)}
-          items={{ all: typeLabel === "traveler" ? "Tous les types" : "Tous les thèmes", ...Object.fromEntries(typeOptions.map((o) => [o.value, o.label])) }}
-        >
-          <SelectTrigger size="sm" className="w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{typeLabel === "traveler" ? "Tous les types" : "Tous les thèmes"}</SelectItem>
-            {typeOptions.map((o) => (
-              <SelectItem key={o.value} value={o.value}>
-                {o.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-      <Select value={sort} onValueChange={(v) => v && setSort(v as SortKey)} items={SORT_OPTIONS}>
-        <SelectTrigger size="sm" className="w-48">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {Object.entries(SORT_OPTIONS).map(([key, label]) => (
-            <SelectItem key={key} value={key}>
-              Trier par : {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
+  const menu = (e: Row) => <ExperienceRowMenu id={e.id} slug={e.slug} childCount={e._count.children} />;
 
   return (
     <DataTable
       data={filtered}
+      noun={["expérience", "expériences"]}
       searchPlaceholder="Rechercher des expériences..."
       getSearchText={(e) => e.heroTitle}
       rowHref={(e) => `/admin/experiences/${e.id}`}
       columns={columns}
-      toolbarExtra={toolbarExtra}
+      card={(e) => ({
+        image: e.cardImage,
+        title: e.heroTitle || "(sans titre)",
+        meta: [typeName(e), e._count.children > 0 && `${e._count.children} sous-page${e._count.children > 1 ? "s" : ""}`].filter(Boolean).join(" · "),
+      })}
+      cardAction={menu}
+      filters={filters}
+      sort={SORT}
       pageSizeOptions={[10, 25, 50]}
     />
   );
 }
 
+const KINDS = [
+  { value: "who", label: "Qui voyage", typeLabel: "traveler" },
+  { value: "what", label: "Que faire", typeLabel: "theme" },
+  { value: "private", label: "Voyage privé", typeLabel: "theme" },
+] as const;
+
 export function ExperiencesTable({ data }: { data: Row[] }) {
-  const whoRows = data.filter((e) => e.kind === "who");
-  const whatRows = data.filter((e) => e.kind === "what");
-  const privateRows = data.filter((e) => e.kind === "private");
+  const { params, set } = useListParams();
+  const tab = KINDS.find((k) => k.value === params.get("tab"))?.value ?? "who";
 
   return (
-    <Tabs defaultValue="who">
-      <TabsList variant="line" className="border-b border-border">
-        <TabsTrigger value="who">Qui voyage ({whoRows.length})</TabsTrigger>
-        <TabsTrigger value="what">Que faire ({whatRows.length})</TabsTrigger>
-        <TabsTrigger value="private">Voyage privé ({privateRows.length})</TabsTrigger>
+    // Another tab is another list: it starts at its first page, without the filters of the previous one.
+    <Tabs value={tab} onValueChange={(v) => set({ tab: v === "who" ? null : v, q: null, page: null, type: null })}>
+      <TabsList variant="line" className="border-b border-border max-md:overflow-x-auto max-md:overflow-y-hidden max-md:[scrollbar-width:none]">
+        {KINDS.map((k) => (
+          <TabsTrigger key={k.value} value={k.value} className="max-md:min-h-11">
+            {k.label} ({data.filter((e) => e.kind === k.value).length})
+          </TabsTrigger>
+        ))}
       </TabsList>
-
-      <TabsContent value="who" className="pt-5">
-        <ExperienceKindTab rows={whoRows} typeLabel="traveler" />
-      </TabsContent>
-      <TabsContent value="what" className="pt-5">
-        <ExperienceKindTab rows={whatRows} typeLabel="theme" />
-      </TabsContent>
-      <TabsContent value="private" className="pt-5">
-        <ExperienceKindTab rows={privateRows} typeLabel="theme" />
-      </TabsContent>
+      {KINDS.map((k) => (
+        <TabsContent key={k.value} value={k.value} className="pt-5">
+          <ExperienceKindTab rows={data.filter((e) => e.kind === k.value)} typeLabel={k.typeLabel} />
+        </TabsContent>
+      ))}
     </Tabs>
   );
 }

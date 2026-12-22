@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ExternalLink, Plus, Trash2 } from "lucide-react";
 
+import { listHref } from "@/components/admin/list-params";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
 import { Checkbox } from "@/components/admin/ui/checkbox";
@@ -107,7 +108,7 @@ export function DestinationForm({
       try {
         await deleteDestination(destinationId);
         toast.success("Destination supprimée");
-        router.push("/admin/destinations");
+        router.push(listHref("/admin/destinations"));
       } catch {
         toast.error("Impossible de supprimer la destination");
       }

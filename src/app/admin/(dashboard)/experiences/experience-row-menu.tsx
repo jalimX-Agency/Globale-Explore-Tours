@@ -74,10 +74,9 @@ export function ExperienceRowMenu({
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="size-7 opacity-0 transition-opacity group-hover:opacity-100 data-[popup-open]:opacity-100"
+                className="size-7 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[popup-open]:opacity-100 max-md:size-11 max-md:opacity-100 [@media(hover:none)]:opacity-100"
               />
             }
-            nativeButton={false}
           >
             <MoreHorizontal className="size-4" />
             <span className="sr-only">Actions</span>

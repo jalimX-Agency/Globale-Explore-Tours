@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { ListLink } from "./list-link";
 
 export type BreadcrumbItem = { label: string; href?: string };
 
@@ -14,9 +14,9 @@ export function AdminBreadcrumb({ items }: { items: BreadcrumbItem[] }) {
           <span key={i} className="flex items-center gap-1">
             {i > 0 && <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />}
             {item.href && !isLast ? (
-              <Link href={item.href} className="transition-colors hover:text-foreground">
+              <ListLink href={item.href} className="transition-colors hover:text-foreground">
                 {item.label}
-              </Link>
+              </ListLink>
             ) : (
               <span className={isLast ? "font-medium text-foreground" : undefined}>{item.label}</span>
             )}

@@ -26,16 +26,21 @@ const topicSchema = z.object({
   notes: z.string().trim().max(2000).default(""),
 });
 
+// Returned, not thrown: production hides the message of a thrown error from the browser.
+type TopicResult = { ok?: boolean; error?: string };
+
 async function nextOrder() {
   const last = await db.blogTopic.findFirst({ orderBy: { order: "desc" }, select: { order: true } });
   return (last?.order ?? -1) + 1;
 }
 
-export async function createTopic(raw: { title: string; slug: string; notes: string }) {
+export async function createTopic(raw: { title: string; slug: string; notes: string }): Promise<TopicResult> {
   await assertAdmin();
-  const values = topicSchema.parse(raw);
+  const parsed = topicSchema.safeParse(raw);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const values = parsed.data;
   if (await db.blogTopic.findUnique({ where: { slug: values.slug } })) {
-    throw new Error("Un sujet avec ce lien existe déjà.");
+    return { error: "Un sujet avec ce lien existe déjà." };
   }
   // A topic whose post already exists is recorded as published rather than queued again.
   const published = await db.blogPost.findUnique({ where: { slug: values.slug }, select: { id: true } });
@@ -47,15 +52,19 @@ export async function createTopic(raw: { title: string; slug: string; notes: str
     },
   });
   refresh();
+  return { ok: true };
 }
 
-export async function updateTopic(id: string, raw: { title: string; slug: string; notes: string }) {
+export async function updateTopic(id: string, raw: { title: string; slug: string; notes: string }): Promise<TopicResult> {
   await assertAdmin();
-  const values = topicSchema.parse(raw);
+  const parsed = topicSchema.safeParse(raw);
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const values = parsed.data;
   const clash = await db.blogTopic.findUnique({ where: { slug: values.slug } });
-  if (clash && clash.id !== id) throw new Error("Un sujet avec ce lien existe déjà.");
+  if (clash && clash.id !== id) return { error: "Un sujet avec ce lien existe déjà." };
   await db.blogTopic.update({ where: { id }, data: values });
   refresh();
+  return { ok: true };
 }
 
 export async function deleteTopic(id: string) {
@@ -71,13 +80,16 @@ export async function requeueTopic(id: string) {
   refresh();
 }
 
-/** Swaps a topic with its neighbour in calendar order. */
+/** Swaps a topic with the nearest one of the same status: the screen lists upcoming topics apart from published ones. */
 export async function moveTopic(id: string, direction: "up" | "down") {
   await assertAdmin();
-  const topics = await db.blogTopic.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true } });
+  const topics = await db.blogTopic.findMany({ orderBy: [{ order: "asc" }, { createdAt: "asc" }], select: { id: true, status: true } });
   const index = topics.findIndex((t) => t.id === id);
-  const target = direction === "up" ? index - 1 : index + 1;
-  if (index === -1 || target < 0 || target >= topics.length) return;
+  if (index === -1) return;
+  const step = direction === "up" ? -1 : 1;
+  let target = index + step;
+  while (topics[target] && topics[target].status !== topics[index].status) target += step;
+  if (!topics[target]) return;
   [topics[index], topics[target]] = [topics[target], topics[index]];
   // Rewrites every position so legacy duplicate `order` values can't make the swap a no-op.
   await db.$transaction(topics.map((t, order) => db.blogTopic.update({ where: { id: t.id }, data: { order } })));

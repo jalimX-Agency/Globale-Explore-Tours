@@ -129,7 +129,7 @@ export function TourForm({
               <AdminBreadcrumb
                 items={[
                   { label: "Site web public", href: "/admin/site" },
-                  { label: "Destinations", href: "/admin/destinations" },
+                  { label: "Voyages", href: "/admin/tours" },
                   { label: destination.name, href: `/admin/destinations/${destination.id}` },
                   { label: tourId ? values.name || "Modifier" : "Nouveau voyage" },
                 ]}

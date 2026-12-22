@@ -14,6 +14,8 @@ export function RegionsTable({ data }: { data: Row[] }) {
       searchPlaceholder="Rechercher une région..."
       getSearchText={(r) => `${r.displayName} ${r.slug}`}
       rowHref={(r) => `/admin/regions/${r.id}`}
+      noun={["région", "régions"]}
+      card={(r) => ({ image: r.heroImage, title: r.displayName, meta: `${r.destinationCount} pays` })}
       columns={[
         {
           header: "Région",
