@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { db } from "@/lib/db";
+import { getPosts } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { LocaleLink } from "@/components/get/LocaleLink";
 import { notFound } from "next/navigation";
-import { unstable_cache } from "next/cache";
 import { pageMetadata } from "@/lib/seo";
 
 const META = {
@@ -37,26 +36,13 @@ function pick(locale: Locale, frText: string, enText: string, esText: string) {
 
 const PAGE_SIZE = 10;
 
-// `searchParams` makes this page render on every request, so the query is cached instead (tag
-// "blog", refreshed when a post is published or edited, see src/lib/revalidateSite.ts):
-// otherwise every crawler visit to the journal woke the Neon database. Newest first, so new
+// `searchParams` makes this page render on every request; the posts come from the shared data
+// cache, so that costs no database query. Newest first, so new
 // guides are linked from page 1 instead of the last page.
-const getBlogPage = unstable_cache(
-  async (page: number) => {
-    const [posts, totalCount] = await Promise.all([
-      db.blogPost.findMany({
-        orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
-        skip: (page - 1) * PAGE_SIZE,
-        take: PAGE_SIZE,
-        select: { id: true, slug: true, title: true, titleEn: true, titleEs: true, excerpt: true, excerptEn: true, excerptEs: true, image: true, category: true },
-      }),
-      db.blogPost.count(),
-    ]);
-    return { posts, totalCount };
-  },
-  ["blog-index"],
-  { tags: ["blog"], revalidate: 604800 }
-);
+async function getBlogPage(page: number) {
+  const posts = await getPosts();
+  return { posts: posts.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), totalCount: posts.length };
+}
 
 export default async function BlogIndexPage({
   params,

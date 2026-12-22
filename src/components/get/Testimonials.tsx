@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useLanguage } from "@/lib/i18n/context";
 import { TRIPADVISOR_RATING, TRIPADVISOR_URL } from "@/lib/seo";
-import type { TestimonialItem } from "@/lib/testimonials";
+import type { TestimonialItem } from "@/lib/siteData";
 
 const ROTATE_MS = 7000;
 

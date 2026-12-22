@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR } from "@/lib/tripVisibility";
-import { getTestimonials } from "@/lib/testimonials";
+import { getChrome, getTestimonials, getTours, toCard } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { ExperiencesPageClient } from "./ExperiencesPageClient";
 import { pageMetadata } from "@/lib/seo";
@@ -24,57 +22,10 @@ export async function generateMetadata({
   return pageMetadata({ locale, path: "/experience-types", ...META[locale] });
 }
 
-const TOUR_CARD_SELECT = {
-  slug: true,
-  name: true,
-  nameEn: true,
-  nameEs: true,
-  tagline: true,
-  taglineEn: true,
-  taglineEs: true,
-  price: true,
-  originalPrice: true,
-  currency: true,
-  duration: true,
-  durationEn: true,
-  durationEs: true,
-  theme: true,
-  image: true,
-  format: true,
-  destination: { select: { slug: true, regionSlug: true } },
-} as const;
-
 export default async function ExperienceTypesPage() {
-  const [tours, experienceTypes, testimonials] = await Promise.all([
-    db.tour.findMany({
-      where: VISIBLE_TOUR,
-      orderBy: [{ featured: "desc" }, { order: "asc" }],
-      take: 8,
-      select: TOUR_CARD_SELECT,
-    }),
-    db.experienceType.findMany({
-      where: { parentId: null }, // sub-pages surface only via their parent's own page, not this hub
-      orderBy: { order: "asc" },
-      select: {
-        slug: true,
-        kind: true,
-        cardImage: true,
-        cardTitle: true,
-        cardTitleEn: true,
-        cardTitleEs: true,
-        cardDescription: true,
-        cardDescriptionEn: true,
-        cardDescriptionEs: true,
-      },
-    }),
-    getTestimonials(),
-  ]);
-
-  const toursWithHref = tours.map((tour) => ({
-    ...tour,
-    destinationSlug: tour.destination?.slug,
-    regionSlug: tour.destination?.regionSlug,
-  }));
+  // The menu entries are exactly what this hub lists: top-level pages only.
+  const [tours, { experienceTypes }, testimonials] = await Promise.all([getTours(), getChrome(), getTestimonials()]);
+  const toursWithHref = tours.slice(0, 8).map(toCard);
 
   return <ExperiencesPageClient tours={toursWithHref} experienceTypes={experienceTypes} testimonials={testimonials} />;
 }

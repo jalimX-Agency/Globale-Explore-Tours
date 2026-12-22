@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
-import { SITE_CHROME_TAG } from "@/lib/siteChrome";
+import { revalidatePath } from "next/cache";
+import { revalidateDestination } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
@@ -90,11 +90,7 @@ export async function createDestination(raw: DestinationFormValues) {
   }, { timeout: 15000 });
 
   revalidatePath("/admin/destinations");
-  // Public pages live under /[locale]/... in all three languages, plus the nav (rendered
-  // in the shared layout) lists every destination — revalidating the whole locale layout
-  // tree is simpler and more robust than enumerating every literal locale/page path.
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateDestination(destination.id, [values]);
   redirect(`/admin/destinations/${destination.id}`);
 }
 
@@ -144,8 +140,7 @@ export async function updateDestination(id: string, raw: DestinationFormValues) 
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), extractR2Urls(values));
 
   revalidatePath("/admin/destinations");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateDestination(id, before ? [before, values] : [values]);
 }
 
 export async function deleteDestination(id: string) {
@@ -160,8 +155,7 @@ export async function deleteDestination(id: string) {
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), new Set());
 
   revalidatePath("/admin/destinations");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  if (before) revalidateDestination(id, [before]);
 }
 
 export async function getRegionOptions() {

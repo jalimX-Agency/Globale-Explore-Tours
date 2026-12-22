@@ -1,5 +1,4 @@
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
+import { getChrome, getPosts, getRegions, getTourDescriptions, getTours, getVisibleDestinations } from "@/lib/siteData";
 import { SITE_URL, SITE_NAME, TRIPADVISOR_RATING } from "@/lib/seo";
 
 // /llms.txt (https://llmstxt.org) — a plain-markdown map of the site for LLM-based answer
@@ -7,42 +6,32 @@ import { SITE_URL, SITE_NAME, TRIPADVISOR_RATING } from "@/lib/seo";
 // trip with its canonical URL. Built from the DB, so it tracks the catalogue on its own; English
 // URLs are listed since that's what these engines mostly query in, with the FR/ES equivalents
 // following the same paths under /fr and /es.
-export const revalidate = 86400;
+export const revalidate = 604800; // 7 days: edits revalidate on demand (see src/lib/revalidateSite.ts)
 
 function line(text: string) {
   return text.replace(/\s+/g, " ").trim();
 }
 
 export async function GET() {
-  const [destinations, experienceTypes, blogPosts, regionCount] = await Promise.all([
-    db.destination.findMany({
-      where: DESTINATION_WITH_TRIPS,
-      orderBy: [{ regionSlug: "asc" }, { order: "asc" }, { name: "asc" }],
-      select: {
-        slug: true,
-        name: true,
-        nameEn: true,
-        region: true,
-        regionEn: true,
-        regionSlug: true,
-        tours: {
-          where: VISIBLE_TOUR,
-          orderBy: [{ featured: "desc" }, { order: "asc" }],
-          select: { slug: true, name: true, nameEn: true, durationEn: true, duration: true, price: true, currency: true, description: true, descriptionEn: true },
-        },
-      },
-    }),
-    db.experienceType.findMany({
-      where: { parentId: null },
-      orderBy: { order: "asc" },
-      select: { slug: true, cardTitle: true, cardTitleEn: true, cardDescription: true, cardDescriptionEn: true },
-    }),
-    db.blogPost.findMany({
-      orderBy: [{ featured: "desc" }, { order: "asc" }],
-      select: { slug: true, title: true, titleEn: true, excerpt: true, excerptEn: true },
-    }),
-    db.region.count(),
+  const [visibleDestinations, tours, descriptions, { experienceTypes }, posts, regions] = await Promise.all([
+    getVisibleDestinations(),
+    getTours(),
+    getTourDescriptions(),
+    getChrome(),
+    getPosts(),
+    getRegions(),
   ]);
+  const descriptionById = new Map(descriptions.map((d) => [d.id, d]));
+  const destinations = visibleDestinations
+    .sort((a, b) => a.regionSlug.localeCompare(b.regionSlug) || a.order - b.order || a.name.localeCompare(b.name))
+    .map((d) => ({
+      ...d,
+      tours: tours
+        .filter((t) => t.destinationId === d.id)
+        .map((t) => ({ ...t, description: descriptionById.get(t.id)?.description ?? "", descriptionEn: descriptionById.get(t.id)?.descriptionEn ?? "" })),
+    }));
+  const blogPosts = [...posts].sort((a, b) => Number(b.featured) - Number(a.featured) || a.order - b.order);
+  const regionCount = regions.length;
 
   const tourCount = destinations.reduce((n, d) => n + d.tours.length, 0);
   const en = `${SITE_URL}/en`;

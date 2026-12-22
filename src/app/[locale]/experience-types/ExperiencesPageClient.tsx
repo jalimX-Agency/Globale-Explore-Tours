@@ -4,7 +4,7 @@ import Image from "next/image";
 import { useLanguage } from "@/lib/i18n/context";
 import { LocaleLink } from "@/components/get/LocaleLink";
 import { Testimonials } from "@/components/get/Testimonials";
-import type { TestimonialItem } from "@/lib/testimonials";
+import type { TestimonialItem } from "@/lib/siteData";
 import { TripsShowcase } from "@/components/get/TripsShowcase";
 import { ExperienceCardRow, type ExperienceCard } from "@/components/get/ExperienceCardRow";
 import { type TourCardData } from "@/components/get/TourCard";

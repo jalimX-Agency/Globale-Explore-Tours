@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 import { RETIRED_TRIPS } from "./src/lib/retiredTrips";
 
 const nextConfig: NextConfig = {
+  // Inlined at build time and part of every key in src/lib/siteData.ts: each deploy starts from
+  // fresh data instead of what the previous build left in Vercel's build cache.
+  env: {
+    DATA_CACHE_VERSION: process.env.NODE_ENV === "production" ? (process.env.VERCEL_DEPLOYMENT_ID ?? String(Date.now())) : "dev",
+  },
   // No `output: "standalone"` — that's for Docker/self-hosted builds and breaks Vercel's
   // own build trace step (ENOENT on next-server.js.nft.json). Vercel needs its default output.
   experimental: {
@@ -48,6 +53,20 @@ const nextConfig: NextConfig = {
   },
   typescript: { ignoreBuildErrors: true },
   reactStrictMode: false,
+  async rewrites() {
+    return {
+      // One cached page per trip instead of a page rendered on every visit.
+      beforeFiles: [
+        {
+          source: "/:locale(fr|en|es)/faire-une-demande",
+          has: [{ type: "query", key: "tour", value: "(?<tour>[a-z0-9-]+)" }],
+          destination: "/:locale/faire-une-demande/:tour",
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
+  },
   // /reserver was renamed to /faire-une-demande; content seeded via seed.ts still has real
   // ContentBlock.ctaHref rows pointing at the old path, and external backlinks may too.
   async redirects() {

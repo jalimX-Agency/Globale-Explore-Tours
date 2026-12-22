@@ -1,22 +1,15 @@
 // Plain helpers shared by page.tsx (server) and actions.ts ("use server") — kept out of
 // actions.ts because a "use server" file may only export async functions; everything else
 // (constants, types, sync helpers) has to live elsewhere.
-import { VISIBLE_TOUR } from "@/lib/tripVisibility";
+import type { SiteTour } from "@/lib/siteData";
 
 export const TRIP_FINDER_PAGE_SIZE = 12;
 
 export type TripFinderSort = "recommended" | "price-asc" | "price-desc";
 
-export function tripFinderWhere(feeling?: string, when?: string) {
-  return {
-    ...VISIBLE_TOUR,
-    ...(feeling && { feeling }),
-    ...(when && { OR: [{ bestMonths: "" }, { bestMonths: { contains: when } }] }),
-  };
-}
-
-export function tripFinderOrderBy(sort: TripFinderSort) {
-  if (sort === "price-asc") return [{ price: "asc" as const }];
-  if (sort === "price-desc") return [{ price: "desc" as const }];
-  return [{ order: "asc" as const }];
+/** The visible trips matching the visitor's answers, sorted. `tours` comes from getTours(). */
+export function findTrips(tours: SiteTour[], feeling: string | undefined, when: string | undefined, sort: TripFinderSort) {
+  return tours
+    .filter((t) => (!feeling || t.feeling === feeling) && (!when || t.bestMonths === "" || t.bestMonths.includes(when)))
+    .sort((a, b) => (sort === "price-asc" ? a.price - b.price : sort === "price-desc" ? b.price - a.price : a.order - b.order));
 }

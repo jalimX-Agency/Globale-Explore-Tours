@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
-import { SITE_CHROME_TAG } from "@/lib/siteChrome";
+import { revalidatePath } from "next/cache";
+import { revalidateRegions } from "@/lib/revalidateSite";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -27,6 +27,5 @@ export async function updateRegion(id: string, raw: RegionFormValues) {
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), extractR2Urls(values));
 
   revalidatePath("/admin/regions");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateRegions();
 }

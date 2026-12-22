@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { cache } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR } from "@/lib/tripVisibility";
+import { getDestinations, getGuides, getHiddenTours, getRegionTours, getTour as getTourRow, getTours, toCard } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
 import { en } from "@/lib/i18n/translations/en";
@@ -10,7 +8,6 @@ import { es } from "@/lib/i18n/translations/es";
 import { JourneyTripPageClient } from "./JourneyTripPageClient";
 import { StandardTripPageClient } from "@/components/get/StandardTripPageClient";
 import { pageMetadata, breadcrumbJsonLd, touristTripJsonLd, faqJsonLd, SITE_URL } from "@/lib/seo";
-import { blogSlugsForDestination } from "@/lib/blogDestinations";
 import { TravelGuides } from "@/components/get/TravelGuides";
 import { TripIncludes } from "@/components/get/TripIncludes";
 import { FaqAccordion } from "@/components/get/FaqAccordion";
@@ -24,26 +21,6 @@ function pick(locale: Locale, frText: string, enText: string, esText: string) {
   return frText;
 }
 
-const TOUR_CARD_SELECT = {
-  slug: true,
-  name: true,
-  nameEn: true,
-  nameEs: true,
-  tagline: true,
-  taglineEn: true,
-  taglineEs: true,
-  price: true,
-  originalPrice: true,
-  currency: true,
-  duration: true,
-  durationEn: true,
-  durationEs: true,
-  theme: true,
-  image: true,
-  format: true,
-  destination: { select: { slug: true, regionSlug: true } },
-} as const;
-
 // Below this, a trip page backfills its "similar trips" list from the wider region — see the
 // call site for why.
 const MIN_SIMILAR_TOURS = 3;
@@ -55,34 +32,20 @@ export const revalidate = 604800; // 7 days: edits revalidate on demand (see src
 // triple itself (the "bottom-up" pattern) rather than composing with the parent's
 // generateStaticParams — composition silently produced zero paths for this route in testing.
 export async function generateStaticParams() {
-  const tours = await db.tour.findMany({
-    where: VISIBLE_TOUR,
-    select: { slug: true, destination: { select: { slug: true, regionSlug: true } } },
-  });
+  const tours = await getTours();
   return tours.map((t) => ({ region: t.destination.regionSlug, country: t.destination.slug, slug: t.slug }));
 }
 
-// Cached per-request so generateMetadata and the page body share one query instead of two.
-const getTour = cache((slug: string) => {
-  return db.tour.findUnique({
-    where: { slug },
-    include: {
-      destination: true,
-      chapters: {
-        orderBy: { order: "asc" },
-        include: { days: { orderBy: { order: "asc" } } },
-      },
-      sections: { orderBy: { order: "asc" } },
-      hotels: { orderBy: { order: "asc" } },
-      // Standard-format trips' day-by-day stops — only used for the TouristTrip schema's route.
-      itineraryDays: {
-        where: { chapterId: null },
-        orderBy: [{ dayNumber: "asc" }, { order: "asc" }],
-        select: { location: true, locationEn: true, locationEs: true },
-      },
-    },
-  });
-});
+type TripParams = { region: string; country: string; slug: string };
+
+/** The trip at this URL, or null when there is none (wrong path, unknown or hidden trip). */
+async function getTour({ region, country, slug }: TripParams) {
+  const destination = (await getDestinations()).find((d) => d.slug === country && d.regionSlug === region);
+  if (!destination) return null;
+  const listed = (await getRegionTours(region)).some((t) => t.slug === slug && t.destinationId === destination.id);
+  const tour = listed ? await getTourRow(slug) : null;
+  return tour && { ...tour, destination };
+}
 
 export async function generateMetadata({
   params,
@@ -91,7 +54,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale, region: regionSlug, country, slug } = await params;
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
-  const tour = await getTour(slug);
+  const tour = await getTour({ region: regionSlug, country, slug });
   if (!tour) return { title: "Trip" };
   const description = pick(locale, tour.description, tour.descriptionEn, tour.descriptionEs) || pick(locale, tour.tagline, tour.taglineEn, tour.taglineEs);
   return pageMetadata({
@@ -111,20 +74,17 @@ export default async function TripPage({
   const { locale: rawLocale, region: regionSlug, country, slug } = await params;
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
 
-  const tour = await getTour(slug);
-  if (!tour || tour.destination.slug !== country || tour.destination.regionSlug !== regionSlug) {
+  const tour = await getTour({ region: regionSlug, country, slug });
+  if (!tour) {
+    // A hidden trip keeps its URL alive as a permanent redirect to its destination, so the search
+    // value it earned moves to a live page instead of ending in a 404.
+    const hidden = (await getHiddenTours()).some((t) => t.slug === slug && t.destination.slug === country && t.destination.regionSlug === regionSlug);
+    if (hidden) permanentRedirect(`/${locale}/destinations/${regionSlug}/${country}`);
     notFound();
   }
-  // A hidden trip keeps its URL alive as a permanent redirect to its destination, so the search
-  // value it earned moves to a live page instead of ending in a 404.
-  if (tour.hidden) permanentRedirect(`/${locale}/destinations/${regionSlug}/${country}`);
 
-  const sameDestinationTours = await db.tour.findMany({
-    where: { ...VISIBLE_TOUR, destinationId: tour.destinationId, id: { not: tour.id } },
-    orderBy: [{ featured: "desc" }, { order: "asc" }],
-    take: 6,
-    select: TOUR_CARD_SELECT,
-  });
+  const regionTours = await getRegionTours(regionSlug);
+  const sameDestinationTours = regionTours.filter((t) => t.destinationId === tour.destinationId && t.id !== tour.id).slice(0, 6);
 
   // Most destinations carry only 1 trip today, which left this section — and every internal
   // link it provides — empty: a site crawl audit (2026-09-08) flagged dozens of those trip
@@ -136,33 +96,19 @@ export default async function TripPage({
       ? sameDestinationTours
       : [
           ...sameDestinationTours,
-          ...(await db.tour.findMany({
-            where: { ...VISIBLE_TOUR, destination: { regionSlug: tour.destination.regionSlug }, destinationId: { not: tour.destinationId } },
-            orderBy: [{ featured: "desc" }, { order: "asc" }],
-            take: 6 - sameDestinationTours.length,
-            select: TOUR_CARD_SELECT,
-          })),
+          ...regionTours.filter((t) => t.destinationId !== tour.destinationId).slice(0, 6 - sameDestinationTours.length),
         ];
 
   // The destination's travel guides: the blog posts link to the trips, and this links back, so
   // a visitor (or crawler) landing on a trip reaches the guides that help them decide.
-  const guides = await db.blogPost.findMany({
-    where: { OR: [{ slug: { in: blogSlugsForDestination(tour.destination.slug) } }, { category: tour.destination.name }] },
-    orderBy: { createdAt: "desc" },
-    take: 6,
-    select: { slug: true, title: true, titleEn: true, titleEs: true, excerpt: true, excerptEn: true, excerptEs: true, image: true },
-  });
+  const guides = (await getGuides(tour.destination.slug, tour.destination.name)).slice(0, 6);
 
   const regionLabel = pick(locale, tour.destination.region, tour.destination.regionEn, tour.destination.regionEs);
   const countryLabel = pick(locale, tour.destination.name, tour.destination.nameEn, tour.destination.nameEs);
   const tripLabel = pick(locale, tour.name, tour.nameEn, tour.nameEs);
   const destinationsLabel = pick(locale, NAV_DESTINATIONS.fr, NAV_DESTINATIONS.en, NAV_DESTINATIONS.es);
 
-  const similarToursWithHref = similarTours.map(({ destination, ...t }) => ({
-    ...t,
-    destinationSlug: destination.slug,
-    regionSlug: destination.regionSlug,
-  }));
+  const similarToursWithHref = similarTours.map(toCard);
 
   const breadcrumb = [
     { label: destinationsLabel },

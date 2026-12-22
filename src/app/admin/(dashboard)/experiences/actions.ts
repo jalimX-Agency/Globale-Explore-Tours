@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
-import { SITE_CHROME_TAG } from "@/lib/siteChrome";
+import { revalidatePath } from "next/cache";
+import { revalidateExperiences, revalidateTourLists } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
@@ -96,8 +96,7 @@ export async function createExperienceType(raw: ExperienceTypeFormValues) {
   }, { timeout: 15000 });
 
   revalidatePath("/admin/experiences");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateExperiences();
   redirect(`/admin/experiences/${experienceType.id}`);
 }
 
@@ -150,8 +149,7 @@ export async function updateExperienceType(id: string, raw: ExperienceTypeFormVa
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), extractR2Urls(values));
 
   revalidatePath("/admin/experiences");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateExperiences();
 }
 
 // Deleting a page cascades to its sub-pages (onDelete: Cascade on parentId) — so the R2
@@ -169,8 +167,7 @@ export async function deleteExperienceType(id: string) {
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), new Set());
 
   revalidatePath("/admin/experiences");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateExperiences();
 }
 
 // Re-uploads an R2-hosted image under a fresh key, so a duplicated row never shares an R2
@@ -283,8 +280,7 @@ export async function duplicateExperienceType(id: string) {
   }, { timeout: 15000 });
 
   revalidatePath("/admin/experiences");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateExperiences();
   return { id: created.id };
 }
 
@@ -295,7 +291,7 @@ export async function duplicateExperienceType(id: string) {
 // to hand-edit the raw comma list themselves.
 export async function toggleTourTravelerType(tourId: string, travelerTypeKey: string, included: boolean) {
   await assertAdmin();
-  const tour = await db.tour.findUniqueOrThrow({ where: { id: tourId }, select: { travelerTypes: true } });
+  const tour = await db.tour.findUniqueOrThrow({ where: { id: tourId }, select: { slug: true, travelerTypes: true } });
   const current = tour.travelerTypes
     .split(",")
     .map((s) => s.trim())
@@ -307,6 +303,5 @@ export async function toggleTourTravelerType(tourId: string, travelerTypeKey: st
   await db.tour.update({ where: { id: tourId }, data: { travelerTypes: next.join(",") } });
   revalidatePath("/admin/experiences");
   revalidatePath("/admin/tours");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateTourLists(tour.slug);
 }

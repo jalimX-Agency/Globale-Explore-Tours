@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
-import { SITE_CHROME_TAG } from "@/lib/siteChrome";
+import { revalidatePath } from "next/cache";
+import { revalidateTour } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
@@ -115,7 +115,7 @@ export async function createTour(destinationId: string, raw: TourFormValues) {
 
   const tour = await db.$transaction(
     async (tx) => {
-      const created = await tx.tour.create({ data: { ...tourData(values), destinationId } });
+      const created = await tx.tour.create({ data: { ...tourData(values), destinationId }, include: { destination: { select: { regionSlug: true } } } });
       await syncChildren(created.id, values, tx);
       return created;
     },
@@ -123,8 +123,7 @@ export async function createTour(destinationId: string, raw: TourFormValues) {
   );
 
   revalidatePath("/admin/destinations");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateTour({ slugs: [tour.slug], regionSlug: tour.destination.regionSlug, listed: true });
   redirect(`/admin/tours/${tour.id}`);
 }
 
@@ -138,7 +137,7 @@ export async function updateTour(id: string, raw: TourFormValues) {
   // orphans a still-saved DB pointer if the save itself fails.
   const before = await db.tour.findUnique({
     where: { id },
-    include: { chapters: true, hotels: true, itineraryDays: true },
+    include: { chapters: true, hotels: true, itineraryDays: true, destination: { select: { regionSlug: true } } },
   });
 
   await db.$transaction(
@@ -152,15 +151,16 @@ export async function updateTour(id: string, raw: TourFormValues) {
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), extractR2Urls(values));
 
   revalidatePath("/admin/destinations");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  if (before) {
+    revalidateTour({ slugs: [before.slug, values.slug], regionSlug: before.destination.regionSlug, listed: before.hidden !== values.hidden });
+  }
 }
 
 export async function deleteTour(id: string) {
   await assertAdmin();
   const before = await db.tour.findUnique({
     where: { id },
-    include: { chapters: true, hotels: true, itineraryDays: true },
+    include: { chapters: true, hotels: true, itineraryDays: true, destination: { select: { regionSlug: true } } },
   });
 
   // See the note on syncChildren above — itineraryDay rows must go before the tour itself
@@ -173,6 +173,5 @@ export async function deleteTour(id: string) {
   if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), new Set());
 
   revalidatePath("/admin/destinations");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  if (before) revalidateTour({ slugs: [before.slug], regionSlug: before.destination.regionSlug, listed: true });
 }

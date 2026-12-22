@@ -1,6 +1,4 @@
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
-import { getTestimonials } from "@/lib/testimonials";
+import { getExperienceTypes, getRegions, getTestimonials, getTours, getVisibleDestinations } from "@/lib/siteData";
 import { homeFaqs } from "@/lib/homeFaq";
 import { faqJsonLd } from "@/lib/seo";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
@@ -14,9 +12,6 @@ import { TrustStrip } from "@/components/get/TrustStrip";
 import { ClosingCta } from "@/components/get/ClosingCta";
 import { FaqAccordion } from "@/components/get/FaqAccordion";
 
-// Content only changes when an admin publishes — see the revalidatePath("/[locale]", "layout")
-// calls in every admin action. Without this, Prisma calls below aren't cached at all (unlike
-// fetch(), Next.js doesn't cache raw DB queries), so every visit would hit Postgres directly.
 export const revalidate = 604800; // 7 days: edits revalidate on demand (see src/lib/revalidateSite.ts)
 
 function pick(locale: Locale, frText: string, enText: string, esText: string) {
@@ -29,17 +24,14 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
   const { locale: rawLocale } = await params;
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
 
-  const [experienceTypes, testimonials, destinationCount, regionCount, tourCount] = await Promise.all([
-    db.experienceType.findMany({
-      where: { kind: "who", parentId: null },
-      orderBy: { order: "asc" },
-      select: { slug: true, cardImage: true, cardTitle: true, cardTitleEn: true, cardTitleEs: true },
-    }),
+  const [allExperienceTypes, testimonials, destinations, regions, tours] = await Promise.all([
+    getExperienceTypes(),
     getTestimonials(),
-    db.destination.count({ where: DESTINATION_WITH_TRIPS }),
-    db.region.count(),
-    db.tour.count({ where: VISIBLE_TOUR }),
+    getVisibleDestinations(),
+    getRegions(),
+    getTours(),
   ]);
+  const experienceTypes = allExperienceTypes.filter((e) => e.kind === "who" && !e.parentId);
   const travelerTypeCards = experienceTypes.map((e) => ({
     key: e.slug,
     href: `/experience-types/${e.slug}`,
@@ -49,7 +41,7 @@ export default async function Home({ params }: { params: Promise<{ locale: strin
     titleEs: e.cardTitleEs,
   }));
 
-  const faqs = homeFaqs({ destinations: destinationCount, regions: regionCount, tours: tourCount });
+  const faqs = homeFaqs({ destinations: destinations.length, regions: regions.length, tours: tours.length });
   const faqSchema = faqJsonLd(
     faqs.map((f) => ({
       question: pick(locale, f.question, f.questionEn, f.questionEs),

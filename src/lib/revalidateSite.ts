@@ -1,41 +1,67 @@
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { db } from "@/lib/db";
 import { BLOG_DESTINATIONS } from "@/lib/blogDestinations";
-import { LOCALES } from "@/lib/i18n/locales";
-import { SITE_CHROME_TAG } from "@/lib/siteChrome";
+import { TAGS } from "@/lib/siteData";
 
-// Public pages are cached for 7 days (`revalidate` in each page file) so the database is not
-// woken up by every crawler visit: Neon bills compute while it is awake, and a request at least
-// every 5 minutes keeps it awake all month. Anything that changes content must therefore
-// revalidate on demand — admin actions already do; these helpers cover the API routes.
+// What to refresh after a write. Public pages and the data they read are cached for 7 days (see
+// siteData.ts); expiring a tag refreshes that data and every page that used it. Keep these as
+// narrow as the change: each expired tag is a query that wakes Neon.
 
-/** Every public page. For changes that touch many pages (trips, destinations, menus). */
-export function revalidateAllPages() {
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
-  revalidateTag("blog", { expire: 0 });
-  revalidatePath("/sitemap.xml");
-  revalidatePath("/llms.txt");
+function expire(...tags: string[]) {
+  for (const tag of new Set(tags)) revalidateTag(tag, { expire: 0 });
 }
 
-/** After a blog post is published: the blog pages plus the destination and trip pages that list it. */
-export async function revalidateBlogPost(post: { slug: string; category: string }) {
-  revalidateTag("blog", { expire: 0 }); // the cached journal listing
-  revalidatePath("/[locale]/blog", "page");
-  revalidatePath("/[locale]/blog/[slug]", "page"); // a visit before it existed may have cached the 404
-  revalidatePath("/sitemap.xml");
-  revalidatePath("/llms.txt");
+/** Everything. For changes made outside the admin (scripts, direct database edits). */
+export function revalidateAll() {
+  expire(TAGS.all);
+}
 
-  const mapped = BLOG_DESTINATIONS[post.slug] ?? [];
+/**
+ * After a trip is saved. `slugs`: its slug before and after. `listed`: true when the trip appeared
+ * in or left the public site (created, deleted, hidden or shown), which can add or remove its
+ * destination from the menus and lists.
+ */
+export function revalidateTour({ slugs, regionSlug, listed }: { slugs: string[]; regionSlug: string; listed: boolean }) {
+  expire(TAGS.tours, TAGS.regionTours(regionSlug), ...slugs.map(TAGS.tour));
+  if (listed) expire(TAGS.destinations, TAGS.chrome);
+}
+
+/** After a destination is saved. `before`: its slug and region prior to the save. */
+export function revalidateDestination(id: string, versions: { slug: string; regionSlug: string }[]) {
+  expire(
+    TAGS.destinations, TAGS.destination(id), TAGS.chrome,
+    TAGS.tours, // trip cards carry their destination's slug and region (their link)
+    ...versions.flatMap((v) => [TAGS.regionTours(v.regionSlug), TAGS.guides(v.slug)])
+  );
+}
+
+export function revalidateRegions() {
+  expire(TAGS.regions);
+}
+
+export function revalidateExperiences() {
+  expire(TAGS.experiences, TAGS.chrome);
+}
+
+/** A trip was added to or removed from an experience page. */
+export function revalidateTourLists(slug: string) {
+  expire(TAGS.tours, TAGS.tour(slug));
+}
+
+export function revalidateTestimonials() {
+  expire(TAGS.testimonials);
+}
+
+/** After a post is published, edited or deleted. Pass its versions before and after the change. */
+export async function revalidateBlogPosts(...versions: { slug: string; category: string }[]) {
   const destinations = await db.destination.findMany({
-    where: { OR: [{ slug: { in: mapped } }, ...(post.category ? [{ name: post.category }] : [])] },
-    select: { slug: true, regionSlug: true, tours: { select: { slug: true } } },
+    where: {
+      OR: [
+        { slug: { in: versions.flatMap((v) => BLOG_DESTINATIONS[v.slug] ?? []) } },
+        { name: { in: versions.map((v) => v.category).filter(Boolean) } },
+      ],
+    },
+    select: { slug: true },
   });
-  // The destination page and each of its trip pages list the destination's guides.
-  for (const d of destinations) {
-    for (const locale of LOCALES) {
-      revalidatePath(`/${locale}/destinations/${d.regionSlug}/${d.slug}`);
-      for (const t of d.tours) revalidatePath(`/${locale}/destinations/${d.regionSlug}/${d.slug}/${t.slug}`);
-    }
-  }
+  expire(TAGS.blog, ...versions.map((v) => TAGS.post(v.slug)), ...destinations.map((d) => TAGS.guides(d.slug)));
 }

@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
-import { db } from "@/lib/db";
+import { getTours, toCard } from "@/lib/siteData";
 import { TripFinderResultsClient } from "@/components/get/TripFinderResultsClient";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { pageMetadata } from "@/lib/seo";
-import { fetchTripFinderResults } from "./actions";
-import { tripFinderWhere, type TripFinderSort } from "./lib";
+import { findTrips, TRIP_FINDER_PAGE_SIZE, type TripFinderSort } from "./lib";
 
 const META = {
   fr: { title: "Résultats — Trouver mon voyage", description: "Découvrez les voyages sur-mesure qui correspondent à vos envies, filtrés selon vos préférences." },
@@ -34,10 +33,7 @@ export default async function TripFinderResultsPage({
     ? (sortParam as TripFinderSort)
     : "recommended";
 
-  const [tours, totalCount] = await Promise.all([
-    fetchTripFinderResults(feeling, when, sort, 1),
-    db.tour.count({ where: tripFinderWhere(feeling, when) }),
-  ]);
+  const trips = findTrips(await getTours(), feeling, when, sort);
 
   return (
     // Keyed by the filter/sort combo: without it, changing a filter or sort while already on
@@ -47,8 +43,8 @@ export default async function TripFinderResultsPage({
     // which re-seeds that state from the freshly-fetched `initialTours` for the new query.
     <TripFinderResultsClient
       key={`${feeling ?? ""}|${when ?? ""}|${sort}`}
-      initialTours={tours}
-      totalCount={totalCount}
+      initialTours={trips.slice(0, TRIP_FINDER_PAGE_SIZE).map(toCard)}
+      totalCount={trips.length}
       feeling={feeling ?? ""}
       when={when ?? ""}
       sort={sort}

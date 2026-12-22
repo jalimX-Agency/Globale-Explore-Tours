@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
-import { SITE_CHROME_TAG } from "@/lib/siteChrome";
+import { revalidatePath } from "next/cache";
+import { revalidateTestimonials } from "@/lib/revalidateSite";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -19,8 +19,7 @@ export async function createTestimonial(raw: TestimonialFormValues) {
   const values = testimonialFormSchema.parse(raw);
   const testimonial = await db.testimonial.create({ data: values });
   revalidatePath("/admin/testimonials");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateTestimonials();
   return testimonial;
 }
 
@@ -29,14 +28,12 @@ export async function updateTestimonial(id: string, raw: TestimonialFormValues) 
   const values = testimonialFormSchema.parse(raw);
   await db.testimonial.update({ where: { id }, data: values });
   revalidatePath("/admin/testimonials");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateTestimonials();
 }
 
 export async function deleteTestimonial(id: string) {
   await assertAdmin();
   await db.testimonial.delete({ where: { id } });
   revalidatePath("/admin/testimonials");
-  revalidatePath("/[locale]", "layout");
-  revalidateTag(SITE_CHROME_TAG, { expire: 0 });
+  revalidateTestimonials();
 }

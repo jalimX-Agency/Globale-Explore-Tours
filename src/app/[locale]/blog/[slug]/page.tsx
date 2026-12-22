@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { cache } from "react";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR } from "@/lib/tripVisibility";
+import { getPost, getTours, toCard } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { LocaleLink } from "@/components/get/LocaleLink";
 import { Breadcrumb } from "@/components/get/Breadcrumb";
@@ -11,9 +9,6 @@ import { ArrowLeft } from "lucide-react";
 import { pageMetadata, breadcrumbJsonLd, articleJsonLd } from "@/lib/seo";
 import { BLOG_DESTINATIONS } from "@/lib/blogDestinations";
 import { TripsShowcase } from "@/components/get/TripsShowcase";
-
-// Cached per-request so generateMetadata and the page body share one query instead of two.
-const getPost = cache((slug: string) => db.blogPost.findUnique({ where: { slug } }));
 
 export const revalidate = 604800; // 7 days: edits revalidate on demand (see src/lib/revalidateSite.ts)
 
@@ -69,25 +64,20 @@ export default async function BlogPostPage({
   const updatedLabel = locale === "en" ? "Updated" : locale === "es" ? "Actualizado el" : "Mis à jour le";
   // A visible, machine-readable date is a freshness signal both Google and AI answer engines
   // weigh when picking which source to cite.
-  const updatedOn = post.updatedAt.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
+  const createdAt = new Date(post.createdAt);
+  const updatedAt = new Date(post.updatedAt);
+  const updatedOn = updatedAt.toLocaleDateString(locale, { day: "numeric", month: "long", year: "numeric" });
 
   // Trips for the destination(s) this guide covers, so readers planning a trip land on circuits
   // they can enquire about (and the trip pages get links from the site's most-seen pages).
   const destinationSlugs = BLOG_DESTINATIONS[slug] ?? [];
   const relatedTours =
     destinationSlugs.length || post.category
-    ? await db.tour.findMany({
-        where: { ...VISIBLE_TOUR, destination: { OR: [{ slug: { in: destinationSlugs } }, ...(post.category ? [{ name: post.category }] : [])] } },
-        orderBy: [{ featured: "desc" }, { order: "asc" }],
-        take: 6,
-        select: {
-          slug: true, name: true, nameEn: true, nameEs: true, tagline: true, taglineEn: true, taglineEs: true,
-          price: true, originalPrice: true, currency: true, duration: true, durationEn: true, durationEs: true,
-          theme: true, image: true, format: true,
-          destination: { select: { slug: true, regionSlug: true } },
-        },
-      })
-    : [];
+      ? (await getTours())
+          .filter((t) => destinationSlugs.includes(t.destination.slug) || (post.category && t.destination.name === post.category))
+          .slice(0, 6)
+          .map(toCard)
+      : [];
   const relatedTripsHeading =
     locale === "en" ? "Our trips for this destination" : locale === "es" ? "Nuestros circuitos para este destino" : "Nos circuits pour cette destination";
 
@@ -106,8 +96,8 @@ export default async function BlogPostPage({
               description: excerpt || undefined,
               image: post.image || undefined,
               url: `https://www.globaleexploretours.com/${locale}/blog/${slug}`,
-              datePublished: post.createdAt,
-              dateModified: post.updatedAt,
+              datePublished: createdAt,
+              dateModified: updatedAt,
               author: post.author || undefined,
               locale,
             }),
@@ -132,7 +122,7 @@ export default async function BlogPostPage({
                 {byLabel} {post.author} ·{" "}
               </>
             )}
-            {updatedLabel} <time dateTime={post.updatedAt.toISOString()}>{updatedOn}</time>
+            {updatedLabel} <time dateTime={updatedAt.toISOString()}>{updatedOn}</time>
           </p>
         </div>
 
@@ -153,7 +143,7 @@ export default async function BlogPostPage({
         <div className="mx-auto max-w-7xl px-6 pb-16 lg:px-10">
           <TripsShowcase
             heading={relatedTripsHeading}
-            tours={relatedTours.map(({ destination, ...t }) => ({ ...t, destinationSlug: destination.slug, regionSlug: destination.regionSlug }))}
+            tours={relatedTours}
           />
         </div>
       )}

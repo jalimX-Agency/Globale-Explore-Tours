@@ -5,7 +5,7 @@ import { useLanguage } from "@/lib/i18n/context";
 import { LocaleLink } from "@/components/get/LocaleLink";
 import { Breadcrumb, type BreadcrumbItem } from "@/components/get/Breadcrumb";
 import { Testimonials } from "@/components/get/Testimonials";
-import type { TestimonialItem } from "@/lib/testimonials";
+import type { TestimonialItem } from "@/lib/siteData";
 import { TripsShowcase } from "@/components/get/TripsShowcase";
 import { LinkedContentGrid } from "@/components/get/LinkedContentGrid";
 import { FaqAccordion, type FaqData } from "@/components/get/FaqAccordion";

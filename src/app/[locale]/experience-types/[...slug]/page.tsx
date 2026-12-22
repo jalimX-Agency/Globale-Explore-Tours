@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import { cache } from "react";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR } from "@/lib/tripVisibility";
-import { getTestimonials } from "@/lib/testimonials";
+import { getExperienceTypes, getTestimonials, getTours, toCard, type SiteTour } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
 import { en } from "@/lib/i18n/translations/en";
@@ -26,26 +23,6 @@ function pick(locale: Locale, l: Localized) {
   if (locale === "es") return l.es || l.fr;
   return l.fr;
 }
-
-const TOUR_CARD_SELECT = {
-  slug: true,
-  name: true,
-  nameEn: true,
-  nameEs: true,
-  tagline: true,
-  taglineEn: true,
-  taglineEs: true,
-  price: true,
-  originalPrice: true,
-  currency: true,
-  duration: true,
-  durationEn: true,
-  durationEs: true,
-  theme: true,
-  image: true,
-  format: true,
-  destination: { select: { slug: true, regionSlug: true } },
-} as const;
 
 type ExperienceTypeRow = NonNullable<Awaited<ReturnType<typeof getExperienceTypeRow>>>;
 type ChildRow = ExperienceTypeRow["children"][number];
@@ -129,30 +106,16 @@ function toWhatTypeContent(row: ExperienceTypeRow): WhatTypeContent {
   };
 }
 
-// Cached per-request so generateMetadata and the page body share one query instead of two.
-const getExperienceTypeRow = cache((slug: string) => {
-  return db.experienceType.findUnique({
-    where: { slug },
-    include: {
-      contentBlocks: { orderBy: { order: "asc" } },
-      faqs: { orderBy: { order: "asc" } },
-      filterDestination: { select: { slug: true, regionSlug: true } },
-      parent: {
-        select: {
-          slug: true,
-          heroTitle: true,
-          heroTitleEn: true,
-          heroTitleEs: true,
-          travelerTypeKey: true,
-          filterTheme: true,
-          filterMonths: true,
-          filterDestinationId: true,
-        },
-      },
-      children: { orderBy: { order: "asc" } },
-    },
-  });
-});
+async function getExperienceTypeRow(slug: string) {
+  const rows = await getExperienceTypes();
+  const row = rows.find((r) => r.slug === slug);
+  if (!row) return null;
+  return {
+    ...row,
+    parent: rows.find((r) => r.id === row.parentId) ?? null,
+    children: rows.filter((r) => r.parentId === row.id),
+  };
+}
 
 // A tour "belongs" to a page if it matches every filter field the page actually has set
 // (AND across dimensions) — a sub-page with none of its own set simply falls back to
@@ -165,28 +128,28 @@ const SAFARI_DESTINATION_SLUGS = [
   "ouganda", "zimbabwe", "mozambique", "malawi", "madagascar", "ethiopie",
 ];
 
-function tourWhereForRow(row: ExperienceTypeRow) {
+function tourFilterForRow(row: ExperienceTypeRow): ((t: SiteTour) => boolean) | null {
   const travelerTypeKey = row.travelerTypeKey || row.parent?.travelerTypeKey;
   const filterTheme = row.filterTheme || row.parent?.filterTheme;
   const filterMonths = row.filterMonths || row.parent?.filterMonths;
   const filterDestinationId = row.filterDestinationId || row.parent?.filterDestinationId;
 
-  const where: Record<string, unknown> = {};
-  if (travelerTypeKey) where.travelerTypes = { contains: travelerTypeKey };
-  if (filterTheme) where.theme = filterTheme;
-  if (row.slug === "safari-holidays") where.destination = { slug: { in: SAFARI_DESTINATION_SLUGS } };
-  else if (filterDestinationId) where.destinationId = filterDestinationId;
+  const tests: ((t: SiteTour) => boolean)[] = [];
+  if (travelerTypeKey) tests.push((t) => t.travelerTypes.includes(travelerTypeKey));
+  if (filterTheme) tests.push((t) => t.theme === filterTheme);
+  if (row.slug === "safari-holidays") tests.push((t) => SAFARI_DESTINATION_SLUGS.includes(t.destination.slug));
+  else if (filterDestinationId) tests.push((t) => t.destinationId === filterDestinationId);
   if (filterMonths) {
-    const months = filterMonths.split(",").map((m: string) => m.trim()).filter(Boolean);
-    where.OR = months.map((m: string) => ({ bestMonths: { contains: m } }));
+    const months = filterMonths.split(",").map((m) => m.trim()).filter(Boolean);
+    tests.push((t) => months.some((m) => t.bestMonths.includes(m)));
   }
-  return where;
+  return tests.length > 0 ? (t) => tests.every((test) => test(t)) : null; // null: the page has no filter at all
 }
 
 export const revalidate = 604800; // 7 days: edits revalidate on demand (see src/lib/revalidateSite.ts)
 
 export async function generateStaticParams() {
-  const rows = await db.experienceType.findMany({ select: { slug: true } });
+  const rows = await getExperienceTypes();
   return rows.map((r) => ({ slug: r.slug.split("/") }));
 }
 
@@ -244,43 +207,18 @@ export default async function ExperienceTypePage({
 
   if (row.kind === "who") {
     const travelerContent = await getTravelerTypeContent(row);
-    const where = { ...tourWhereForRow(row), ...VISIBLE_TOUR };
+    const filter = tourFilterForRow(row);
+    const matching = (await getTours()).filter((t) => !filter || filter(t));
+    const toursWithHref = matching.slice(0, 8).map(toCard);
 
-    const tours = await db.tour.findMany({
-      where,
-      orderBy: [{ featured: "desc" }, { order: "asc" }],
-      take: 8,
-      select: TOUR_CARD_SELECT,
-    });
-
-    const toursWithHref = tours.map((tour) => ({
-      ...tour,
-      destinationSlug: tour.destination?.slug,
-      regionSlug: tour.destination?.regionSlug,
-    }));
-
-    let categoryTours: Record<string, typeof toursWithHref> | undefined;
-    if (travelerContent.categorySections && travelerContent.categorySections.length > 0) {
-      const entries = await Promise.all(
-        travelerContent.categorySections.map(async (section) => {
-          const sectionTours = await db.tour.findMany({
-            where: { ...where, ...(section.themeParam ? { theme: section.themeParam } : {}) },
-            orderBy: [{ featured: "desc" }, { order: "asc" }],
-            take: 6,
-            select: TOUR_CARD_SELECT,
-          });
-          return [
+    const categoryTours = travelerContent.categorySections?.length
+      ? Object.fromEntries(
+          travelerContent.categorySections.map((section) => [
             section.key,
-            sectionTours.map((tour) => ({
-              ...tour,
-              destinationSlug: tour.destination?.slug,
-              regionSlug: tour.destination?.regionSlug,
-            })),
-          ] as const;
-        })
-      );
-      categoryTours = Object.fromEntries(entries);
-    }
+            matching.filter((t) => !section.themeParam || t.theme === section.themeParam).slice(0, 6).map(toCard),
+          ])
+        )
+      : undefined;
 
     const pageTitle = pick(locale, travelerContent.heroTitle);
     const fullBreadcrumb = [...breadcrumb, { label: pageTitle }];
@@ -305,36 +243,10 @@ export default async function ExperienceTypePage({
 
   // kind === "what" | "private"
   const content = toWhatTypeContent(row);
-  const where = tourWhereForRow(row);
-  const tours = Object.keys(where).length > 0
-    ? await db.tour.findMany({
-        where: { ...where, ...VISIBLE_TOUR },
-        orderBy: [{ featured: "desc" }, { order: "asc" }],
-        take: 8,
-        select: TOUR_CARD_SELECT,
-      })
-    : [];
+  const filter = tourFilterForRow(row);
+  const toursWithHref = filter ? (await getTours()).filter(filter).slice(0, 8).map(toCard) : [];
 
-  const toursWithHref = tours.map((tour) => ({
-    ...tour,
-    destinationSlug: tour.destination?.slug,
-    regionSlug: tour.destination?.regionSlug,
-  }));
-
-  const siblingRows = await db.experienceType.findMany({
-    where: { kind: row.kind, parentId: row.parentId },
-    orderBy: { order: "asc" },
-    select: {
-      slug: true,
-      heroImage: true,
-      heroTitle: true,
-      heroTitleEn: true,
-      heroTitleEs: true,
-      overviewBody: true,
-      overviewBodyEn: true,
-      overviewBodyEs: true,
-    },
-  });
+  const siblingRows = (await getExperienceTypes()).filter((r) => r.kind === row.kind && r.parentId === row.parentId);
   const idx = siblingRows.findIndex((p) => p.slug === row.slug);
   const related: WhatTypeContent[] =
     idx === -1 || siblingRows.length <= 1

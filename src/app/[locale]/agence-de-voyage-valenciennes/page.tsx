@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Phone, Mail, MapPin } from "lucide-react";
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR } from "@/lib/tripVisibility";
+import { getFeaturedTourCards } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { pageMetadata, breadcrumbJsonLd, faqJsonLd } from "@/lib/seo";
 import { LocaleLink } from "@/components/get/LocaleLink";
@@ -127,17 +126,7 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
   const c = COPY[locale];
 
-  const tours = await db.tour.findMany({
-    where: { featured: true, ...VISIBLE_TOUR },
-    orderBy: { order: "asc" },
-    take: 8,
-    select: {
-      slug: true, name: true, nameEn: true, nameEs: true, tagline: true, taglineEn: true, taglineEs: true,
-      price: true, originalPrice: true, currency: true, duration: true, durationEn: true, durationEs: true,
-      theme: true, image: true, format: true,
-      destination: { select: { slug: true, regionSlug: true } },
-    },
-  });
+  const tours = await getFeaturedTourCards(8);
 
   // FaqAccordion picks the language itself, so every locale's copy is handed over.
   const faqs = COPY.fr.faqs.map(([question, answer], i) => ({
@@ -185,7 +174,7 @@ export default async function Page({ params }: { params: Promise<{ locale: strin
         <div className="mx-auto mt-16 max-w-7xl px-6 lg:px-10">
           <TripsShowcase
             heading={c.tripsTitle}
-            tours={tours.map(({ destination, ...t }) => ({ ...t, destinationSlug: destination.slug, regionSlug: destination.regionSlug }))}
+            tours={tours}
           />
         </div>
       )}

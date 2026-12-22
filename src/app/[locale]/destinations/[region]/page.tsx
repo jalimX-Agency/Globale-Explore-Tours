@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { db } from "@/lib/db";
-import { VISIBLE_TOUR, DESTINATION_WITH_TRIPS } from "@/lib/tripVisibility";
+import { getDestinations, getRegions, getRegionTours, getVisibleDestinations, toCard } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
 import { en } from "@/lib/i18n/translations/en";
@@ -17,26 +16,6 @@ function pick(locale: Locale, frText: string, enText: string, esText: string) {
   return frText;
 }
 
-const TOUR_CARD_SELECT = {
-  slug: true,
-  name: true,
-  nameEn: true,
-  nameEs: true,
-  tagline: true,
-  taglineEn: true,
-  taglineEs: true,
-  price: true,
-  originalPrice: true,
-  currency: true,
-  duration: true,
-  durationEn: true,
-  durationEs: true,
-  theme: true,
-  image: true,
-  format: true,
-  destination: { select: { slug: true, regionSlug: true } },
-} as const;
-
 export const revalidate = 604800; // 7 days: edits revalidate on demand (see src/lib/revalidateSite.ts)
 
 // Pre-renders every region at build time (11 today) instead of relying on on-demand ISR —
@@ -45,12 +24,8 @@ export const revalidate = 604800; // 7 days: edits revalidate on demand (see src
 // prerender sidesteps entirely. Composes with `[locale]/layout.tsx`'s own
 // generateStaticParams: this runs once per locale, so the actual output is regions × locales.
 export async function generateStaticParams() {
-  const regions = await db.destination.findMany({
-    where: DESTINATION_WITH_TRIPS,
-    select: { regionSlug: true },
-    distinct: ["regionSlug"],
-  });
-  return regions.map((r) => ({ region: r.regionSlug }));
+  const regions = new Set((await getVisibleDestinations()).map((d) => d.regionSlug));
+  return [...regions].map((region) => ({ region }));
 }
 
 export async function generateMetadata({
@@ -60,10 +35,9 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { locale: rawLocale, region: regionSlug } = await params;
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
-  const [rep, region] = await Promise.all([
-    db.destination.findFirst({ where: { regionSlug }, select: { region: true, regionEn: true, regionEs: true } }),
-    db.region.findUnique({ where: { slug: regionSlug }, select: { heading: true, headingEn: true, headingEs: true, intro: true, introEn: true, introEs: true, heroImage: true } }),
-  ]);
+  const [allDestinations, regions] = await Promise.all([getDestinations(), getRegions()]);
+  const rep = allDestinations.find((d) => d.regionSlug === regionSlug);
+  const region = regions.find((r) => r.slug === regionSlug);
   const label = rep ? pick(locale, rep.region, rep.regionEn, rep.regionEs) : regionSlug;
   const description = region ? pick(locale, region.intro, region.introEn, region.introEs) : undefined;
   // The region's own heading ("Voyages sur mesure en Asie") rather than its bare name — "Asie |
@@ -86,42 +60,20 @@ export default async function RegionPage({
   const { locale: rawLocale, region: regionSlug } = await params;
   const locale = isLocale(rawLocale) ? rawLocale : DEFAULT_LOCALE;
 
-  const [region, destinations] = await Promise.all([
-    db.region.findUnique({ where: { slug: regionSlug } }),
-    db.destination.findMany({
-      where: { ...DESTINATION_WITH_TRIPS, regionSlug },
-      orderBy: { order: "asc" },
-      select: { slug: true, name: true, nameEn: true, nameEs: true, region: true, regionEn: true, regionEs: true, heroImage: true, featured: true },
-    }),
-  ]);
+  const [regions, visibleDestinations] = await Promise.all([getRegions(), getVisibleDestinations()]);
+  const regionRow = regions.find((r) => r.slug === regionSlug);
+  const destinations = visibleDestinations
+    .filter((d) => d.regionSlug === regionSlug)
+    .map(({ slug, name, nameEn, nameEs, region, regionEn, regionEs, heroImage, featured }) => ({
+      slug, name, nameEn, nameEs, region, regionEn, regionEs, heroImage, featured,
+    }));
 
-  if (!region || destinations.length === 0) notFound();
+  if (!regionRow || destinations.length === 0) notFound();
+  const { blocks: blocks, faqs, ...region } = regionRow;
 
-  const [blocks, faqs, tours, allOtherDestinations, otherRegions] = await Promise.all([
-    db.contentBlock.findMany({ where: { regionId: region.id }, orderBy: [{ section: "asc" }, { order: "asc" }] }),
-    db.faq.findMany({ where: { regionId: region.id }, orderBy: { order: "asc" } }),
-    db.tour.findMany({
-      where: { ...VISIBLE_TOUR, destination: { regionSlug } },
-      orderBy: [{ featured: "desc" }, { order: "asc" }],
-      take: 8,
-      select: TOUR_CARD_SELECT,
-    }),
-    db.destination.findMany({
-      where: DESTINATION_WITH_TRIPS,
-      distinct: ["regionSlug"],
-      orderBy: [{ regionSlug: "asc" }, { order: "asc" }],
-      select: { regionSlug: true, region: true, regionEn: true, regionEs: true },
-    }),
-    db.region.findMany({ where: { slug: { not: regionSlug } }, orderBy: { order: "asc" } }),
-  ]);
-
-  const toursWithHref = tours.map((tour) => ({
-    ...tour,
-    destinationSlug: tour.destination.slug,
-    regionSlug: tour.destination.regionSlug,
-  }));
-
-  const regionLabelBySlug = new Map(allOtherDestinations.map((d) => [d.regionSlug, d]));
+  const toursWithHref = (await getRegionTours(regionSlug)).slice(0, 8).map(toCard);
+  const otherRegions = regions.filter((r) => r.slug !== regionSlug);
+  const regionLabelBySlug = new Map(visibleDestinations.map((d) => [d.regionSlug, d]));
   const otherRegionItems = otherRegions
     .map((r) => {
       const rep = regionLabelBySlug.get(r.slug);
