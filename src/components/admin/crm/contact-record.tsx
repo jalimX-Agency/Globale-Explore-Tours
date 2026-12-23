@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown, History, Plus } from "lucide-react";
-import { daysUntil, euros, followUpLabel, frDate, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type HistoryEntry, type TravelRequest } from "@/lib/crm-types";
+import { CHANNELS, daysUntil, euros, followUpLabel, frDate, requestOrigin, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type HistoryEntry, type TravelRequest } from "@/lib/crm-types";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { Badge } from "@/components/admin/ui/badge";
 import { Input } from "@/components/admin/ui/input";
@@ -12,8 +12,10 @@ import { SubmitButton } from "@/components/admin/ds/submit-button";
 import { cn } from "@/lib/utils";
 import { changeStage, createRequest } from "@/app/admin/(crm)/crm/actions";
 import { ContactEditor } from "./contact-editor";
+import { DestinationInput } from "./destination-input";
+import { Label } from "./inline-editor";
 import { RequestEditor } from "./request-editor";
-import { Field, NotesField } from "./fields";
+import { Field, NotesField, Pills } from "./fields";
 import { LogExchange } from "./log-exchange";
 import { RecordQuoteButton } from "./quote/new-quote";
 import { QuoteBlock } from "./quote/quote-block";
@@ -78,7 +80,7 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
           head={
             <>
               <h2 className="font-display text-xl leading-tight font-medium">{r.destination ?? "Destination à préciser"}</h2>
-              {step >= 0 && !closed && <p className="mt-1 text-[13px] text-muted-foreground">Étape {step + 1} sur {PATH.length}</p>}
+              <p className="mt-1 text-[13px] text-muted-foreground">{[step >= 0 && !closed && `Étape ${step + 1} sur ${PATH.length}`, requestOrigin(r)].filter(Boolean).join(" · ")}</p>
             </>
           }
           chip={r.stage === "perdu" ? <Chip tone="problem">Perdu</Chip> : r.stage === "gagne" ? <Chip tone="money">Gagné</Chip> : <Chip tone="info">{r.stage_label}</Chip>}
@@ -159,6 +161,7 @@ const ACTIONS: Record<string, string> = {
   "contact.updated": "Coordonnées modifiées",
   "contact.archived": "Fiche archivée",
   "request.created": "Demande ajoutée",
+  "request.created_with_quote": "Voyage ajouté avec un devis",
   "request.updated": "Demande mise à jour",
   "request.stage": "Étape changée",
   "contact.restored": "Fiche restaurée",
@@ -248,7 +251,7 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
             />
           )}
           {c.requests.length === 0 && (
-            <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucun voyage en discussion. « Préparer un devis » demande la destination et crée la demande ; ou ajoutez-la ci-dessous.</p>
+            <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucun voyage en discussion. « Préparer un devis » demande la destination et ajoute le voyage ici ; sans devis, ajoutez sa demande ci-dessous.</p>
           )}
           {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} />)}
           {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} />)}
@@ -259,10 +262,11 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
               Nouvelle demande
             </summary>
             <form action={createRequest.bind(null, c.id)} className="grid gap-3 border-t border-line p-5 sm:grid-cols-2">
-              <Field label="Destination" name="destination" />
+              <Label text="Destination"><DestinationInput name="destination" placeholder="Choisir ou écrire" /></Label>
               <Field label="Voyageurs" name="travelers_count" type="number" min={1} max={200} />
               <Field label="Budget (€)" name="budget" inputMode="decimal" />
               <Field label="Départ souhaité" name="desired_start" type="date" />
+              <Pills legend="Demandé par" name="source" options={CHANNELS} defaultValue="telephone" className="sm:col-span-2" />
               <NotesField className="sm:col-span-2" />
               <div className="sm:col-span-2">
                 <SubmitButton>Ajouter la demande</SubmitButton>

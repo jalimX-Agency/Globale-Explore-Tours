@@ -9,6 +9,7 @@ import { TrustpilotInviteButton } from "@/components/admin/trustpilot-invite-but
 import { Chip } from "@/components/admin/ds/chip";
 import { LostReason } from "@/components/admin/crm/lost-reason";
 import { followUpLabel, frDate, type SiteRequest } from "@/lib/crm-types";
+import { QUOTE_STATUS } from "@/lib/quote";
 import { deleteRequest, moveRequest } from "./actions";
 import { DemandeDetails, parseNotes } from "./demande-details";
 
@@ -64,7 +65,7 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
       searchText={(r) => `${r.contact_name} ${r.contact_email ?? ""} ${r.contact_phone ?? ""} ${r.destination ?? ""}`}
       row={(r) => ({
         name: r.contact_name,
-        line: [r.destination ?? "Sur mesure", travellers(r)].filter(Boolean).join(" · "),
+        line: [r.destination ?? "Sur mesure", travellers(r), r.other_quote && "devis en cours"].filter(Boolean).join(" · "),
         date: frDate(r.created_at),
         marked: r.stage === "nouveau",
         tag: r.stage_label,
@@ -84,6 +85,12 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
             summary={`Reçue le ${frDate(r.created_at)}${via ? ` · via ${via}` : ""}`}
             subject={r.destination ? `Votre demande : ${r.destination}` : "Votre demande de voyage"}
           />
+          {r.other_quote && (
+            <p className="rounded-lg bg-[var(--color-status-warning-soft)] px-4 py-3 text-sm text-[var(--color-status-warning-text)]">
+              Devis déjà en cours pour ce client : {r.other_quote.destination ?? "destination à préciser"}, {QUOTE_STATUS[r.other_quote.status].label.toLowerCase()}.{" "}
+              <Link href={`/admin/crm/devis/${r.other_quote.id}`} className="inline-block font-semibold underline underline-offset-4 max-lg:py-2">Voir le devis {r.other_quote.reference}</Link>
+            </p>
+          )}
           <StageControl row={r} onMove={move} />
           <DemandeDetails request={{ ...r, id: r.requestId }} notes={notes} />
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">

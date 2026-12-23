@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Send } from "lucide-react";
@@ -74,6 +75,8 @@ export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetai
   const [deleting, setDeleting] = useState(false);
   const { run, pending, error } = useQuoteAction();
 
+  const { phone, email, address, country } = current.contact;
+  const missing = [!phone && "téléphone", !email && "email", !address && "adresse", !country && "pays"].filter(Boolean);
   const values = toValues(d);
   const dirty = JSON.stringify(values) !== kept;
   const total = quoteTotal(values.lines);
@@ -173,6 +176,12 @@ export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetai
           </div>
         }
       >
+        {missing.length > 0 && (
+          <p className="rounded-lg bg-sunken px-3 py-2.5 text-[13px]">
+            Pas encore sur le devis : {missing.join(", ")}.{" "}
+            <Link href={`/admin/crm/prospects/${quote.contact.id}`} className="inline-block font-medium underline underline-offset-2 max-lg:py-2">Compléter la fiche du client</Link>
+          </p>
+        )}
         <Section title="Voyage">
           <Label text="Titre du séjour">
             <Input value={d.subject} maxLength={255} onChange={(e) => set("subject", e.target.value)} {...invalid("subject")} />

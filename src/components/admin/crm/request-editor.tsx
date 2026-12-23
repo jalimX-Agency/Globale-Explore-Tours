@@ -7,6 +7,7 @@ import { updateRequest } from "@/app/admin/(crm)/crm/actions";
 import { Button } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
 import { Textarea } from "@/components/admin/ui/textarea";
+import { DestinationInput } from "./destination-input";
 import { InlineEditor, Label } from "./inline-editor";
 
 type Values = { destination: string; travelers: string; budget: string; start: string; end: string; notes: string };
@@ -80,7 +81,7 @@ export function RequestEditor({ contactId, r, head, chip, view }: {
       save={save}
     >
       <Label text="Destination">
-        <Input name="destination" value={v.destination} onChange={(e) => set("destination")(e.target.value)} maxLength={255} />
+        <DestinationInput name="destination" value={v.destination} onValueChange={set("destination")} />
       </Label>
 
       <div className="grid gap-4 sm:grid-cols-2">

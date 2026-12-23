@@ -195,7 +195,7 @@ class Quote extends Model
                 'sent_at' => now(),
                 'valid_until' => today()->addDays($quote->validity_days),
                 'client_name' => $request->contact->fullName(),
-                'client_address' => $request->contact->address,
+                'client_address' => $request->contact->printedDetails(),
             ]);
             $request->advanceTo(RequestStage::QuoteSent);
             $request->update(['next_follow_up_at' => today()->addDays(3)->setTime(9, 0)]);

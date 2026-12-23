@@ -7,9 +7,17 @@ import { Button } from "@/components/admin/ui/button";
 import { importFromSite } from "@/app/admin/(crm)/crm/demandes/actions";
 
 /** Says when something sent from the website has not reached the CRM yet. */
-export function WaitingNotice({ bookings, messages }: { bookings: number; messages: number }) {
+export function WaitingNotice({ waiting }: { waiting: { bookings: number; messages: number } | null }) {
   const [pending, start] = useTransition();
   const router = useRouter();
+  if (!waiting) {
+    return (
+      <p role="status" className="rounded-lg border border-line bg-sunken px-4 py-3 text-sm">
+        La base du site ne répond pas : impossible de vérifier si un envoi attend encore. Ceux déjà reçus sont ci-dessous.
+      </p>
+    );
+  }
+  const { bookings, messages } = waiting;
   if (bookings + messages === 0) return null;
 
   function send() {

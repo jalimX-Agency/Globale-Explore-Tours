@@ -23,7 +23,7 @@ export default async function MessagesPage() {
           (unread > 0 ? ` — ${unread} non lu${unread > 1 ? "s" : ""}` : ""))
         }
       />
-      <WaitingNotice {...waiting} />
+      <WaitingNotice waiting={waiting} />
       {list.data ? (
         <MessagesTable key={list.data.data.map((m) => m.id).join()} data={list.data.data} />
       ) : (

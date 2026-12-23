@@ -139,7 +139,7 @@ export async function createRequest(contactId: number, f: FormData) {
   try {
     await crmFetch("/requests", {
       method: "POST",
-      body: { contact_id: contactId, ...requestFields(f) },
+      body: { contact_id: contactId, ...requestFields(f), source: str(f, "source") },
     });
   } catch (e) {
     redirect(`/admin/crm/prospects/${contactId}?erreur=${encodeURIComponent(formError(e).error ?? "")}`);

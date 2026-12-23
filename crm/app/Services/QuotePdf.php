@@ -39,7 +39,7 @@ final class QuotePdf
             'agency' => config('agency'),
             'logo' => 'data:image/jpeg;base64,'.base64_encode(file_get_contents(resource_path('quote/logo.jpg'))),
             'client' => $draft ? $contact->fullName() : $quote->client_name,
-            'address' => $draft ? $contact->address : $quote->client_address,
+            'details' => $draft ? $contact->printedDetails() : $quote->client_address,
             'program' => array_values(array_filter(array_map('trim', preg_split('/\R/u', (string) $quote->program)))),
             // La première ligne est le séjour lui-même ; une ligne sans prix n'est pas imprimée.
             'main' => $quote->lines->first(),

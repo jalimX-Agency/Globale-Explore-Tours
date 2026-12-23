@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { euros, frDate, type QuoteSchedule, type QuoteSummary } from "@/lib/crm-types";
+import { euros, frDate, type QuoteDetail, type QuoteSchedule, type QuoteSummary } from "@/lib/crm-types";
 import { QUOTE_STATUS } from "@/lib/quote";
 import { deleteQuote, newQuoteVersion } from "@/app/admin/(crm)/crm/devis/actions";
 import { Chip } from "@/components/admin/ds/chip";
@@ -67,7 +67,7 @@ export function VersionDialog({ quote, open, onClose }: { quote: { id: number; v
 }
 
 /** For a quote opened by mistake. One the client has received never goes away. */
-export function DeleteDraftDialog({ quote, open, onClose }: { quote: { id: number; version: number }; open: boolean; onClose: () => void }) {
+export function DeleteDraftDialog({ quote, open, onClose }: { quote: QuoteDetail; open: boolean; onClose: () => void }) {
   const router = useRouter();
   const { run, pending, error, setError } = useQuoteAction();
   return (
@@ -77,7 +77,9 @@ export function DeleteDraftDialog({ quote, open, onClose }: { quote: { id: numbe
         <DialogDescription>
           {quote.version > 1
             ? `La version ${quote.version - 1}, que le client a reçue, reste en place.`
-            : "Il n'a jamais été envoyé. La fiche et la demande du client restent."}
+            : quote.request.goes_with_draft
+              ? "Il n'a jamais été envoyé. Le voyage ajouté avec lui part aussi ; la fiche du client reste."
+              : "Il n'a jamais été envoyé. La fiche et la demande du client restent."}
         </DialogDescription>
         <Problem>{error}</Problem>
         <DialogFooter>

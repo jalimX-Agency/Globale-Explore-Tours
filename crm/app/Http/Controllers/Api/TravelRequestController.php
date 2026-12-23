@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ContactSource;
+use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\TravelRequest;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 
 class TravelRequestController extends Controller
@@ -20,6 +23,7 @@ class TravelRequestController extends Controller
             'stage' => $r->stage->value,
             'stage_label' => $r->stage->label(),
             'source' => $r->source,
+            'created_with_quote' => $r->created_with_quote,
             'destination' => $r->destination,
             'budget_cents' => $r->budget_cents,
             'desired_start' => $r->desired_start?->toDateString(),
@@ -51,8 +55,11 @@ class TravelRequestController extends Controller
             ->latest('id')
             ->paginate(min(max((int) $request->query('per_page', 25), 1), 200));
 
+        $quoted = $source === ContactSource::Site->value ? self::quotedElsewhere($page->getCollection()) : [];
+
         return [
             'data' => $page->getCollection()->map(fn ($r) => self::payload($r) + [
+                'other_quote' => $quoted[$r->id] ?? null,
                 'contact_name' => trim(($r->contact->first_name ?? '').' '.$r->contact->last_name),
                 'contact_email' => $r->contact->email,
                 'contact_phone' => $r->contact->phone,
@@ -61,12 +68,55 @@ class TravelRequestController extends Controller
         ];
     }
 
+    /**
+     * Les demandes sans devis dont le client en a déjà un en cours pour un autre voyage : il a appelé,
+     * puis rempli le formulaire. Sans ce signal, deux personnes préparent deux devis.
+     */
+    private static function quotedElsewhere(Collection $requests): array
+    {
+        $active = TravelRequest::query()->whereIn('contact_id', $requests->pluck('contact_id')->unique())
+            ->whereNotIn('stage', [RequestStage::Won, RequestStage::Lost])
+            ->with(['quotes' => fn ($q) => $q->latest('version')->latest('id')])->latest('id')->get();
+        $own = $active->filter(fn ($r) => in_array($r->quotes->first()?->currentStatus(), [QuoteStatus::Draft, QuoteStatus::Sent], true));
+
+        return $requests
+            ->filter(fn ($r) => $r->stage->isActive() && ! $own->contains('id', $r->id))
+            ->mapWithKeys(fn ($r) => [$r->id => $own->firstWhere('contact_id', $r->contact_id)])
+            ->filter()
+            ->map(fn ($r) => [
+                'id' => $r->quotes->first()->id,
+                'reference' => $r->quotes->first()->reference,
+                'status' => $r->quotes->first()->currentStatus()->value,
+                'destination' => $r->destination,
+            ])->all();
+    }
+
+    /** Une demande ajoutée par l'équipe. Elle ne passe jamais pour un envoi du site, même si le client en vient. */
+    public static function open(Contact $contact, array $data, bool $withQuote = false): TravelRequest
+    {
+        $source = $data['source'] ?? $contact->source;
+        $req = TravelRequest::create([
+            'source' => $source === ContactSource::Site->value ? ContactSource::Other->value : $source,
+            // Un devis se prépare après avoir parlé au client : ce n'est plus une demande à découvrir.
+            'stage' => $withQuote ? RequestStage::InDiscussion : RequestStage::New,
+            'created_with_quote' => $withQuote,
+            'contact_id' => $contact->id,
+            'apporteur_id' => $contact->apporteur_id,
+            'owner_id' => auth()->id(),
+            // RG8 : jamais de prospect actif sans prochaine relance ; par défaut demain.
+            'next_follow_up_at' => $data['next_follow_up_at'] ?? now()->addDay()->setTime(9, 0),
+        ] + $data);
+        ActivityLog::record($withQuote ? 'request.created_with_quote' : 'request.created', $req);
+
+        return $req;
+    }
+
     public function store(Request $request)
     {
         $this->authorize('create', TravelRequest::class);
-        $user = $request->user();
         $data = $request->validate([
             'contact_id' => ['required', 'exists:contacts,id'],
+            'source' => ['nullable', Rule::in(ContactSource::typed())],
             'destination' => ['nullable', 'string', 'max:255'],
             'budget_cents' => ['nullable', 'integer', 'min:0'],
             'desired_start' => ['nullable', 'date'],
@@ -79,16 +129,7 @@ class TravelRequestController extends Controller
         $contact = Contact::findOrFail($data['contact_id']);
         $this->authorize('view', $contact); // impossible de rattacher une demande à une fiche qu'on ne voit pas
 
-        $req = TravelRequest::create($data + [
-            'source' => $contact->source,
-            'apporteur_id' => $contact->apporteur_id,
-            'owner_id' => $user->id,
-            // RG8 : jamais de prospect actif sans prochaine relance ; par défaut demain.
-            'next_follow_up_at' => $data['next_follow_up_at'] ?? now()->addDay()->setTime(9, 0),
-        ]);
-        ActivityLog::record('request.created', $req);
-
-        return response()->json(self::payload($req), 201);
+        return response()->json(self::payload(self::open($contact, $data)), 201);
     }
 
     public function update(Request $request, TravelRequest $travelRequest)

@@ -6,6 +6,8 @@ import { createContact, type FormState } from "../../actions";
 import { SOURCES } from "@/lib/crm-types";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Panel } from "@/components/admin/ds/panel";
+import { DestinationInput } from "@/components/admin/crm/destination-input";
+import { Label } from "@/components/admin/crm/inline-editor";
 import { CIVILITIES, Field, LANGUAGES, NotesField, Pills, SelectField } from "@/components/admin/crm/fields";
 
 const FOLLOW_UP = [
@@ -97,7 +99,7 @@ export function NewContactForm({ isAdmin }: { isAdmin: boolean }) {
         {withRequest && (
           <div className="mt-4 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Destination souhaitée" name="destination" className="sm:col-span-2" />
+              <Label text="Destination souhaitée" className="sm:col-span-2"><DestinationInput name="destination" placeholder="Choisir ou écrire" /></Label>
               <Field label="Voyageurs" name="travelers_count" type="number" min={1} max={200} />
               <Field label="Budget (€)" name="budget" inputMode="decimal" />
               <Field label="Départ souhaité" name="desired_start" type="date" />

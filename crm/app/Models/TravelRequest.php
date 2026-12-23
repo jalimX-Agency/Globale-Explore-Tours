@@ -19,7 +19,7 @@ class TravelRequest extends Model
 
     protected $fillable = [
         'contact_id', 'stage', 'source', 'destination', 'budget_cents', 'desired_start', 'desired_end',
-        'travelers_count', 'lost_reason', 'next_follow_up_at', 'owner_id', 'apporteur_id', 'external_uid', 'notes',
+        'travelers_count', 'lost_reason', 'next_follow_up_at', 'owner_id', 'apporteur_id', 'external_uid', 'notes', 'created_with_quote',
     ];
 
     protected function casts(): array
@@ -29,6 +29,7 @@ class TravelRequest extends Model
             'desired_start' => 'date',
             'desired_end' => 'date',
             'next_follow_up_at' => 'datetime',
+            'created_with_quote' => 'boolean',
         ];
     }
 
@@ -40,6 +41,17 @@ class TravelRequest extends Model
     public function quotes(): HasMany
     {
         return $this->hasMany(Quote::class);
+    }
+
+    /** Née avec ce seul devis et jamais touchée depuis : si le brouillon est supprimé, elle n'a plus de raison d'être. */
+    public function goesWithDraft(): bool
+    {
+        return $this->created_with_quote
+            && $this->stage === RequestStage::InDiscussion
+            && $this->updated_at->equalTo($this->created_at)
+            && $this->quotes()->count() === 1
+            && ! Exchange::whereMorphedTo('exchangeable', $this->contact)->where('created_at', '>=', $this->created_at)->exists()
+            && ! Task::whereMorphedTo('taskable', $this)->exists();
     }
 
     /** Les demandes d'une fiche archivée sortent des listes, du pipeline et du tableau de bord. */

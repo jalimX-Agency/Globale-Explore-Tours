@@ -10,6 +10,7 @@ use App\Models\Quote;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
+use App\Services\QuotePdf;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -103,6 +104,19 @@ class QuoteTest extends TestCase
         $this->postJson("/api/quotes/$id/sent")->assertStatus(422)->assertJson(['message' => 'Le départ est déjà passé.']);
     }
 
+    public function test_the_quote_carries_how_to_reach_the_client(): void
+    {
+        $this->actAs(Role::Direction);
+        $r = $this->demande([], ['phone' => '+33 6 12 34 56 78', 'country' => 'France']);
+        $id = $this->draft($r);
+        $details = fn () => $this->getJson("/api/quotes/$id")->json('client_details');
+
+        $this->assertSame("12 rue des Carmes\n59000 Lille\nFrance\n+33 6 12 34 56 78\nclaire@example.test", $details());
+        $r->contact->update(['address' => '12 rue des Carmes, 59000 Lille, FRANCE', 'phone' => null]);
+        $this->assertSame("12 rue des Carmes, 59000 Lille, FRANCE\nclaire@example.test", $details());
+        $this->assertStringStartsWith('%PDF', QuotePdf::render(Quote::find($id)));
+    }
+
     public function test_sending_freezes_the_quote_moves_the_request_and_plans_the_follow_up(): void
     {
         $this->actAs(Role::Direction);
@@ -121,7 +135,8 @@ class QuoteTest extends TestCase
 
         // La fiche corrigée ensuite ne change pas ce que le client a reçu.
         $r->contact->update(['last_name' => 'Durand']);
-        $this->getJson("/api/quotes/$id")->assertJson(['client_name' => 'Mme Claire Lemoine']);
+        $r->contact->update(['phone' => '+33 6 99 99 99 99', 'country' => 'Belgique']);
+        $this->getJson("/api/quotes/$id")->assertJson(['client_name' => 'Mme Claire Lemoine', 'client_details' => "12 rue des Carmes\n59000 Lille\nclaire@example.test"]);
 
         $fiche = $this->getJson("/api/contacts/{$r->contact_id}")->assertOk()->json();
         $this->assertSame($id, $fiche['requests'][0]['quotes'][0]['id']);
@@ -234,7 +249,7 @@ class QuoteTest extends TestCase
 
         $res = $this->get("/api/quotes/$id/pdf")->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $res->getContent());
-        $html = view('quote-pdf', ['quote' => Quote::find($id), 'agency' => config('agency'), 'logo' => '', 'client' => '', 'address' => '', 'program' => [], 'main' => null, 'extras' => collect(), 'schedule' => null, 'vat' => []])->render();
+        $html = view('quote-pdf', ['quote' => Quote::find($id), 'agency' => config('agency'), 'logo' => '', 'client' => '', 'details' => '', 'program' => [], 'main' => null, 'extras' => collect(), 'schedule' => null, 'vat' => []])->render();
         $this->assertStringNotContainsString('<script>x', $html);
     }
 
@@ -321,5 +336,92 @@ class QuoteTest extends TestCase
         $own = $this->postJson('/api/quotes', ['last_name' => 'A lui', 'email' => 'lui@example.test', 'destination' => 'Chili'])->assertCreated()->json('id');
         $this->assertSame($mine->id, Quote::find($own)->travelRequest->apporteur_id);
         $this->deleteJson("/api/quotes/$own")->assertForbidden();
+    }
+
+    public function test_a_quote_never_looks_like_a_new_request_from_the_site(): void
+    {
+        $this->actAs(Role::Direction);
+        $c = Contact::create(['last_name' => 'Du site', 'email' => 's@example.test', 'source' => 'site']);
+        $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Japon', 'source' => 'site'])->assertStatus(422);
+
+        $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Japon', 'source' => 'whatsapp'])->assertCreated();
+        $r = TravelRequest::sole();
+        $this->assertSame(['whatsapp', RequestStage::InDiscussion, true], [$r->source, $r->stage, $r->created_with_quote]);
+        $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Chili'])->assertCreated();
+        $this->postJson('/api/requests', ['contact_id' => $c->id, 'destination' => 'Pérou'])->assertCreated()->assertJson(['source' => 'autre', 'stage' => 'nouveau']);
+
+        $this->getJson('/api/requests?source=site')->assertJsonPath('meta.total', 0);
+        $this->assertSame(0, $this->getJson('/api/inbox-counts')->assertOk()->json('requests'));
+    }
+
+    public function test_a_new_client_who_calls_keeps_the_channel_on_the_record_and_the_trip(): void
+    {
+        $this->actAs(Role::Direction);
+        $this->postJson('/api/quotes', ['last_name' => 'Appel', 'phone' => '0612345678', 'destination' => 'Japon', 'source' => 'telephone'])->assertCreated();
+        $this->assertSame(['telephone', 'telephone'], [Contact::sole()->source, TravelRequest::sole()->source]);
+    }
+
+    public function test_a_site_request_says_when_the_client_already_has_a_quote_under_way(): void
+    {
+        $this->actAs(Role::Direction);
+        $c = Contact::create(['last_name' => 'Deux fois', 'email' => 'd@example.test']);
+        $quote = $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Japon', 'source' => 'telephone'])->json('id');
+        $site = TravelRequest::create(['contact_id' => $c->id, 'destination' => 'Japon', 'source' => 'site']);
+
+        $this->getJson('/api/requests?source=site')->assertJsonPath('data.0.other_quote.id', $quote)->assertJsonPath('data.0.other_quote.status', 'brouillon');
+
+        // Refusé : plus rien en cours.
+        $this->putJson("/api/quotes/$quote", $this->body())->assertOk();
+        $this->postJson("/api/quotes/$quote/sent")->assertOk();
+        $this->postJson("/api/quotes/$quote/refuse", ['reason' => 'Trop cher'])->assertOk();
+        $this->getJson('/api/requests?source=site')->assertJsonPath('data.0.other_quote', null);
+
+        // Son propre devis n'est pas « un autre ».
+        $this->draft($site);
+        $this->getJson('/api/requests?source=site')->assertJsonPath('data.0.other_quote', null);
+    }
+
+    public function test_deleting_a_draft_takes_away_only_the_trip_it_brought(): void
+    {
+        $this->actAs(Role::Direction);
+        $c = Contact::create(['last_name' => 'Test', 'email' => 't@example.test']);
+        $start = fn (string $to) => $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => $to])->assertCreated();
+
+        $q = $start('Japon')->assertJsonPath('request.goes_with_draft', true)->json('id');
+        $this->putJson("/api/quotes/$q", $this->body())->assertOk()->assertJsonPath('request.goes_with_draft', true);
+        $this->deleteJson("/api/quotes/$q")->assertOk();
+        $this->assertSame([0, 1], [TravelRequest::count(), Contact::count()]);
+
+        // Le voyage a été complété depuis : il reste.
+        $q = $start('Chili')->json('id');
+        $this->travel(5)->minutes();
+        $this->patchJson('/api/requests/'.TravelRequest::sole()->id, ['notes' => 'Avec deux enfants'])->assertOk();
+        $this->getJson("/api/quotes/$q")->assertJsonPath('request.goes_with_draft', false);
+        $this->deleteJson("/api/quotes/$q")->assertOk();
+        $this->assertSame(1, TravelRequest::count());
+
+        // Un échange a été noté depuis : il reste aussi.
+        $q = $start('Pérou')->json('id');
+        $this->postJson("/api/contacts/{$c->id}/exchanges", ['outcome' => 'note', 'body' => 'Rappeler lundi'])->assertSuccessful();
+        $this->deleteJson("/api/quotes/$q")->assertOk();
+        $this->assertSame(2, TravelRequest::count());
+    }
+
+    public function test_requests_the_team_added_before_leave_the_site_list(): void
+    {
+        $c = Contact::create(['last_name' => 'Avant', 'email' => 'a@example.test', 'source' => 'site']);
+        $make = fn (array $f) => TravelRequest::create($f + ['contact_id' => $c->id, 'source' => 'site'])->id;
+        $form = $make(['external_uid' => 'site:1', 'destination' => 'Maroc']);
+        $noted = $make(['notes' => "Message du site : Bonjour\n\nUn séjour ?"]);
+        $linked = $make(['notes' => 'réécrit par l\'équipe']);
+        \App\Models\SiteMessage::create(['name' => 'A', 'email' => 'a@example.test', 'message' => 'x', 'received_at' => now(), 'contact_id' => $c->id, 'travel_request_id' => $linked]);
+        $ours = $make(['destination' => 'Japon']);
+
+        $migration = require database_path('migrations/2026_12_23_000001_tell_site_requests_from_ours.php');
+        $migration->down();
+        $migration->up();
+
+        $this->assertSame([$form, $noted, $linked], TravelRequest::where('source', 'site')->orderBy('id')->pluck('id')->all());
+        $this->assertSame('autre', TravelRequest::find($ours)->source);
     }
 }

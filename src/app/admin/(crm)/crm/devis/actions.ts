@@ -48,10 +48,10 @@ export async function findQuoteClients(q: string): Promise<{ data: QuoteClient[]
 
 export type NewQuoteInput =
   | { contact_id: number; destination: string }
-  | { first_name: string; last_name: string; email: string; phone: string; destination: string };
+  | { first_name: string; last_name: string; email: string; phone: string; country: string; destination: string };
 
-/** A quote for a client who has no request yet, or no record yet: whatever is missing is created with it, or nothing is. */
-export async function startQuote(input: NewQuoteInput): Promise<{ error: string; duplicate?: { id: number; name: string; archived: boolean } }> {
+/** A quote for a client who has no trip yet, or no record yet: whatever is missing is created with it, or nothing is. `source`: how they asked. */
+export async function startQuote(input: NewQuoteInput & { source: string }): Promise<{ error: string; duplicate?: { id: number; name: string; archived: boolean } }> {
   let quote: QuoteDetail;
   try {
     quote = await crmFetch<QuoteDetail>("/quotes", { method: "POST", body: input });
@@ -68,7 +68,7 @@ export async function startQuote(input: NewQuoteInput): Promise<{ error: string;
   redirect(`/admin/crm/devis/${quote.id}`);
 }
 
-/** Only a draft can go; the client's record and request stay. */
+/** Only a draft can go, with the trip that was added for it alone; the client's record stays. */
 export async function deleteQuote(id: number): Promise<{ error?: string }> {
   try {
     await crmFetch(`/quotes/${id}`, { method: "DELETE" });

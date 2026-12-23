@@ -34,7 +34,7 @@ export function QuotePaper({ quote: q }: { quote: Paper }) {
           <div className={styles.number}>
             <p>DEVIS N°{q.reference}{q.version > 1 ? ` - V${q.version}` : ""}</p>
             <p>Date d&apos;émission : {frDay(q.issued_on)}<br />Validité du devis : {q.validity_days} jour{q.validity_days > 1 ? "s" : ""}</p>
-            <div className={styles.client}><strong>{q.client_name}</strong>{q.client_address}</div>
+            <div className={styles.client}><strong>{q.client_name}</strong>{q.client_details}</div>
           </div>
         </div>
 

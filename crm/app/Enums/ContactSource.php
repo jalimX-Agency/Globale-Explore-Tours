@@ -11,4 +11,10 @@ enum ContactSource: string
     case Apporteur = 'apporteur';
     case Referral = 'recommandation';
     case Other = 'autre';
+
+    /** Par où une demande saisie par l'équipe est arrivée. « site » est réservé à ce que le client a envoyé lui-même. */
+    public static function typed(): array
+    {
+        return array_column(array_filter(self::cases(), fn (self $s) => $s !== self::Site), 'value');
+    }
 }

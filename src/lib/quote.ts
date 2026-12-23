@@ -54,5 +54,5 @@ export function quoteSchedule(total: number, departure: string | null, issued: s
 /** What the printed quote shows. */
 export type Paper = Pick<
   QuoteDetail,
-  "reference" | "version" | "subject" | "departure_on" | "return_on" | "travelers_count" | "program" | "validity_days" | "issued_on" | "lines" | "client_name" | "client_address" | "has_bank_details"
+  "reference" | "version" | "subject" | "departure_on" | "return_on" | "travelers_count" | "program" | "validity_days" | "issued_on" | "lines" | "client_name" | "client_details" | "has_bank_details"
 >;

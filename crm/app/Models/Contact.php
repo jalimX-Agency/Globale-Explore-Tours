@@ -80,6 +80,15 @@ class Contact extends Model
         return implode(' ', array_filter([$this->civility, $this->first_name, $this->last_name]));
     }
 
+    /** Ce qu'un devis imprime sous le nom : adresse, pays (sauf si l'adresse le dit déjà), téléphone, email. */
+    public function printedDetails(): string
+    {
+        $address = trim((string) $this->address);
+        $known = filled($this->country) && str_contains(self::searchable($address), self::searchable($this->country));
+
+        return implode("\n", array_filter([$address, $known ? null : $this->country, $this->phone, $this->email]));
+    }
+
     public function apporteur(): BelongsTo
     {
         return $this->belongsTo(Apporteur::class);

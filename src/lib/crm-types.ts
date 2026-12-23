@@ -37,6 +37,9 @@ export type TravelRequest = {
   lost_reason: string | null;
   next_follow_up_at: string | null;
   notes: string | null;
+  source: string;
+  /** Added with its quote, not asked through the site. */
+  created_with_quote: boolean;
   allowed_next: { value: string; label: string }[];
   quotes?: QuoteSummary[]; // latest version first; only on a contact's own page
 };
@@ -121,6 +124,22 @@ export const SOURCES = [
   { value: "autre", label: "Autre" },
 ] as const;
 
+/** How a request typed by the team reached the agency. "site" is kept for what the client sent themselves. */
+export const CHANNELS = [
+  { value: "telephone", label: "Téléphone" },
+  { value: "whatsapp", label: "WhatsApp" },
+  { value: "email", label: "Email" },
+  { value: "autre", label: "Autre" },
+];
+
+const ORIGIN: Record<string, string> = {
+  site: "Reçue du site", telephone: "Demandé par téléphone", whatsapp: "Demandé par WhatsApp", email: "Demandé par email",
+  apporteur: "Par un apporteur", recommandation: "Par recommandation",
+};
+
+export const requestOrigin = (r: TravelRequest) =>
+  [ORIGIN[r.source], r.created_with_quote && "ajouté avec le devis"].filter(Boolean).join(", ").replace(/^a/, "A");
+
 export const STATE_LABEL = { contact: "Contact", prospect: "Prospect", client: "Client" } as const;
 
 export type BoardCard = TravelRequest & { contact_id: number; contact_name: string };
@@ -166,9 +185,10 @@ export type QuoteDetail = QuoteSummary & {
   issued_on: string;
   lines: QuoteLine[];
   client_name: string;
-  client_address: string | null;
-  contact: { id: number; civility: string | null; last_name: string; name: string; email: string | null };
-  request: { id: number; stage: string; open: boolean };
+  /** Printed under the name: address, country, phone, email. */
+  client_details: string | null;
+  contact: { id: number; civility: string | null; last_name: string; name: string; email: string | null; phone: string | null; address: string | null; country: string | null };
+  request: { id: number; stage: string; open: boolean; /** Deleting this draft removes the trip too. */ goes_with_draft: boolean };
   filename: string;
   has_bank_details: boolean;
 };
@@ -189,6 +209,8 @@ export type SiteRequest = TravelRequest & {
   contact_email: string | null;
   contact_phone: string | null;
   created_at: string;
+  /** The client already has a quote under way for another trip. */
+  other_quote: { id: number; reference: string; status: QuoteStatus; destination: string | null } | null;
 };
 
 export type SiteMessage = {

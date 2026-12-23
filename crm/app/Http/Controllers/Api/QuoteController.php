@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\ContactSource;
 use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
@@ -55,9 +56,9 @@ class QuoteController extends Controller
             'issued_on' => $q->issuedOn()->toDateString(),
             'lines' => $q->lines->map(fn (QuoteLine $l) => $l->only(['label', 'quantity', 'unit_price_cents', 'vat_rate']))->values(),
             'client_name' => $draft ? $contact->fullName() : $q->client_name,
-            'client_address' => $draft ? $contact->address : $q->client_address,
-            'contact' => ['id' => $contact->id, 'civility' => $contact->civility, 'last_name' => $contact->last_name, 'name' => $contact->fullName(), 'email' => $contact->email],
-            'request' => ['id' => $request->id, 'stage' => $request->stage->value, 'open' => $request->stage->isActive()],
+            'client_details' => $draft ? $contact->printedDetails() : $q->client_address,
+            'contact' => ['id' => $contact->id, 'civility' => $contact->civility, 'last_name' => $contact->last_name, 'name' => $contact->fullName(), 'email' => $contact->email, 'phone' => $contact->phone, 'address' => $contact->address, 'country' => $contact->country],
+            'request' => ['id' => $request->id, 'stage' => $request->stage->value, 'open' => $request->stage->isActive(), 'goes_with_draft' => $draft && $request->goesWithDraft()],
             'has_bank_details' => filled(config('agency.iban')),
             'filename' => QuotePdf::filename($q),
         ];
@@ -126,14 +127,15 @@ class QuoteController extends Controller
     }
 
     /**
-     * Un devis en partant du client : sa fiche s'il est nouveau, la demande et le devis naissent ensemble,
-     * ou pas du tout. Recommencer après une coupure rouvre la même demande au lieu d'en ajouter une.
+     * Un devis en partant du client : sa fiche s'il est nouveau, le voyage et le devis naissent ensemble,
+     * ou pas du tout. Recommencer après une coupure rouvre le même voyage au lieu d'en ajouter un.
      */
     public function start(Request $request)
     {
         $data = $request->validate([
             'contact_id' => ['nullable', 'integer'],
             'destination' => ['required', 'string', 'max:255'],
+            'source' => ['nullable', Rule::in(ContactSource::typed())],
         ]);
 
         DB::beginTransaction();
@@ -156,8 +158,10 @@ class QuoteController extends Controller
             $travelRequest = $contact->travelRequests()->latest('id')->get()
                 ->first(fn ($r) => $r->stage->isActive() && $same($r->destination) === $same($data['destination']));
             if (! $travelRequest) {
-                $made = app(TravelRequestController::class)->store($request->merge(['contact_id' => $contact->id]));
-                $travelRequest = TravelRequest::findOrFail($made->getData()->id);
+                $this->authorize('create', TravelRequest::class);
+                $travelRequest = TravelRequestController::open($contact, [
+                    'destination' => $data['destination'], 'source' => $data['source'] ?? null,
+                ], withQuote: true);
             }
 
             $response = $this->store($travelRequest);
@@ -181,8 +185,14 @@ class QuoteController extends Controller
                 if ($q->status !== QuoteStatus::Draft) {
                     throw new \DomainException('Ce devis est déjà parti : il ne se supprime plus.');
                 }
+                $request = $q->travelRequest;
+                $alone = $request->goesWithDraft();
                 self::log('quote.deleted', $q);
                 $q->delete();
+                if ($alone) {
+                    $request->delete();
+                    ActivityLog::record('request.deleted', $request);
+                }
             });
 
             return ['deleted' => true];

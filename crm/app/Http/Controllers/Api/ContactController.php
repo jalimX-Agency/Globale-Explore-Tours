@@ -147,7 +147,7 @@ class ContactController extends Controller
         unset($data['force']);
         // Un apporteur est toujours le propriétaire de ce qu'il crée ; l'attribution est réservée aux administrateurs.
         $data['apporteur_id'] = $user->isAdmin() ? ($data['apporteur_id'] ?? null) : $user->apporteur?->id;
-        $data['source'] ??= $user->isAdmin() ? ContactSource::Other->value : ContactSource::Apporteur->value;
+        $data['source'] = $user->isAdmin() ? ($data['source'] ?? ContactSource::Other->value) : ContactSource::Apporteur->value;
         $data['created_by'] = $data['updated_by'] = $user->id;
 
         $contact = Contact::create($data);

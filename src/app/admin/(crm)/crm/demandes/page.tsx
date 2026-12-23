@@ -27,7 +27,7 @@ export default async function DemandesPage() {
               : `${total} demande${total > 1 ? "s" : ""} du site`
         }
       />
-      <WaitingNotice {...waiting} />
+      <WaitingNotice waiting={waiting} />
       {list.data ? (
         <DemandesTable key={list.data.data.map((r) => r.id).join()} data={list.data.data} />
       ) : (

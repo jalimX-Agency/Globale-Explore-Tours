@@ -54,7 +54,7 @@
             <b>Validité du devis : {{ $quote->validity_days }} jour{{ $quote->validity_days > 1 ? 's' : '' }}</b>
             <div class="client">
                 <b>{{ $client }}</b><br>
-                {!! nl2br(e((string) $address)) !!}
+                {!! nl2br(e((string) $details)) !!}
             </div>
         </td>
     </tr>

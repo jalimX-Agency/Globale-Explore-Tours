@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { FileText, Pencil, Plus } from "lucide-react";
-import type { QuoteClient, QuoteTrip } from "@/lib/crm-types";
+import { CHANNELS, type QuoteClient, type QuoteTrip } from "@/lib/crm-types";
 import { QUOTE_STATUS } from "@/lib/quote";
 import { findQuoteClients, openQuote, startQuote, type NewQuoteInput } from "@/app/admin/(crm)/crm/devis/actions";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
@@ -12,12 +12,14 @@ import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/a
 import { Input } from "@/components/admin/ui/input";
 import { phoneSheet } from "@/components/admin/ui/sheet-class";
 import { cn } from "@/lib/utils";
+import { DestinationInput } from "../destination-input";
+import { Pills } from "../fields";
 import { Label } from "../inline-editor";
 import { Problem } from "./quote-parts";
 import { useQuoteAction } from "./use-quote-action";
 
 type Client = Pick<QuoteClient, "id" | "name" | "reach">;
-type Fields = Record<"first_name" | "last_name" | "email" | "phone" | "destination", string>;
+type Fields = Record<"first_name" | "last_name" | "email" | "phone" | "country" | "destination", string>;
 type Errors = Partial<Record<keyof Fields, string>>;
 type Duplicate = { id: number; name: string; archived: boolean };
 type Step = { at: "client" } | { at: "trip" } | { at: "destination"; client: Client } | { at: "new"; from: string };
@@ -29,7 +31,7 @@ const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCa
 
 /** What was typed in the search is the start of the new client's record. */
 function guess(text: string): Fields {
-  const empty: Fields = { first_name: "", last_name: "", email: "", phone: "", destination: "" };
+  const empty: Fields = { first_name: "", last_name: "", email: "", phone: "", country: "", destination: "" };
   const t = text.trim();
   if (t.includes("@")) return { ...empty, email: t };
   if (/\d/.test(t) && /^[\d\s+().-]+$/.test(t)) return { ...empty, phone: t };
@@ -97,10 +99,9 @@ function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
     if (!q) return;
     if (data.length === 0) return onNew(search);
     const [only] = data;
-    // Several people match: the keyboard goes to the list, never to a guess.
-    if (data.length > 1 || only.trips.length > 1) return list.current?.querySelector<HTMLElement>("button")?.focus();
-    if (only.trips[0]) onTrip(only.trips[0]);
-    else onClient(only, search);
+    // Several people match, or one who may want this trip or another: the keyboard goes to the list, never to a guess.
+    if (data.length > 1 || only.trips.length > 0) return list.current?.querySelector<HTMLElement>("button")?.focus();
+    onClient(only, search);
   };
   const answer = useRef(enter);
   useEffect(() => { answer.current = enter; });
@@ -160,7 +161,11 @@ function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
             </li>
           ))}
           {rows.flatMap((c) => c.trips.length > 0
-            ? c.trips.map((t) => <Row key={t.request_id} title={c.name} detail={t.destination ?? "Destination à préciser"} side={whatNext(t)} disabled={disabled} onPick={() => onTrip(t)} />)
+            ? [
+              ...c.trips.map((t) => <Row key={t.request_id} title={c.name} detail={t.destination ?? "Destination à préciser"} side={whatNext(t)} disabled={disabled} onPick={() => onTrip(t)} />),
+              // Only once someone is searched for: under each of the 20 latest clients it would bury them.
+              ...(q ? [<AddRow key={`o${c.id}`} disabled={disabled} onPick={() => onClient(c, search)}>Autre voyage pour {c.name}</AddRow>] : []),
+            ]
             : [<Row key={`c${c.id}`} title={c.name} detail={c.returning ? "Nouveau voyage" : "Pas encore de voyage"} disabled={disabled} onPick={() => onClient(c, search)} />])}
           {fresh && <AddRow disabled={disabled} onPick={() => onNew(search)}>{q ? `Nouveau client « ${q} »` : "Nouveau client"}</AddRow>}
           {fresh && found.more && <li className="px-3.5 py-3 text-[13px] text-muted-foreground">Les 20 plus récents. Cherchez un nom pour les autres.</li>}
@@ -195,7 +200,8 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
   }
 
   const start = (input: NewQuoteInput) => run(async () => {
-    const res = await startQuote(input);
+    const source = String(new FormData(form.current!).get("source"));
+    const res = await startQuote({ ...input, source });
     setDuplicate(res.duplicate ?? null);
     return res;
   });
@@ -236,6 +242,21 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
         {...props}
       />
       {errors[key] && <span id={`nd-${key}`} role="alert" className="text-[13px] text-destructive">{errors[key]}</span>}
+    </Label>
+  );
+
+  const destination = (autoFocus = false) => (
+    <Label text="Destination">
+      <DestinationInput
+        value={f.destination}
+        onValueChange={(v) => set("destination", v)}
+        autoFocus={autoFocus}
+        placeholder="Choisir ou écrire"
+        className="max-lg:h-11"
+        aria-invalid={!!errors.destination}
+        aria-describedby={errors.destination ? "nd-destination" : undefined}
+      />
+      {errors.destination && <span id="nd-destination" role="alert" className="text-[13px] text-destructive">{errors.destination}</span>}
     </Label>
   );
 
@@ -280,7 +301,7 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
             </p>
             {!client && <Button variant="link" className="max-lg:h-11" disabled={pending} onClick={() => go({ at: "client" })}>Changer</Button>}
           </div>
-          {field("destination", "Destination", { autoFocus: true })}
+          {destination(true)}
         </>
       ) : (
         <>
@@ -291,9 +312,13 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
             {field("phone", "Téléphone", { type: "tel" })}
           </div>
           <p className="-mt-1 text-[13px] text-muted-foreground">Un des deux suffit. L&apos;email servira à envoyer le devis.</p>
-          {field("destination", "Destination")}
+          <div className="grid items-start gap-3 sm:grid-cols-2">
+            {destination()}
+            {field("country", "Pays du client", { maxLength: 100 })}
+          </div>
         </>
       )}
+      <Pills legend="Demandé par" name="source" options={CHANNELS} defaultValue="telephone" />
       <Problem>{duplicate && error ? `${error.replace(/\.$/, "")} (${duplicate.name}).` : error}</Problem>
       <DialogFooter>
         {back && <Button variant="ghost" className="sm:mr-auto" disabled={pending} onClick={() => go(back)}>Retour</Button>}

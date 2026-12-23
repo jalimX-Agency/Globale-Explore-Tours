@@ -106,9 +106,15 @@ async function waiting() {
   return { bookings: bookings.filter(pending).map((r) => r.id), messages: messages.filter(pending).map((r) => r.id) };
 }
 
-export async function countWaiting() {
-  const ids = await waiting();
-  return { bookings: ids.bookings.length, messages: ids.messages.length };
+/** null when the site's database does not answer: the CRM lists must still open without it. */
+export async function countWaiting(): Promise<{ bookings: number; messages: number } | null> {
+  try {
+    const ids = await waiting();
+    return { bookings: ids.bookings.length, messages: ids.messages.length };
+  } catch (e) {
+    console.error("Site database unavailable", e);
+    return null;
+  }
 }
 
 /** Sends what is waiting. `history` also imports what predates the CRM. */
