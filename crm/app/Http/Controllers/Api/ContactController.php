@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Enums\ContactSource;
+use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
@@ -12,6 +13,7 @@ use App\Models\Quote;
 use App\Models\SiteMessage;
 use App\Models\Task;
 use App\Models\TravelRequest;
+use App\Models\TripFile;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -310,12 +312,45 @@ class ContactController extends Controller
         return ['done' => $done, 'kept' => $kept];
     }
 
-    /** Suppression définitive. Refusée dès qu'un devis ou un dossier existe : pièces à conserver. */
+    /** Ce qu'une suppression définitive emporterait, pour le dire avant de confirmer. */
+    public function deletion(Request $request)
+    {
+        $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 200);
+        $contacts = Contact::query()->visibleTo($request->user())->whereIn('id', $ids)->get();
+        abort_if($contacts->isEmpty(), 404);
+        foreach ($contacts as $contact) {
+            $this->authorize('delete', $contact);
+        }
+        [$kept, $gone] = $contacts->partition(fn (Contact $c) => $this->hasPayment($c));
+        $requests = TravelRequest::query()->whereIn('contact_id', $gone->modelKeys())->pluck('id');
+        $quotes = Quote::query()->whereIn('travel_request_id', $requests);
+
+        return [
+            'requests' => $requests->count(),
+            'quotes' => (clone $quotes)->distinct()->count('reference'),
+            'sent' => (clone $quotes)->where('status', '!=', QuoteStatus::Draft)->distinct()->count('reference'),
+            'files' => TripFile::query()->whereIn('contact_id', $gone->modelKeys())->count(),
+            'kept' => $kept->map(fn (Contact $c) => $c->fullName())->values(),
+        ];
+    }
+
+    private function hasPayment(Contact $contact): bool
+    {
+        return $contact->tripFiles()->where('paid_cents', '>', 0)->exists();
+    }
+
+    /** Suppression définitive, demandes, devis et dossiers compris. Refusée dès qu'un paiement est enregistré. */
     private function erase(Contact $contact): bool
     {
-        $requests = $contact->travelRequests()->pluck('id');
-        if ($contact->tripFiles()->exists() || Quote::query()->whereIn('travel_request_id', $requests)->exists()) {
+        if ($this->hasPayment($contact)) {
             return false;
+        }
+        $requests = $contact->travelRequests()->pluck('id');
+        $contact->tripFiles()->get()->each->delete();
+        foreach (Quote::query()->whereIn('travel_request_id', $requests)->get() as $quote) {
+            // Un numéro déjà chez un client ne doit pas resservir : le journal le retient (ReferenceGenerator).
+            ActivityLog::record($quote->status === QuoteStatus::Draft ? 'quote.deleted' : 'quote.erased', $quote, null, $quote->only(['reference', 'version', 'total_cents']));
+            $quote->delete();
         }
 
         $owned = fn ($query, string $morph) => $query->where(fn ($w) => $w->whereMorphedTo($morph, $contact))

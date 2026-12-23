@@ -6,14 +6,13 @@ import { Plus, Search, Trash2, X } from "lucide-react";
 import { STATE_LABEL, type ContactList as ContactListData, type ContactRow } from "@/lib/crm-types";
 import { PageHeader } from "@/components/admin/page-header";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
-import { Checkbox } from "@/components/admin/ui/checkbox";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
 import { Input } from "@/components/admin/ui/input";
 import { Avatar } from "@/components/admin/ds/avatar";
 import { Chip } from "@/components/admin/ds/chip";
 import { Reach } from "@/components/admin/ds/reach";
 import { cn } from "@/lib/utils";
 import { DeleteDialog, useBulk } from "./delete-contacts";
+import { PostponeMenu, SelectAll, SelectionBar, SelectRow, useSelection } from "./selection";
 
 type Row = ContactRow & { follow: { text: string; tone: "problem" | "warn" | "neutral" } | null };
 
@@ -50,15 +49,11 @@ const GRID = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-
 export function ContactList({ rows, meta, q, filter, isAdmin }: {
   rows: Row[]; meta: ContactListData["meta"]; q?: string; filter: string; isAdmin: boolean;
 }) {
-  const [selected, setSelected] = useState<number[]>([]);
-  const [confirming, setConfirming] = useState<number[] | null>(null);
-  const { run, pending } = useBulk(() => setSelected([]));
+  const selection = useSelection(rows);
+  const [confirming, setConfirming] = useState<Row[] | null>(null);
+  const { run, pending } = useBulk(selection.clear);
   const { page, last_page, total, counts } = meta;
   const archived = filter === "archives";
-  const ids = rows.map((r) => r.id);
-  // Only what is on screen can be acted on (a row may have left the list since it was ticked).
-  const chosen = rows.filter((r) => selected.includes(r.id));
-  const all = rows.length > 0 && chosen.length === rows.length;
   const group = (r: Row) => (filter === "a_relancer" ? (r.follow?.tone === "problem" ? "En retard" : "Aujourd'hui") : null);
   const [emptyTitle, emptyText] = q
     ? ["Aucune fiche ne correspond.", "Essayez un autre nom ou numéro."]
@@ -121,12 +116,7 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
       ) : (
         <div className="@container overflow-hidden rounded-xl border border-line bg-card">
           <div className={cn(GRID, "bg-sunken")}>
-            <Checkbox
-              checked={all}
-              indeterminate={chosen.length > 0 && !all}
-              onCheckedChange={(v) => setSelected(v === true ? ids : [])}
-              aria-label="Tout sélectionner"
-            />
+            <SelectAll selection={selection} />
             <span className="eyebrow">Contact</span>
             <span className="eyebrow hidden @2xl:block">Demande</span>
             <span className="eyebrow hidden @2xl:block">Relance</span>
@@ -134,19 +124,14 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
           <ul>
             {rows.map((c, i) => {
               const name = fullName(c);
-              const ticked = selected.includes(c.id);
+              const ticked = selection.has(c.id);
               const heading = group(c) && group(c) !== (i > 0 ? group(rows[i - 1]) : null) ? group(c) : null;
               return (
                 <Fragment key={c.id}>
                   {heading && <li className={cn("eyebrow border-t border-line bg-sunken/50 px-3 py-1.5", heading === "En retard" && "!text-destructive")}>{heading}</li>}
                   {/* The name link covers the whole row; the checkbox and contact buttons sit above it. */}
                   <li className={cn(GRID, "relative border-t border-line", ticked ? "bg-sunken" : "hover:bg-sunken/60")}>
-                    <Checkbox
-                      className="z-10"
-                      checked={ticked}
-                      onCheckedChange={(v) => setSelected((s) => (v === true ? [...s, c.id] : s.filter((id) => id !== c.id)))}
-                      aria-label={`Sélectionner ${name}`}
-                    />
+                    <SelectRow selection={selection} id={c.id} name={name} />
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar name={name} className="hidden @md:grid" />
                       <div className="min-w-0">
@@ -187,39 +172,26 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
         </nav>
       )}
 
-      {chosen.length > 0 && (
-        <div role="region" aria-label="Actions sur la sélection" className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-line-strong bg-popover px-3 py-2 shadow-lg">
-          <span className="px-1 text-sm font-medium tabular-nums" aria-live="polite">{chosen.length} sélectionnée{chosen.length > 1 ? "s" : ""}</span>
-          {archived ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={() => run(chosen.map((c) => c.id), "restore")}>Restaurer</Button>
-          ) : (
-            <DropdownMenu>
-              <DropdownMenuTrigger disabled={pending} render={<Button size="sm" variant="outline" />}>Reporter la relance</DropdownMenuTrigger>
-              <DropdownMenuContent side="top" className="w-44">
-                {[[1, "Demain"], [3, "Dans 3 jours"], [7, "Dans 1 semaine"], [30, "Dans 1 mois"]].map(([days, label]) => (
-                  <DropdownMenuItem key={days} onClick={() => run(chosen.map((c) => c.id), "follow_up", Number(days))}>{label}</DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-          {isAdmin && (
-            <Button size="sm" variant="destructive" disabled={pending} onClick={() => setConfirming(chosen.map((c) => c.id))}>
-              <Trash2 className="size-3.5" aria-hidden />
-              Supprimer
-            </Button>
-          )}
-          <Button size="icon-sm" variant="ghost" aria-label="Annuler la sélection" onClick={() => setSelected([])}>
-            <X className="size-4" aria-hidden />
+      <SelectionBar selection={selection} feminine>
+        {archived ? (
+          <Button size="sm" variant="outline" disabled={pending} onClick={() => run(selection.ids, "restore")}>Restaurer</Button>
+        ) : (
+          <PostponeMenu disabled={pending} onPick={(days) => run(selection.ids, "follow_up", days)} />
+        )}
+        {isAdmin && (
+          <Button size="sm" variant="destructive" disabled={pending} onClick={() => setConfirming(selection.chosen)}>
+            <Trash2 className="size-3.5" aria-hidden />
+            Supprimer
           </Button>
-        </div>
-      )}
+        )}
+      </SelectionBar>
 
       <DeleteDialog
         open={confirming !== null}
         onOpenChange={(open) => !open && setConfirming(null)}
-        names={rows.filter((r) => confirming?.includes(r.id)).map(fullName)}
+        people={(confirming ?? []).map((r) => ({ id: r.id, name: fullName(r) }))}
         archived={archived}
-        onConfirm={(action) => confirming && run(confirming, action)}
+        onConfirm={(action) => confirming && run(confirming.map((r) => r.id), action)}
       />
     </div>
   );

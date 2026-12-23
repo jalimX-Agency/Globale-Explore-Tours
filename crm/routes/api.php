@@ -30,6 +30,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::get('/contacts', [ContactController::class, 'index']);
     Route::post('/contacts', [ContactController::class, 'store']);
     Route::post('/contacts/bulk', [ContactController::class, 'bulk']);
+    Route::get('/contacts/deletion', [ContactController::class, 'deletion']);
     Route::post('/contacts/{contact}/exchanges', [ContactController::class, 'exchange']);
     Route::get('/contacts/{contact}', [ContactController::class, 'show']);
     Route::patch('/contacts/{contact}', [ContactController::class, 'update']);
@@ -43,6 +44,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::get('/quotes', [QuoteController::class, 'index']);
     Route::post('/quotes', [QuoteController::class, 'start']);
+    Route::post('/quotes/bulk', [QuoteController::class, 'bulk']);
     Route::get('/quotes/clients', [QuoteController::class, 'clients']);
     Route::post('/requests/{travelRequest}/quote', [QuoteController::class, 'store']);
     Route::get('/quotes/{quote}', [QuoteController::class, 'show']);

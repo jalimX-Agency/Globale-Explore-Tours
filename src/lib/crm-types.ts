@@ -140,6 +140,11 @@ const ORIGIN: Record<string, string> = {
 export const requestOrigin = (r: TravelRequest) =>
   [ORIGIN[r.source], r.created_with_quote && "ajouté avec le devis"].filter(Boolean).join(", ").replace(/^a/, "A");
 
+/** "YYYY-MM-DD 09:00", `days` from today: the value behind the one-click follow-up buttons. */
+export function inDays(days: number): string {
+  return `${new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)} 09:00`;
+}
+
 export const STATE_LABEL = { contact: "Contact", prospect: "Prospect", client: "Client" } as const;
 
 export type BoardCard = TravelRequest & { contact_id: number; contact_name: string };

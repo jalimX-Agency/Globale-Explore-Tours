@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { crmFetch, crmFile, CrmApiError } from "@/lib/crm";
+import { inDays } from "@/lib/crm-types";
 import type { QuoteClient, QuoteDetail, QuoteLine } from "@/lib/crm-types";
 import { quoteSender, sendQuoteEmail } from "@/lib/quote-email";
 
@@ -77,6 +78,21 @@ export async function deleteQuote(id: number): Promise<{ error?: string }> {
     if (e.status !== 404) return { error: e.message };
   }
   return {};
+}
+
+/** One action on the ticked quotes. `kept`: the references that could not follow, for the message. */
+export async function bulkQuotes(ids: number[], action: "follow_up" | "delete", days = 1): Promise<{ done: number; kept: string[]; error?: never } | { error: string }> {
+  try {
+    const res = await crmFetch<{ done: number; kept: string[] }>("/quotes/bulk", {
+      method: "POST",
+      body: { ids, action, ...(action === "follow_up" ? { next_follow_up_at: inDays(days) } : {}) },
+    });
+    revalidatePath("/admin/crm", "layout");
+    return res;
+  } catch (e) {
+    if (!(e instanceof CrmApiError)) throw e;
+    return { error: e.message };
+  }
 }
 
 export async function saveQuote(id: number, values: QuoteValues): Promise<QuoteResult> {

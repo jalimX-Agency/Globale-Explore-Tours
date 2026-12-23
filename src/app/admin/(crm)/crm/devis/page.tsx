@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { crmFetch } from "@/lib/crm";
-import { daysUntil, euros, frDate, type QuoteList, type QuoteRow } from "@/lib/crm-types";
+import { daysUntil, frDate, type QuoteList, type QuoteRow } from "@/lib/crm-types";
 import { PageHeader } from "@/components/admin/page-header";
-import { Chip } from "@/components/admin/ds/chip";
 import { buttonVariants } from "@/components/admin/ui/button";
 import { NewQuoteButton } from "@/components/admin/crm/quote/new-quote";
-import { QuoteChip } from "@/components/admin/crm/quote/quote-parts";
+import { QuoteTable } from "@/components/admin/crm/quote/quote-list";
 import { cn } from "@/lib/utils";
 
 const FILTERS = [
@@ -27,12 +28,14 @@ function detail(q: QuoteRow): string {
   return `jusqu'au ${frDate(q.valid_until)}`;
 }
 
-const GRID = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_12rem_7rem_8rem]";
-
 export default async function DevisListPage({ searchParams }: { searchParams: Promise<{ filter?: string; page?: string }> }) {
   const { filter: asked = "tous", page: wanted } = await searchParams;
   const filter = FILTERS.some(([key]) => key === asked) ? asked : "tous";
-  const { data: rows, meta } = await crmFetch<QuoteList>("/quotes", { query: { filter, page: wanted ? Number(wanted) || 1 : undefined } });
+  const [session, { data: rows, meta }] = await Promise.all([
+    getServerSession(authOptions),
+    crmFetch<QuoteList>("/quotes", { query: { filter, page: wanted ? Number(wanted) || 1 : undefined } }),
+  ]);
+  const isAdmin = ["direction", "tech_admin"].includes((session?.user as { crmRole?: string })?.crmRole ?? "");
 
   return (
     <div className="space-y-4">
@@ -69,33 +72,7 @@ export default async function DevisListPage({ searchParams }: { searchParams: Pr
           )}
         </div>
       ) : (
-        <div className="@container overflow-hidden rounded-xl border border-line bg-card">
-          <div aria-hidden className={cn(GRID, "hidden bg-sunken py-2.5 @3xl:grid")}>
-            <span className="eyebrow">Client</span>
-            <span className="eyebrow">Destination</span>
-            <span className="eyebrow">Référence</span>
-            <span className="eyebrow">Statut</span>
-            <span className="eyebrow text-right">Montant</span>
-          </div>
-          <ul className="divide-y divide-line @3xl:border-t @3xl:border-line">
-            {rows.map((q) => (
-              <li key={q.id} className={cn(GRID, "relative py-3 hover:bg-sunken/60")}>
-                <Link href={`/admin/crm/devis/${q.id}`} className="truncate font-medium after:absolute after:inset-0">{q.contact_name}</Link>
-                <span className="col-start-1 truncate text-sm max-@3xl:text-[13px] max-@3xl:text-muted-foreground @3xl:col-start-auto">{q.destination ?? "Destination à préciser"}</span>
-                <span className="col-start-1 min-w-0 text-[13px] tabular-nums @3xl:col-start-auto">
-                  {q.reference}{q.version > 1 ? ` · V${q.version}` : ""}
-                  <span className="block text-xs text-muted-foreground">{detail(q)}</span>
-                </span>
-                <span className="col-start-2 row-start-2 justify-self-end @3xl:col-start-auto @3xl:row-auto @3xl:justify-self-start">
-                  {q.to_follow_up ? <Chip tone="warn">À relancer</Chip> : <QuoteChip status={q.status} />}
-                </span>
-                <span className="col-start-2 row-start-1 text-right font-semibold tabular-nums @3xl:col-start-auto @3xl:row-auto">
-                  {q.status === "brouillon" && q.total_cents === 0 ? <span className="text-sm font-normal text-muted-foreground">Prix à saisir</span> : euros(q.total_cents)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <QuoteTable key={`${filter}|${meta.page}`} rows={rows.map((q) => ({ ...q, detail: detail(q) }))} isAdmin={isAdmin} />
       )}
 
       {meta.last_page > 1 && (

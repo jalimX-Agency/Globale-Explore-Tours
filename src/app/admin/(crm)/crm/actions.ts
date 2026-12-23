@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { crmFetch, CrmApiError } from "@/lib/crm";
-import type { TravelRequest } from "@/lib/crm-types";
+import { inDays, type TravelRequest } from "@/lib/crm-types";
 
 export type FormState = { ok?: boolean; error?: string; duplicate?: boolean; duplicateId?: number | null };
 
@@ -11,12 +11,6 @@ const str = (f: FormData, k: string) => {
   const v = String(f.get(k) ?? "").trim();
   return v === "" ? null : v;
 };
-
-/** "YYYY-MM-DD 09:00", `days` from today: the value behind the one-click follow-up buttons. */
-function inDays(days: number): string {
-  const d = new Date(Date.now() + days * 86_400_000);
-  return `${d.toISOString().slice(0, 10)} 09:00`;
-}
 
 /** Euros typed by a person ("2 500", "2500,50") to the integer cents the API stores. */
 function cents(f: FormData, k: string): number | null {
@@ -115,6 +109,18 @@ export async function bulkContacts(ids: number[], action: BulkAction, days = 1):
     return res;
   } catch (e) {
     return { error: formError(e).error ?? "L'action n'a pas abouti." };
+  }
+}
+
+export type Deletion = { requests: number; quotes: number; sent: number; files: number; kept: string[] };
+
+/** What deleting these records for good would take with them. null: the CRM did not say. */
+export async function deletionOf(ids: number[]): Promise<Deletion | null> {
+  try {
+    return await crmFetch<Deletion>("/contacts/deletion", { query: { ids: ids.join(",") } });
+  } catch (e) {
+    if (!(e instanceof CrmApiError)) throw e;
+    return null;
   }
 }
 

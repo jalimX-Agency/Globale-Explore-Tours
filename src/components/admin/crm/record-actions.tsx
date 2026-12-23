@@ -23,7 +23,7 @@ export function RecordActions({ id, name, archived }: { id: number; name: string
         <Trash2 className="size-3.5" aria-hidden />
         {archived ? "Supprimer définitivement" : "Supprimer"}
       </Button>
-      <DeleteDialog open={open} onOpenChange={setOpen} names={[name]} archived={archived} onConfirm={act} />
+      <DeleteDialog open={open} onOpenChange={setOpen} people={[{ id, name }]} archived={archived} onConfirm={act} />
     </div>
   );
 }

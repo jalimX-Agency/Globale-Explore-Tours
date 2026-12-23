@@ -424,4 +424,34 @@ class QuoteTest extends TestCase
         $this->assertSame([$form, $noted, $linked], TravelRequest::where('source', 'site')->orderBy('id')->pluck('id')->all());
         $this->assertSame('autre', TravelRequest::find($ours)->source);
     }
+
+    public function test_a_selection_deletes_drafts_only_and_postpones_follow_ups(): void
+    {
+        $this->actAs(Role::Direction);
+        $sent = $this->draft($r = $this->demande());
+        $this->postJson("/api/quotes/$sent/sent")->assertOk();
+        $c = Contact::create(['last_name' => 'Autre', 'email' => 'o@example.test']);
+        $draft = $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Japon'])->json('id');
+
+        $this->postJson('/api/quotes/bulk', ['ids' => [$sent, $draft], 'action' => 'follow_up'])->assertStatus(422);
+        $this->postJson('/api/quotes/bulk', ['ids' => [$sent, $draft], 'action' => 'follow_up', 'next_follow_up_at' => '2027-01-05 09:00'])
+            ->assertOk()->assertExactJson(['done' => 2, 'kept' => []]);
+        $this->assertSame('2027-01-05', $r->fresh()->next_follow_up_at->toDateString());
+
+        // Il expire demain : reporter ne le sort pas de « À relancer », et on le dit.
+        $this->travelTo('2026-12-28 10:00:00');
+        $ref = Quote::find($sent)->reference;
+        $this->postJson('/api/quotes/bulk', ['ids' => [$sent], 'action' => 'follow_up', 'next_follow_up_at' => '2027-01-05 09:00'])->assertExactJson(['done' => 1, 'kept' => [$ref]]);
+
+        $this->postJson('/api/quotes/bulk', ['ids' => [$sent, $draft], 'action' => 'delete'])->assertOk()->assertExactJson(['done' => 1, 'kept' => [$ref]]);
+        $this->assertSame([$sent], Quote::pluck('id')->all());
+
+        $user = $this->actAs(Role::Apporteur, 'a@get.fr');
+        Apporteur::create(['user_id' => $user->id, 'name' => 'A']);
+        Sanctum::actingAs($user->fresh());
+        $this->postJson('/api/quotes/bulk', ['ids' => [$sent], 'action' => 'delete'])->assertExactJson(['done' => 0, 'kept' => []]);
+        $own = $this->postJson('/api/quotes', ['last_name' => 'A lui', 'email' => 'lui@example.test', 'destination' => 'Chili'])->json('id');
+        $this->postJson('/api/quotes/bulk', ['ids' => [$own], 'action' => 'delete'])->assertForbidden();
+        $this->postJson('/api/quotes/bulk', ['ids' => [$own], 'action' => 'follow_up', 'next_follow_up_at' => '2027-01-05 09:00'])->assertJson(['done' => 1]);
+    }
 }

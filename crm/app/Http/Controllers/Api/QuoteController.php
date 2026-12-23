@@ -180,23 +180,72 @@ class QuoteController extends Controller
         $this->authorize('delete', $quote);
 
         return $this->attempt(function () use ($quote) {
-            DB::transaction(function () use ($quote) {
-                $q = Quote::lockForUpdate()->findOrFail($quote->id);
-                if ($q->status !== QuoteStatus::Draft) {
-                    throw new \DomainException('Ce devis est déjà parti : il ne se supprime plus.');
-                }
-                $request = $q->travelRequest;
-                $alone = $request->goesWithDraft();
-                self::log('quote.deleted', $q);
-                $q->delete();
-                if ($alone) {
-                    $request->delete();
-                    ActivityLog::record('request.deleted', $request);
-                }
-            });
+            DB::transaction(fn () => self::discard($quote) ?: throw new \DomainException('Ce devis est déjà parti : il ne se supprime plus.'));
 
             return ['deleted' => true];
         });
+    }
+
+    /** Efface un brouillon, et le voyage ajouté pour lui seul. Faux si le devis est déjà parti. */
+    private static function discard(Quote $quote): bool
+    {
+        $q = Quote::lockForUpdate()->findOrFail($quote->id);
+        if ($q->status !== QuoteStatus::Draft) {
+            return false;
+        }
+        $request = $q->travelRequest;
+        $alone = $request->goesWithDraft();
+        self::log('quote.deleted', $q);
+        $q->delete();
+        if ($alone) {
+            $request->delete();
+            ActivityLog::record('request.deleted', $request);
+        }
+
+        return true;
+    }
+
+    /** Actions sur une sélection de devis : reporter la relance, supprimer les brouillons. */
+    public function bulk(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer'],
+            'action' => ['required', Rule::in(['follow_up', 'delete'])],
+            'next_follow_up_at' => ['required_if:action,follow_up', 'date'],
+        ]);
+        $quotes = Quote::query()->whereIn('id', $data['ids'])->whereHas('travelRequest', fn ($r) => $r->visibleTo($request->user()))
+            ->with('travelRequest')->get();
+        // Tout est vérifié avant la première écriture.
+        foreach ($quotes as $quote) {
+            $this->authorize($data['action'] === 'delete' ? 'delete' : 'update', $quote);
+        }
+
+        $done = 0;
+        $kept = [];
+        DB::transaction(function () use ($quotes, $data, &$done, &$kept) {
+            foreach ($quotes as $quote) {
+                if ($data['action'] === 'delete') {
+                    self::discard($quote) ? $done++ : $kept[] = $quote->reference;
+
+                    continue;
+                }
+                $r = $quote->travelRequest->fresh();
+                if (! $r->stage->isActive()) {
+                    continue;
+                }
+                $before = $r->only('next_follow_up_at');
+                $r->update(['next_follow_up_at' => $data['next_follow_up_at']]);
+                ActivityLog::record('request.updated', $r, $before, $r->only('next_follow_up_at'));
+                $done++;
+            }
+            if ($data['action'] === 'follow_up') {
+                // Un devis qui expire demain reste à relancer, quelle que soit la date choisie.
+                $kept = Quote::query()->whereKey($quotes->modelKeys())->toFollowUp()->pluck('reference')->all();
+            }
+        });
+
+        return ['done' => $done, 'kept' => $kept];
     }
 
     /** Prépare le devis d'une demande ; un second clic rouvre le même au lieu d'en créer un autre. */

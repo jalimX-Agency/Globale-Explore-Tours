@@ -9,6 +9,7 @@ use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\SiteMessage;
 use App\Models\TravelRequest;
+use App\Models\TripFile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -64,19 +65,30 @@ class ContactActionsTest extends TestCase
         $this->assertSame(1, $this->getJson('/api/requests')->json('meta.total'));
     }
 
-    public function test_permanent_delete_erases_personal_data_but_keeps_quoted_contacts(): void
+    public function test_permanent_delete_takes_requests_quotes_and_files_but_keeps_paid_contacts(): void
     {
         $this->actAs(Role::Direction);
         $gone = $this->prospect('Parti', 0);
         $quoted = $this->prospect('Devis', 0);
-        Quote::create(['travel_request_id' => $quoted->travelRequests()->first()->id, 'reference' => 'GE-1', 'subject' => 's']);
+        $quote = Quote::create(['travel_request_id' => $quoted->travelRequests()->first()->id, 'subject' => 's']);
+        $quote->forceFill(['status' => 'envoye'])->saveQuietly();
+        $quote->newVersion();
+        TripFile::create(['reference' => 'D-1', 'contact_id' => $quoted->id, 'quote_id' => $quote->id]);
+        $paid = $this->prospect('Payé', 0);
+        TripFile::create(['reference' => 'D-2', 'contact_id' => $paid->id, 'paid_cents' => 100]);
         SiteMessage::create(['name' => 'Parti', 'email' => 'parti@example.com', 'message' => 'm', 'received_at' => now(), 'contact_id' => $gone->id]);
         $this->postJson("/api/contacts/{$gone->id}/exchanges", ['outcome' => 'abouti', 'body' => 'x'])->assertNoContent();
 
-        $this->postJson('/api/contacts/bulk', ['ids' => [$gone->id, $quoted->id], 'action' => 'delete'])
-            ->assertOk()->assertExactJson(['done' => 1, 'kept' => ['Devis']]);
+        $this->getJson("/api/contacts/deletion?ids={$gone->id},{$quoted->id},{$paid->id}")->assertOk()
+            ->assertExactJson(['requests' => 2, 'quotes' => 1, 'sent' => 1, 'files' => 1, 'kept' => ['Payé']]);
+        $this->postJson('/api/contacts/bulk', ['ids' => [$gone->id, $quoted->id, $paid->id], 'action' => 'delete'])
+            ->assertOk()->assertExactJson(['done' => 2, 'kept' => ['Payé']]);
 
-        $this->assertSame(['Devis'], Contact::pluck('last_name')->all());
+        $this->assertSame(['Payé'], Contact::pluck('last_name')->all());
+        $this->assertSame([0, 1], [Quote::count(), TripFile::count()]);
+        // Le numéro reçu par le client n'est jamais redonné à un autre.
+        $next = Quote::create(['travel_request_id' => $paid->travelRequests()->first()->id, 'subject' => 's']);
+        $this->assertStringEndsWith('-0002', $next->reference);
         $this->assertSame(1, TravelRequest::count());
         $this->assertSame(0, SiteMessage::count() + Exchange::count());
     }
@@ -90,6 +102,7 @@ class ContactActionsTest extends TestCase
         foreach (['archive', 'delete'] as $action) {
             $this->postJson('/api/contacts/bulk', ['ids' => [$c->id], 'action' => $action])->assertForbidden();
         }
+        $this->getJson("/api/contacts/deletion?ids={$c->id}")->assertForbidden();
         $this->assertNull($c->fresh()->archived_at);
     }
 
