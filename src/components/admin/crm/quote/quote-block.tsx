@@ -49,7 +49,7 @@ export function QuoteBlock({ requestId, quotes, open, lost }: { requestId: numbe
             <h3 className="eyebrow">Devis</h3>
             <p className="mt-1 text-sm">Aucun devis pour cette demande.</p>
           </div>
-          <Button variant="accent" className="max-lg:h-11 max-sm:w-full" disabled={pending} onClick={() => run(() => openQuote(requestId))}>
+          <Button variant="outline" className="max-lg:h-11 max-sm:w-full" disabled={pending} onClick={() => run(() => openQuote(requestId))}>
             <Plus aria-hidden />
             {pending ? "Préparation…" : "Préparer un devis"}
           </Button>
@@ -86,7 +86,9 @@ export function QuoteBlock({ requestId, quotes, open, lost }: { requestId: numbe
           </p>
           <p className="mt-1 text-[13px] text-muted-foreground tabular-nums">{situation(q)}</p>
         </div>
-        <p className="text-xl leading-tight font-semibold tabular-nums">{euros(q.total_cents)}</p>
+        {q.status === "brouillon" && q.total_cents === 0
+          ? <p className="text-sm text-muted-foreground">Prix à saisir</p>
+          : <p className="text-xl leading-tight font-semibold tabular-nums">{euros(q.total_cents)}</p>}
       </div>
 
       {q.status === "accepte" && (
@@ -98,7 +100,7 @@ export function QuoteBlock({ requestId, quotes, open, lost }: { requestId: numbe
 
       <div className="flex flex-wrap gap-2">
         {q.status === "brouillon" && (open ? (
-          <Link href={href(q)} className={cn(buttonVariants({ variant: "accent" }), "max-lg:h-11 max-sm:w-full")}>
+          <Link href={href(q)} className={cn(buttonVariants({ variant: "outline" }), "max-lg:h-11 max-sm:w-full")}>
             <Pencil aria-hidden />
             Continuer le devis
           </Link>

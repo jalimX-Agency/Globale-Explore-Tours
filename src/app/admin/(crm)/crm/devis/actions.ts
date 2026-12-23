@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { crmFetch, crmFile, CrmApiError } from "@/lib/crm";
-import type { QuoteDetail, QuoteLine } from "@/lib/crm-types";
+import type { QuoteClient, QuoteDetail, QuoteLine } from "@/lib/crm-types";
 import { quoteSender, sendQuoteEmail } from "@/lib/quote-email";
 
 export type QuoteResult = { quote: QuoteDetail; error?: never } | { quote?: never; error: string };
@@ -40,6 +40,43 @@ export async function openQuote(requestId: number): Promise<{ error: string }> {
   const res = await change(`/requests/${requestId}/quote`, "POST");
   if (!res.quote) return { error: res.error };
   redirect(`/admin/crm/devis/${res.quote.id}`);
+}
+
+export async function findQuoteClients(q: string): Promise<{ data: QuoteClient[]; more: boolean }> {
+  return crmFetch("/quotes/clients", { query: { q: q || undefined } });
+}
+
+export type NewQuoteInput =
+  | { contact_id: number; destination: string }
+  | { first_name: string; last_name: string; email: string; phone: string; destination: string };
+
+/** A quote for a client who has no request yet, or no record yet: whatever is missing is created with it, or nothing is. */
+export async function startQuote(input: NewQuoteInput): Promise<{ error: string; duplicate?: { id: number; name: string; archived: boolean } }> {
+  let quote: QuoteDetail;
+  try {
+    quote = await crmFetch<QuoteDetail>("/quotes", { method: "POST", body: input });
+  } catch (e) {
+    if (!(e instanceof CrmApiError)) throw e;
+    const errors = (e.body?.errors ?? {}) as Record<string, string[]>;
+    const id = e.body?.duplicate_id;
+    return {
+      error: Object.values(errors)[0]?.[0] ?? e.message,
+      duplicate: typeof id === "number" ? { id, name: String(e.body?.duplicate_name ?? "ce contact"), archived: e.body?.duplicate_archived === true } : undefined,
+    };
+  }
+  revalidatePath("/admin/crm", "layout");
+  redirect(`/admin/crm/devis/${quote.id}`);
+}
+
+/** Only a draft can go; the client's record and request stay. */
+export async function deleteQuote(id: number): Promise<{ error?: string }> {
+  try {
+    await crmFetch(`/quotes/${id}`, { method: "DELETE" });
+  } catch (e) {
+    if (!(e instanceof CrmApiError)) throw e;
+    if (e.status !== 404) return { error: e.message };
+  }
+  return {};
 }
 
 export async function saveQuote(id: number, values: QuoteValues): Promise<QuoteResult> {

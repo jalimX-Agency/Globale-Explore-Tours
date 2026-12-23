@@ -42,9 +42,12 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::delete('/requests/{travelRequest}', [TravelRequestController::class, 'destroy']);
 
     Route::get('/quotes', [QuoteController::class, 'index']);
+    Route::post('/quotes', [QuoteController::class, 'start']);
+    Route::get('/quotes/clients', [QuoteController::class, 'clients']);
     Route::post('/requests/{travelRequest}/quote', [QuoteController::class, 'store']);
     Route::get('/quotes/{quote}', [QuoteController::class, 'show']);
     Route::put('/quotes/{quote}', [QuoteController::class, 'update']);
+    Route::delete('/quotes/{quote}', [QuoteController::class, 'destroy']);
     Route::get('/quotes/{quote}/pdf', [QuoteController::class, 'pdf']);
     Route::post('/quotes/{quote}/sent', [QuoteController::class, 'sent']);
     Route::post('/quotes/{quote}/accept', [QuoteController::class, 'accept']);

@@ -72,7 +72,7 @@ export function LogExchange({ contactId, request }: {
       )}
       {state.error && <p role="alert" className="text-sm text-destructive">{state.error}</p>}
       <div className="flex justify-end">
-        <Button type="submit" variant="accent" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer"}</Button>
+        <Button type="submit" disabled={pending}>{pending ? "Enregistrement…" : "Enregistrer"}</Button>
       </div>
     </form>
   );

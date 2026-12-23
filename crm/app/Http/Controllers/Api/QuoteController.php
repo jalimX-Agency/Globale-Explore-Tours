@@ -6,6 +6,7 @@ use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\QuoteLine;
@@ -92,6 +93,100 @@ class QuoteController extends Controller
                 'counts' => array_map(fn ($f) => $f($base())->count(), $filters),
             ],
         ];
+    }
+
+    /** « Pour quel client ? » : les fiches, leurs voyages en discussion et le devis de chacun. */
+    public function clients(Request $request)
+    {
+        $this->authorize('viewAny', Contact::class);
+        $term = trim(mb_substr((string) $request->query('q'), 0, 100));
+
+        $found = Contact::query()->visibleTo($request->user())->whereNull('archived_at')
+            ->when($term !== '', fn ($q) => $q->search($term))
+            ->with([
+                'travelRequests' => fn ($r) => $r->latest('id'),
+                'travelRequests.quotes' => fn ($q) => $q->latest('version')->latest('id'),
+            ])
+            ->latest('updated_at')->latest('id')->limit(21)->get();
+
+        return [
+            'data' => $found->take(20)->map(fn (Contact $c) => [
+                'id' => $c->id,
+                'name' => $c->fullName(),
+                'reach' => $c->email ?: $c->phone,
+                'returning' => $c->travelRequests->isNotEmpty(),
+                'trips' => $c->travelRequests->filter(fn ($r) => $r->stage->isActive())->map(fn ($r) => [
+                    'request_id' => $r->id,
+                    'destination' => $r->destination,
+                    'quote' => ($q = $r->quotes->first()) ? ['id' => $q->id, 'status' => $q->currentStatus()->value] : null,
+                ])->values(),
+            ])->values(),
+            'more' => $found->count() > 20,
+        ];
+    }
+
+    /**
+     * Un devis en partant du client : sa fiche s'il est nouveau, la demande et le devis naissent ensemble,
+     * ou pas du tout. Recommencer après une coupure rouvre la même demande au lieu d'en ajouter une.
+     */
+    public function start(Request $request)
+    {
+        $data = $request->validate([
+            'contact_id' => ['nullable', 'integer'],
+            'destination' => ['required', 'string', 'max:255'],
+        ]);
+
+        DB::beginTransaction();
+        try {
+            if ($id = $data['contact_id'] ?? null) {
+                $contact = Contact::lockForUpdate()->findOrFail($id);
+                $this->authorize('update', $contact);
+                abort_if($contact->archived_at !== null, 422, 'Cette fiche est archivée : restaurez-la d\'abord.');
+            } else {
+                $created = app(ContactController::class)->store($request);
+                if ($created->getStatusCode() !== 201) {
+                    DB::rollBack();
+
+                    return $created; // doublon, ou aucun moyen de joindre le client
+                }
+                $contact = Contact::findOrFail($created->getData()->id);
+            }
+
+            $same = fn (?string $d) => Contact::searchable(trim((string) $d));
+            $travelRequest = $contact->travelRequests()->latest('id')->get()
+                ->first(fn ($r) => $r->stage->isActive() && $same($r->destination) === $same($data['destination']));
+            if (! $travelRequest) {
+                $made = app(TravelRequestController::class)->store($request->merge(['contact_id' => $contact->id]));
+                $travelRequest = TravelRequest::findOrFail($made->getData()->id);
+            }
+
+            $response = $this->store($travelRequest);
+            DB::commit();
+
+            return $response;
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+    }
+
+    /** Un brouillon ouvert par erreur ; ce qui est parti chez un client ne se supprime jamais. */
+    public function destroy(Quote $quote)
+    {
+        $this->authorize('delete', $quote);
+
+        return $this->attempt(function () use ($quote) {
+            DB::transaction(function () use ($quote) {
+                $q = Quote::lockForUpdate()->findOrFail($quote->id);
+                if ($q->status !== QuoteStatus::Draft) {
+                    throw new \DomainException('Ce devis est déjà parti : il ne se supprime plus.');
+                }
+                self::log('quote.deleted', $q);
+                $q->delete();
+            });
+
+            return ['deleted' => true];
+        });
     }
 
     /** Prépare le devis d'une demande ; un second clic rouvre le même au lieu d'en créer un autre. */

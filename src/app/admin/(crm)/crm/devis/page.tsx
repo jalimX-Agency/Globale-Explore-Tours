@@ -4,6 +4,7 @@ import { daysUntil, euros, frDate, type QuoteList, type QuoteRow } from "@/lib/c
 import { PageHeader } from "@/components/admin/page-header";
 import { Chip } from "@/components/admin/ds/chip";
 import { buttonVariants } from "@/components/admin/ui/button";
+import { NewQuoteButton } from "@/components/admin/crm/quote/new-quote";
 import { QuoteChip } from "@/components/admin/crm/quote/quote-parts";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +36,7 @@ export default async function DevisListPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Devis" description="Un devis se prépare depuis la fiche du client." />
+      <PageHeader title="Devis" action={<NewQuoteButton className="max-sm:w-full" />} />
 
       <nav aria-label="Filtrer les devis" className="flex flex-wrap gap-1.5">
         {FILTERS.map(([key, label]) => {
@@ -61,9 +62,11 @@ export default async function DevisListPage({ searchParams }: { searchParams: Pr
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
           <p className="font-medium">{filter === "tous" ? "Aucun devis pour l'instant." : "Aucun devis ici."}</p>
-          <Link href={filter === "tous" ? "/admin/crm/prospects?filter=tous" : listHref("tous")} className={cn(buttonVariants({ variant: "outline" }), "mt-4 max-lg:h-11")}>
-            {filter === "tous" ? "Choisir un client" : "Voir tous les devis"}
-          </Link>
+          {filter === "tous" ? (
+            <p className="mt-1 text-sm text-muted-foreground">« Nouveau devis » vous demande le client, puis ouvre le devis.</p>
+          ) : (
+            <Link href={listHref("tous")} className={cn(buttonVariants({ variant: "outline" }), "mt-4 max-lg:h-11")}>Voir tous les devis</Link>
+          )}
         </div>
       ) : (
         <div className="@container overflow-hidden rounded-xl border border-line bg-card">
@@ -86,7 +89,9 @@ export default async function DevisListPage({ searchParams }: { searchParams: Pr
                 <span className="col-start-2 row-start-2 justify-self-end @3xl:col-start-auto @3xl:row-auto @3xl:justify-self-start">
                   {q.to_follow_up ? <Chip tone="warn">À relancer</Chip> : <QuoteChip status={q.status} />}
                 </span>
-                <span className="col-start-2 row-start-1 text-right font-semibold tabular-nums @3xl:col-start-auto @3xl:row-auto">{euros(q.total_cents)}</span>
+                <span className="col-start-2 row-start-1 text-right font-semibold tabular-nums @3xl:col-start-auto @3xl:row-auto">
+                  {q.status === "brouillon" && q.total_cents === 0 ? <span className="text-sm font-normal text-muted-foreground">Prix à saisir</span> : euros(q.total_cents)}
+                </span>
               </li>
             ))}
           </ul>

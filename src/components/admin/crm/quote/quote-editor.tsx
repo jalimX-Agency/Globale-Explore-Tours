@@ -15,7 +15,7 @@ import { Textarea } from "@/components/admin/ui/textarea";
 import { Label } from "../inline-editor";
 import { cents, priceText, QuoteLines, toLine, type LineDraft } from "./quote-lines";
 import { QuotePage, Section, type QuoteTab } from "./quote-page";
-import { PaymentBox, Problem } from "./quote-parts";
+import { DeleteDraftDialog, PaymentBox, Problem } from "./quote-parts";
 import { SendDialog } from "./send-dialog";
 import { useQuoteAction } from "./use-quote-action";
 
@@ -61,7 +61,7 @@ function check(d: Draft): Errors {
   return e;
 }
 
-export function QuoteEditor({ quote, signature }: { quote: QuoteDetail; signature: string }) {
+export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetail; signature: string; canDelete: boolean }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(quote); // as the CRM last answered
@@ -71,6 +71,7 @@ export function QuoteEditor({ quote, signature }: { quote: QuoteDetail; signatur
   const [errors, setErrors] = useState<Errors>({});
   const [tab, setTab] = useState<QuoteTab>("saisie");
   const [sending, setSending] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const { run, pending, error } = useQuoteAction();
 
   const values = toValues(d);
@@ -197,7 +198,7 @@ export function QuoteEditor({ quote, signature }: { quote: QuoteDetail; signatur
             </Label>
           </div>
           <Label text="Programme">
-            <Textarea rows={5} maxLength={8000} value={d.program} onChange={(e) => set("program", e.target.value)} aria-describedby="programme-aide" className="min-h-32" />
+            <Textarea rows={5} maxLength={8000} value={d.program} onChange={(e) => set("program", e.target.value)} placeholder={"7 nuits en riad, petit-déjeuner inclus\nTransferts aéroport\nNon inclus : vols, déjeuners"} aria-describedby="programme-aide" className="min-h-32" />
             <span id="programme-aide" className="text-[13px] font-normal text-muted-foreground">Une ligne devient une puce sur le PDF.</span>
           </Label>
         </Section>
@@ -227,7 +228,17 @@ export function QuoteEditor({ quote, signature }: { quote: QuoteDetail; signatur
             </Label>
           </div>
         </Section>
+
+        {canDelete && (
+          <div className="pb-2">
+            <Button variant="ghost" className="-ml-4 text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={pending} onClick={() => setDeleting(true)}>
+              Supprimer ce brouillon
+            </Button>
+          </div>
+        )}
       </QuotePage>
+
+      <DeleteDraftDialog quote={current} open={deleting} onClose={() => setDeleting(false)} />
 
       <SendDialog
         quote={current}

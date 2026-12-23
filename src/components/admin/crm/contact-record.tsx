@@ -15,6 +15,7 @@ import { ContactEditor } from "./contact-editor";
 import { RequestEditor } from "./request-editor";
 import { Field, NotesField } from "./fields";
 import { LogExchange } from "./log-exchange";
+import { RecordQuoteButton } from "./quote/new-quote";
 import { QuoteBlock } from "./quote/quote-block";
 import { RecordActions } from "./record-actions";
 
@@ -187,6 +188,11 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
   const urgent = c.requests
     .filter((r) => !["gagne", "perdu"].includes(r.stage))
     .sort((a, b) => (a.next_follow_up_at ? Date.parse(a.next_follow_up_at) : 0) - (b.next_follow_up_at ? Date.parse(b.next_follow_up_at) : 0))[0];
+  const trips = c.requests.filter((r) => !isClosed(r)).map((r) => ({
+    request_id: r.id,
+    destination: r.destination,
+    quote: r.quotes?.[0] ? { id: r.quotes[0].id, status: r.quotes[0].status } : null,
+  }));
   const name = [c.civility, c.first_name, c.last_name].filter(Boolean).join(" ");
   const source = SOURCES.find((s) => s.value === c.source)?.label ?? c.source;
   const details = [
@@ -214,7 +220,10 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
             </p>
           </div>
         </div>
-        <Reach labels className="w-full [&>a]:flex-1 [&>a]:px-2 sm:w-auto sm:[&>a]:flex-none sm:[&>a]:px-4" name={name} phone={c.phone} whatsapp={c.whatsapp} email={c.email} />
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
+          <Reach labels className="w-full [&>a]:flex-1 [&>a]:px-2 sm:w-auto sm:[&>a]:flex-none sm:[&>a]:px-4" name={name} phone={c.phone} whatsapp={c.whatsapp} email={c.email} />
+          {!c.archived && <RecordQuoteButton client={{ id: c.id, name, reach: c.email ?? c.phone }} trips={trips} className="max-sm:w-full" />}
+        </div>
       </header>
 
       {isAdmin && (
@@ -239,7 +248,7 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
             />
           )}
           {c.requests.length === 0 && (
-            <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucune demande pour ce contact. Ajoutez la première ci-dessous.</p>
+            <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucun voyage en discussion. « Préparer un devis » demande la destination et crée la demande ; ou ajoutez-la ci-dessous.</p>
           )}
           {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} />)}
           {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} />)}

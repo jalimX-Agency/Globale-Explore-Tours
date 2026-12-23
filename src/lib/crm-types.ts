@@ -177,6 +177,12 @@ export type QuoteRow = QuoteSummary & { contact_name: string; destination: strin
 
 export type QuoteList = Paginated<QuoteRow> & { meta: { counts: Record<string, number> } };
 
+/** One open trip of a client, and its quote when there is one. */
+export type QuoteTrip = { request_id: number; destination: string | null; quote: { id: number; status: QuoteStatus } | null };
+
+/** A client as "Pour quel client ?" lists them. */
+export type QuoteClient = { id: number; name: string; reach: string | null; returning: boolean; trips: QuoteTrip[] };
+
 export type SiteRequest = TravelRequest & {
   contact_id: number;
   contact_name: string;

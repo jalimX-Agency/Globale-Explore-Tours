@@ -139,6 +139,8 @@ class ContactController extends Controller
                     : 'Un contact existe déjà avec cet email ou ce téléphone.',
                 'duplicate' => true,
                 'duplicate_id' => $user->isAdmin() ? $dup->id : null,
+                'duplicate_name' => $user->isAdmin() ? $dup->fullName() : null,
+                'duplicate_archived' => $dup->archived_at !== null,
             ], 409);
         }
 

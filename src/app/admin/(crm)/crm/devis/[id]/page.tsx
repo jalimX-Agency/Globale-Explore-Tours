@@ -21,5 +21,6 @@ export default async function DevisPage({ params }: { params: Promise<{ id: stri
   if (quote.status !== "brouillon" || !quote.request.open) return <QuoteReader key={quote.id} quote={quote} />;
 
   const session = await getServerSession(authOptions);
-  return <QuoteEditor key={quote.id} quote={quote} signature={quoteSender(session?.user?.email).signature} />;
+  const canDelete = ["direction", "tech_admin"].includes((session?.user as { crmRole?: string })?.crmRole ?? "");
+  return <QuoteEditor key={quote.id} quote={quote} signature={quoteSender(session?.user?.email).signature} canDelete={canDelete} />;
 }

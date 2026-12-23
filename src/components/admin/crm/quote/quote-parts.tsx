@@ -1,8 +1,10 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { euros, frDate, type QuoteSchedule, type QuoteSummary } from "@/lib/crm-types";
 import { QUOTE_STATUS } from "@/lib/quote";
-import { newQuoteVersion } from "@/app/admin/(crm)/crm/devis/actions";
+import { deleteQuote, newQuoteVersion } from "@/app/admin/(crm)/crm/devis/actions";
 import { Chip } from "@/components/admin/ds/chip";
 import { Button } from "@/components/admin/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/admin/ui/dialog";
@@ -57,6 +59,42 @@ export function VersionDialog({ quote, open, onClose }: { quote: { id: number; v
           <Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button>
           <Button autoFocus disabled={pending} onClick={() => run(() => newQuoteVersion(quote.id))}>
             {pending ? "Préparation…" : `Préparer la version ${quote.version + 1}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** For a quote opened by mistake. One the client has received never goes away. */
+export function DeleteDraftDialog({ quote, open, onClose }: { quote: { id: number; version: number }; open: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const { run, pending, error, setError } = useQuoteAction();
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !pending) { setError(null); onClose(); } }}>
+      <DialogContent className={phoneSheet}>
+        <DialogTitle className="pr-10">Supprimer ce brouillon ?</DialogTitle>
+        <DialogDescription>
+          {quote.version > 1
+            ? `La version ${quote.version - 1}, que le client a reçue, reste en place.`
+            : "Il n'a jamais été envoyé. La fiche et la demande du client restent."}
+        </DialogDescription>
+        <Problem>{error}</Problem>
+        <DialogFooter>
+          <Button variant="outline" disabled={pending} onClick={onClose}>Annuler</Button>
+          <Button
+            variant="destructive"
+            disabled={pending}
+            onClick={() => run(async () => {
+              const res = await deleteQuote(quote.id);
+              if (res.error) return res;
+              toast.success("Brouillon supprimé.");
+              router.replace("/admin/crm/devis");
+              router.refresh();
+              return {};
+            })}
+          >
+            {pending ? "Suppression…" : "Supprimer"}
           </Button>
         </DialogFooter>
       </DialogContent>

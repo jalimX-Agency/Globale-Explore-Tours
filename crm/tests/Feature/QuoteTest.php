@@ -246,4 +246,80 @@ class QuoteTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['lines.0.quantity', 'lines.0.vat_rate']);
         $this->getJson("/api/quotes/$id")->assertJsonCount(2, 'lines');
     }
+
+    public function test_the_client_picker_shows_open_trips_and_their_quote(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft($this->demande());
+        Contact::create(['last_name' => 'Sans demande', 'email' => 'sans@example.test']);
+        $won = Contact::create(['last_name' => 'Gagné', 'phone' => '0612345678']);
+        TravelRequest::create(['contact_id' => $won->id, 'destination' => 'Japon', 'stage' => RequestStage::Won]);
+        Contact::create(['last_name' => 'Archivé', 'email' => 'arch@example.test'])->forceFill(['archived_at' => now()])->save();
+
+        $this->getJson('/api/quotes/clients')->assertOk()->assertJsonCount(3, 'data')->assertJson(['more' => false]);
+        $this->getJson('/api/quotes/clients?q=lemoine')->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.trips.0.destination', 'Maroc')->assertJsonPath('data.0.trips.0.quote', ['id' => $id, 'status' => 'brouillon']);
+        $this->getJson('/api/quotes/clients?q=sans')->assertJsonPath('data.0.trips', [])->assertJsonPath('data.0.returning', false);
+        $this->getJson('/api/quotes/clients?q=06123')->assertJsonPath('data.0.trips', [])->assertJsonPath('data.0.returning', true);
+        $this->getJson('/api/quotes/clients?q=archiv')->assertJsonCount(0, 'data');
+    }
+
+    public function test_a_quote_can_start_from_a_client_without_a_request(): void
+    {
+        $this->actAs(Role::Direction);
+        $c = Contact::create(['last_name' => 'Test', 'email' => 't@example.test']);
+        $this->postJson('/api/quotes', ['contact_id' => $c->id])->assertStatus(422)->assertJsonValidationErrors('destination');
+
+        $q = $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Pérou'])->assertCreated()
+            ->assertJson(['subject' => 'Séjour : Pérou', 'status' => 'brouillon', 'contact' => ['id' => $c->id]])->json();
+        $this->assertNotNull(TravelRequest::first()->next_follow_up_at);
+
+        // Recommencer après une coupure ne crée rien de plus.
+        $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => ' perou '])->assertOk()->assertJson(['id' => $q['id']]);
+        $this->assertSame([1, 1], [TravelRequest::count(), Quote::count()]);
+
+        $c->forceFill(['archived_at' => now()])->save();
+        $this->postJson('/api/quotes', ['contact_id' => $c->id, 'destination' => 'Chili'])->assertStatus(422);
+    }
+
+    public function test_a_quote_can_start_from_a_new_client_and_nothing_is_left_half_done(): void
+    {
+        $this->actAs(Role::Direction);
+        $new = ['first_name' => 'Nadia', 'last_name' => 'Belkacem', 'email' => 'nadia@example.test', 'destination' => 'Japon'];
+        $this->postJson('/api/quotes', ['email' => null] + $new)->assertStatus(422);
+        $this->postJson('/api/quotes', ['destination' => ''] + $new)->assertStatus(422);
+        $this->assertSame(0, Contact::count());
+
+        $this->postJson('/api/quotes', $new)->assertCreated()->assertJson(['client_name' => 'Nadia Belkacem', 'destination' => 'Japon']);
+        $this->postJson('/api/quotes', $new)->assertStatus(409)->assertJson(['duplicate' => true, 'duplicate_id' => Contact::first()->id, 'duplicate_name' => 'Nadia Belkacem', 'duplicate_archived' => false]);
+
+        Quote::creating(fn () => throw new \RuntimeException('panne'));
+        $this->postJson('/api/quotes', ['email' => 'autre@example.test'] + $new)->assertStatus(500);
+        $this->assertSame([1, 1, 1], [Contact::count(), TravelRequest::count(), Quote::count()]);
+    }
+
+    public function test_only_a_draft_can_be_deleted_and_only_by_an_admin(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft($r = $this->demande());
+        $this->deleteJson("/api/quotes/$id")->assertOk();
+        $this->assertSame([0, 1], [Quote::count(), TravelRequest::count()]);
+
+        $id = $this->draft($r);
+        $this->postJson("/api/quotes/$id/sent")->assertOk();
+        $this->deleteJson("/api/quotes/$id")->assertStatus(422);
+        $v2 = $this->postJson("/api/quotes/$id/version")->json('id');
+        $this->deleteJson("/api/quotes/$v2")->assertOk();
+        $this->getJson("/api/quotes/$id")->assertJson(['is_latest' => true, 'status' => 'envoye']);
+
+        $user = $this->actAs(Role::Apporteur, 'a@get.fr');
+        $mine = Apporteur::create(['user_id' => $user->id, 'name' => 'A']);
+        $other = Contact::first();
+        Sanctum::actingAs($user->fresh());
+        $this->getJson('/api/quotes/clients')->assertJsonCount(0, 'data');
+        $this->postJson('/api/quotes', ['contact_id' => $other->id, 'destination' => 'Chili'])->assertForbidden();
+        $own = $this->postJson('/api/quotes', ['last_name' => 'A lui', 'email' => 'lui@example.test', 'destination' => 'Chili'])->assertCreated()->json('id');
+        $this->assertSame($mine->id, Quote::find($own)->travelRequest->apporteur_id);
+        $this->deleteJson("/api/quotes/$own")->assertForbidden();
+    }
 }
