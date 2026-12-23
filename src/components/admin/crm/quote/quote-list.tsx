@@ -10,7 +10,7 @@ import { Chip } from "@/components/admin/ds/chip";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/admin/ui/alert-dialog";
 import { Button } from "@/components/admin/ui/button";
 import { cn } from "@/lib/utils";
-import { PostponeMenu, SelectAll, SelectionBar, SelectRow, useSelection } from "../selection";
+import { listNames, PostponeMenu, SelectAll, SelectionBar, SelectRow, useSelection } from "../selection";
 import { QuoteChip } from "./quote-parts";
 
 type Row = QuoteRow & { detail: string };
@@ -91,7 +91,7 @@ export function QuoteTable({ rows, isAdmin }: { rows: Row[]; isAdmin: boolean })
 function DeleteQuotes({ rows, onClose, onConfirm }: { rows: Row[]; onClose: () => void; onConfirm: (ids: number[]) => void }) {
   const drafts = rows.filter((q) => q.status === "brouillon");
   const sent = rows.filter((q) => q.status !== "brouillon");
-  const names = (list: Row[]) => list.slice(0, 3).map((q) => q.contact_name).join(", ") + (list.length > 3 ? ` et ${list.length - 3} autre${s(list.length - 3)}` : "");
+  const names = (list: Row[]) => listNames(list.map((q) => q.contact_name));
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>

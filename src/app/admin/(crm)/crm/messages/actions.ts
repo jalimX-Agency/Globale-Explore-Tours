@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { crmFetch } from "@/lib/crm";
+import { crmFetch, CrmApiError } from "@/lib/crm";
 import { assertSiteAdmin } from "@/lib/crm-admin";
 import type { SiteMessage } from "@/lib/crm-types";
 
@@ -15,6 +15,18 @@ export async function deleteMessage(id: number) {
   await assertSiteAdmin();
   await crmFetch(`/messages/${id}`, { method: "DELETE" });
   revalidatePath("/admin/crm", "layout");
+}
+
+export async function bulkMessages(ids: number[], action: "read" | "unread" | "delete"): Promise<{ done: number; error?: never } | { error: string }> {
+  await assertSiteAdmin();
+  try {
+    const res = await crmFetch<{ done: number }>("/messages/bulk", { method: "POST", body: { ids, action } });
+    revalidatePath("/admin/crm", "layout");
+    return res;
+  } catch (e) {
+    if (!(e instanceof CrmApiError)) throw e;
+    return { error: e.message };
+  }
 }
 
 export async function createRequestFromMessage(id: number): Promise<number> {

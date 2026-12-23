@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/admin/ui/alert-dialog";
 import { Button } from "@/components/admin/ui/button";
 import { Checkbox } from "@/components/admin/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
@@ -66,10 +67,30 @@ export function SelectionBar({ selection, feminine, children }: { selection: Sel
   );
 }
 
+/** Three names, then how many more. */
+export const listNames = (names: string[]) =>
+  names.slice(0, 3).join(", ") + (names.length > 3 ? ` et ${names.length - 3} autre${names.length > 4 ? "s" : ""}` : "");
+
+/** Says what goes before a selection is deleted. Without `onConfirm`, nothing in it can go. */
+export function ConfirmDelete({ title, children, onClose, onConfirm }: { title: string; children: React.ReactNode; onClose: () => void; onConfirm?: () => void }) {
+  return (
+    <AlertDialog open onOpenChange={(open) => !open && onClose()}>
+      <AlertDialogContent>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription render={<div />} className="space-y-2">{children}</AlertDialogDescription>
+        <div className="flex justify-end gap-2 max-lg:[&_button]:min-h-11">
+          <AlertDialogCancel size="sm">{onConfirm ? "Annuler" : "Fermer"}</AlertDialogCancel>
+          {onConfirm && <Button size="sm" variant="destructive" onClick={onConfirm}>Supprimer</Button>}
+        </div>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function PostponeMenu({ disabled, onPick }: { disabled: boolean; onPick: (days: number) => void }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger disabled={disabled} render={<Button size="sm" variant="outline" />}>Reporter<span className="max-sm:sr-only"> la relance</span></DropdownMenuTrigger>
+      <DropdownMenuTrigger disabled={disabled} render={<Button size="sm" variant="outline" />}><span>Reporter<span className="max-sm:sr-only"> la relance</span></span></DropdownMenuTrigger>
       <DropdownMenuContent side="top" className="w-44">
         {([[1, "Demain"], [3, "Dans 3 jours"], [7, "Dans 1 semaine"], [30, "Dans 1 mois"]] as const).map(([days, label]) => (
           <DropdownMenuItem key={days} onClick={() => onPick(days)}>{label}</DropdownMenuItem>

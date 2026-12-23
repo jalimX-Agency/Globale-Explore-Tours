@@ -214,6 +214,8 @@ export type SiteRequest = TravelRequest & {
   contact_email: string | null;
   contact_phone: string | null;
   created_at: string;
+  /** A request with a quote is closed as lost, never deleted. */
+  has_quote: boolean;
   /** The client already has a quote under way for another trip. */
   other_quote: { id: number; reference: string; status: QuoteStatus; destination: string | null } | null;
 };

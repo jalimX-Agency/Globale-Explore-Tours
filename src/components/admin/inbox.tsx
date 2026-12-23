@@ -19,6 +19,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/admin/ui/alert-dialog";
 import { Segmented } from "@/components/admin/editor/list";
+import { SelectAll, SelectionBar, SelectRow, useSelection } from "@/components/admin/crm/selection";
 import { whatsappNumber } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,8 @@ export function Inbox<T extends { id: string }>({
   row,
   onOpen,
   emptyText,
+  bulk,
+  feminine,
   children,
 }: {
   items: T[];
@@ -47,6 +50,9 @@ export function Inbox<T extends { id: string }>({
   /** Someone chose this item (a click, or a link to it). Not called for the one shown by itself on a computer. */
   onOpen?: (item: T) => void;
   emptyText: string;
+  /** What can be done with the ticked items, in the floating bar. */
+  bulk: (chosen: T[], clear: () => void) => React.ReactNode;
+  feminine?: boolean;
   children: (item: T) => React.ReactNode;
 }) {
   const [filter, setFilter] = useState(defaultFilter);
@@ -68,6 +74,7 @@ export function Inbox<T extends { id: string }>({
   const shown = items.filter((item) =>
     needle ? searchText(item).toLowerCase().includes(needle) : match(item) || item.id === openId
   );
+  const selection = useSelection(shown.map((item) => ({ id: Number(item.id), item })));
   const detail = useRef<HTMLElement>(null);
   const list = useRef<HTMLUListElement>(null);
 
@@ -124,6 +131,7 @@ export function Inbox<T extends { id: string }>({
           value={filter}
           onChange={(value) => {
             setFilter(value);
+            selection.clear();
             setFirstId(items.find(filters.find((f) => f.value === value)!.match)?.id);
             if (urlId) window.history.replaceState(null, "", window.location.pathname);
           }}
@@ -143,25 +151,31 @@ export function Inbox<T extends { id: string }>({
 
       <div className="flex overflow-hidden rounded-lg border border-line lg:min-h-[34rem]">
         <ul ref={list} className={cn("min-w-0 flex-1 lg:max-h-[75dvh] lg:w-[360px] lg:flex-none lg:overflow-y-auto lg:border-r lg:border-line", chosen && "hidden lg:block")}>
-          {needle && (
-            <li role="status" className="border-b border-line px-4 py-2 text-xs text-muted-foreground">
-              Recherche dans tout : {shown.length} résultat{shown.length > 1 ? "s" : ""}
+          {(needle || shown.length > 0) && (
+            <li className="flex min-h-11 items-center gap-3 border-b border-line bg-sunken px-4 text-xs text-muted-foreground lg:sticky lg:top-0 lg:z-20 lg:min-h-9">
+              {shown.length > 0 && <SelectAll selection={selection} />}
+              {needle ? (
+                <span role="status">Recherche dans tout : {shown.length} résultat{shown.length > 1 ? "s" : ""}</span>
+              ) : (
+                <span aria-hidden="true">Tout sélectionner</span>
+              )}
             </li>
           )}
           {shown.length === 0 && !needle && <li className="px-4 py-10 text-center text-sm text-muted-foreground">{emptyText}</li>}
           {shown.map((item) => {
             const r = row(item);
             return (
-              <li key={item.id} className="border-b border-line">
+              <li
+                key={item.id}
+                className={cn("flex items-start border-b border-line pl-4 hover:bg-sunken", item.id === openId && (chosen ? "bg-sunken" : "lg:bg-sunken"))}
+              >
+                <SelectRow selection={selection} id={Number(item.id)} name={r.name} className="mt-3.5" />
                 <button
                   type="button"
                   data-id={item.id}
                   aria-current={item.id === openId || undefined}
                   onClick={() => show(item)}
-                  className={cn(
-                    "flex w-full cursor-pointer gap-2.5 px-4 py-3 text-left hover:bg-sunken focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:outline-none focus-visible:ring-inset",
-                    item.id === openId && (chosen ? "bg-sunken" : "lg:bg-sunken")
-                  )}
+                  className="flex min-w-0 flex-1 cursor-pointer gap-2 py-3 pr-4 pl-3 text-left focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:outline-none focus-visible:ring-inset"
                 >
                   <span aria-hidden="true" className={cn("mt-1.5 size-2 shrink-0 rounded-full", r.marked && "bg-brand-accent")} />
                   <span className="min-w-0 flex-1">
@@ -198,6 +212,13 @@ export function Inbox<T extends { id: string }>({
             <p className="py-10 text-center text-sm text-muted-foreground">Rien à afficher ici.</p>
           )}
         </section>
+      </div>
+
+      {/* On a phone an opened item takes the whole page: the bar comes back with the list. */}
+      <div className={chosen ? "hidden lg:contents" : "contents"}>
+        <SelectionBar selection={selection} feminine={feminine}>
+          {bulk(selection.chosen.map((c) => c.item), selection.clear)}
+        </SelectionBar>
       </div>
     </div>
   );

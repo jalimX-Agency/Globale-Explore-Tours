@@ -155,4 +155,55 @@ class IntakeTest extends TestCase
             ->assertJsonPath('data.0.contact_email', 'Jeanne@example.com')->assertJsonPath('meta.total', 1);
         $this->deleteJson("/api/requests/$id")->assertNoContent();
     }
+
+    public function test_a_selection_of_messages_is_read_or_deleted_by_admins_only(): void
+    {
+        $this->send('messages', $this->message());
+        $this->send('messages', $this->message(['uid' => 'site:n', 'name' => 'Autre']));
+        $this->send('messages', $this->message(['uid' => 'site:o', 'name' => 'Reste']));
+        [$a, $b] = $ids = SiteMessage::orderBy('id')->limit(2)->pluck('id')->all();
+
+        $this->actAs(Role::Apporteur);
+        $this->postJson('/api/messages/bulk', ['ids' => $ids, 'action' => 'delete'])->assertForbidden();
+
+        $this->actAs(Role::Direction);
+        $this->postJson('/api/messages/bulk', ['ids' => $ids, 'action' => 'read'])->assertOk()->assertExactJson(['done' => 2]);
+        $this->assertSame(1, SiteMessage::where('read', false)->count());
+        $this->postJson('/api/messages/bulk', ['ids' => [$a], 'action' => 'unread'])->assertExactJson(['done' => 1]);
+        $this->postJson('/api/messages/bulk', ['ids' => $ids, 'action' => 'delete'])->assertExactJson(['done' => 2]);
+        $this->assertSame(['Reste'], SiteMessage::pluck('name')->all());
+        $this->postJson('/api/messages/bulk', ['ids' => $ids, 'action' => 'delete'])->assertExactJson(['done' => 0]); // déjà partis
+    }
+
+    public function test_a_selection_of_requests_moves_together_and_quoted_ones_are_never_deleted(): void
+    {
+        foreach ([1 => 'Un', 2 => 'Deux', 3 => 'Trois'] as $k => $name) {
+            $this->send('requests', $this->booking(['uid' => "site:$k", 'last_name' => $name, 'email' => "p$k@example.com", 'phone' => "+3361111111$k"]));
+        }
+        [$one, $two, $three] = $ids = TravelRequest::orderBy('id')->pluck('id')->all();
+        $bulk = fn (array $ids, array $data) => $this->postJson('/api/requests/bulk', ['ids' => $ids] + $data);
+
+        $this->actAs(Role::Direction);
+        $bulk($ids, ['action' => 'stage', 'stage' => 'gagne'])->assertStatus(422);
+        $bulk($ids, ['action' => 'stage', 'stage' => 'perdu'])->assertStatus(422); // motif obligatoire
+        $bulk([$one, $two], ['action' => 'stage', 'stage' => 'a_contacter'])->assertOk()
+            ->assertJson(['done' => 2, 'kept' => []])->assertJsonPath('requests.0.stage', 'a_contacter')->assertJsonPath('requests.0.allowed_next.0.value', 'en_discussion');
+        // La première a déjà avancé : elle est nommée, les autres suivent.
+        $bulk([$one, $three], ['action' => 'stage', 'stage' => 'a_contacter'])->assertJson(['done' => 1, 'kept' => ['Jeanne Un']]);
+        $bulk([$two], ['action' => 'stage', 'stage' => 'perdu', 'lost_reason' => 'Prix'])->assertJson(['done' => 1]);
+        $this->assertSame('Prix', TravelRequest::find($two)->lost_reason);
+
+        $bulk($ids, ['action' => 'follow_up'])->assertStatus(422);
+        $bulk($ids, ['action' => 'follow_up', 'next_follow_up_at' => '2027-01-05 09:00'])->assertJson(['done' => 2, 'kept' => ['Jeanne Deux']]);
+        $this->assertSame('2027-01-05', TravelRequest::find($one)->next_follow_up_at->toDateString());
+
+        \App\Models\Quote::create(['travel_request_id' => $three, 'subject' => 's']);
+        $this->assertSame([false, false, true], collect($this->getJson('/api/requests?source=site')->json('data'))->sortBy('id')->pluck('has_quote')->all());
+        $bulk($ids, ['action' => 'delete'])->assertExactJson(['done' => 2, 'kept' => ['Jeanne Trois'], 'requests' => []]);
+        $this->assertSame([$three], TravelRequest::pluck('id')->all());
+        $this->assertSame(3, Contact::count()); // les fiches restent
+
+        $this->actAs(Role::Apporteur);
+        $bulk([$three], ['action' => 'stage', 'stage' => 'perdu', 'lost_reason' => 'Prix'])->assertExactJson(['done' => 0, 'kept' => [], 'requests' => []]);
+    }
 }

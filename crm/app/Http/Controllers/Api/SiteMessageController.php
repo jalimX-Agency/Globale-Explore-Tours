@@ -7,6 +7,8 @@ use App\Models\ActivityLog;
 use App\Models\SiteMessage;
 use App\Services\SiteIntake;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /** Réservé à la direction et à l'admin technique : les apporteurs ne voient pas les messages. */
 class SiteMessageController extends Controller
@@ -56,6 +58,26 @@ class SiteMessageController extends Controller
         ActivityLog::record('message.deleted', $message);
 
         return response()->noContent();
+    }
+
+    /** Actions sur une sélection de messages. */
+    public function bulk(Request $request)
+    {
+        $this->adminsOnly($request);
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer'],
+            'action' => ['required', Rule::in(['read', 'unread', 'delete'])],
+        ]);
+        $messages = SiteMessage::query()->whereIn('id', $data['ids']);
+        if ($data['action'] !== 'delete') {
+            return ['done' => $messages->update(['read' => $data['action'] === 'read'])];
+        }
+
+        return ['done' => DB::transaction(fn () => $messages->get()->each(function (SiteMessage $m) {
+            $m->delete();
+            ActivityLog::record('message.deleted', $m);
+        })->count())];
     }
 
     public function convert(Request $request, SiteMessage $message, SiteIntake $intake)

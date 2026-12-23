@@ -1,16 +1,21 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { Trash2 } from "lucide-react";
 import { ContactHeader, DeleteButton, Inbox } from "@/components/admin/inbox";
 import { Segmented } from "@/components/admin/editor/list";
 import { TrustpilotInviteButton } from "@/components/admin/trustpilot-invite-button";
 import { Chip } from "@/components/admin/ds/chip";
 import { LostReason } from "@/components/admin/crm/lost-reason";
+import { ConfirmDelete, listNames, PostponeMenu } from "@/components/admin/crm/selection";
+import { AlertDialog, AlertDialogContent, AlertDialogTitle } from "@/components/admin/ui/alert-dialog";
+import { Button } from "@/components/admin/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
 import { followUpLabel, frDate, type SiteRequest } from "@/lib/crm-types";
 import { QUOTE_STATUS } from "@/lib/quote";
-import { deleteRequest, moveRequest } from "./actions";
+import { bulkRequests, deleteRequest, moveRequest, type RequestsBulk } from "./actions";
 import { DemandeDetails, parseNotes } from "./demande-details";
 
 const STAGES = [
@@ -24,9 +29,16 @@ const STAGES = [
 
 type Row = Omit<SiteRequest, "id"> & { id: string; requestId: number };
 
+const toRows = (data: SiteRequest[]): Row[] => data.map((r) => ({ ...r, id: String(r.id), requestId: r.id }));
+
 export function DemandesTable({ data }: { data: SiteRequest[] }) {
-  // Local copy so a change shows at once, without waiting for the page.
-  const [rows, setRows] = useState<Row[]>(() => data.map((r) => ({ ...r, id: String(r.id), requestId: r.id })));
+  // Local copy so a change shows at once; the page's own answer then replaces it, keeping the filter and the search.
+  const [rows, setRows] = useState<Row[]>(() => toRows(data));
+  const [seen, setSeen] = useState(data);
+  if (seen !== data) {
+    setSeen(data);
+    setRows(toRows(data));
+  }
 
   async function move(row: Row, stage: string, reason?: string) {
     try {
@@ -71,6 +83,8 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
         tag: r.stage_label,
       })}
       emptyText="Aucune demande à cette étape."
+      feminine
+      bulk={(chosen, clear) => <BulkActions chosen={chosen} clear={clear} setRows={setRows} />}
     >
       {(r) => {
         const notes = parseNotes(r.notes);
@@ -107,6 +121,102 @@ export function DemandesTable({ data }: { data: SiteRequest[] }) {
         );
       }}
     </Inbox>
+  );
+}
+
+const s = (n: number) => (n > 1 ? "s" : "");
+
+function BulkActions({ chosen, clear, setRows }: { chosen: Row[]; clear: () => void; setRows: React.Dispatch<React.SetStateAction<Row[]>> }) {
+  const [asking, setAsking] = useState<"lost" | "delete" | null>(null);
+  const [pending, start] = useTransition();
+  const active = chosen.filter((r) => r.stage !== "gagne" && r.stage !== "perdu");
+  // Only the steps every ticked request can take. A sent quote and a win are recorded client by client.
+  const steps = chosen[0].allowed_next.filter(
+    ({ value }) => value !== "devis_envoye" && value !== "gagne" && chosen.every((r) => r.allowed_next.some((n) => n.value === value))
+  );
+  const quoted = chosen.filter((r) => r.has_quote);
+  const free = chosen.filter((r) => !r.has_quote);
+  const names = (rows: Row[]) => listNames(rows.map((r) => r.contact_name));
+
+  const run = (rows: Row[], what: RequestsBulk, said: (n: number) => string, left: string) => {
+    setAsking(null);
+    start(async () => {
+      try {
+        const res = await bulkRequests(rows.map((r) => r.requestId), what);
+        if (res.error !== undefined) return void toast.error(res.error);
+        const changed = new Map(res.requests.map((r) => [r.id, r]));
+        const gone = what.action === "delete" ? rows.filter((r) => !res.kept.includes(r.contact_name)).map((r) => r.id) : [];
+        setRows((prev) =>
+          prev.filter((r) => !gone.includes(r.id)).map((r) => ({ ...r, ...changed.get(r.requestId), id: r.id, contact_id: r.contact_id }))
+        );
+        if (res.done) toast.success(said(res.done));
+        if (res.kept.length) toast.warning(`${left} : ${listNames(res.kept)}`, { duration: 10000 });
+        clear();
+      } catch {
+        toast.error("Le CRM n'a pas répondu. Rien n'a été confirmé : réessayez.");
+      }
+    });
+  };
+  const move = (stage: string, label: string, reason?: string) =>
+    run(chosen, { action: "stage", stage, reason }, (n) => `${n} demande${s(n)} : ${label}`, "Étape déjà changée entre-temps");
+
+  return (
+    <>
+      {active.length > 0 && (
+        <PostponeMenu
+          disabled={pending}
+          onPick={(days) => run(active, { action: "follow_up", days }, (n) => `Relance reportée : ${n} demande${s(n)}`, "Demande close, sans relance")}
+        />
+      )}
+      {steps.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger disabled={pending} render={<Button size="sm" variant="outline" />}>Étape</DropdownMenuTrigger>
+          <DropdownMenuContent side="top" className="w-44">
+            {steps.map((step) => (
+              <DropdownMenuItem key={step.value} onClick={() => (step.value === "perdu" ? setAsking("lost") : move(step.value, step.label))}>
+                {step.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      <Button size="sm" variant="destructive" className="max-sm:min-w-11" disabled={pending} onClick={() => setAsking("delete")}>
+        <Trash2 className="size-3.5" aria-hidden />
+        <span className="max-sm:sr-only">Supprimer</span>
+      </Button>
+
+      {asking === "lost" && (
+        <AlertDialog open onOpenChange={(open) => !open && setAsking(null)}>
+          <AlertDialogContent>
+            <AlertDialogTitle>Classer {chosen.length} demande{s(chosen.length)} en « Perdu »</AlertDialogTitle>
+            <LostReason
+              question={chosen.length > 1 ? "Pour quel motif ? Il vaut pour toutes." : undefined}
+              confirmLabel={chosen.length > 1 ? "Marquer perdues" : undefined}
+              onConfirm={(reason) => move("perdu", "Perdu", reason)}
+              onCancel={() => setAsking(null)}
+            />
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {asking === "delete" && (
+        <ConfirmDelete
+          title={free.length ? `Supprimer ${free.length} demande${s(free.length)} ?` : "Rien à supprimer ici"}
+          onClose={() => setAsking(null)}
+          onConfirm={
+            free.length
+              ? () => run(free, { action: "delete" }, (n) => `${n} demande${s(n)} supprimée${s(n)}`, "Conservée, un devis existe")
+              : undefined
+          }
+        >
+          {free.length > 0 && (
+            <p><strong className="text-foreground">{names(free)}</strong> : effacée{s(free.length)} définitivement. {free.length > 1 ? "Leurs fiches restent" : "Sa fiche reste"} dans les prospects.</p>
+          )}
+          {quoted.length > 0 && (
+            <p><strong className="text-foreground">{names(quoted)}</strong> : un devis existe, conservée{s(quoted.length)}. Pour {quoted.length > 1 ? "les" : "la"} fermer, passez par « Étape », puis « Perdu ».</p>
+          )}
+        </ConfirmDelete>
+      )}
+    </>
   );
 }
 

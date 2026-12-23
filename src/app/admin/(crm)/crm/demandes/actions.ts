@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import { assertSiteAdmin } from "@/lib/crm-admin";
 import { flushToCrm } from "@/lib/crm-intake";
-import type { TravelRequest } from "@/lib/crm-types";
+import { inDays, type TravelRequest } from "@/lib/crm-types";
 
 export async function moveRequest(
   id: number,
@@ -32,6 +32,29 @@ export async function deleteRequest(id: number): Promise<{ ok: true } | { ok: fa
   }
   revalidatePath("/admin/crm", "layout");
   return { ok: true };
+}
+
+export type RequestsBulk = { action: "follow_up"; days: number } | { action: "stage"; stage: string; reason?: string } | { action: "delete" };
+
+/** One action on the ticked requests. `kept`: the people whose request could not follow, for the message. */
+export async function bulkRequests(ids: number[], what: RequestsBulk): Promise<{ done: number; kept: string[]; requests: TravelRequest[]; error?: never } | { error: string }> {
+  await assertSiteAdmin();
+  try {
+    const res = await crmFetch<{ done: number; kept: string[]; requests: TravelRequest[] }>("/requests/bulk", {
+      method: "POST",
+      body: {
+        ids,
+        action: what.action,
+        ...(what.action === "follow_up" && { next_follow_up_at: inDays(what.days) }),
+        ...(what.action === "stage" && { stage: what.stage, lost_reason: what.reason ?? null }),
+      },
+    });
+    revalidatePath("/admin/crm", "layout");
+    return res;
+  } catch (e) {
+    if (!(e instanceof CrmApiError)) throw e;
+    return { error: e.message };
+  }
 }
 
 export async function importFromSite() {

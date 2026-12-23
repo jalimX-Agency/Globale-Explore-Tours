@@ -11,6 +11,7 @@ use App\Models\Contact;
 use App\Models\TravelRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class TravelRequestController extends Controller
@@ -47,7 +48,7 @@ class TravelRequestController extends Controller
         $source = $request->query('source');
         $recent = $request->query('sort') === 'recent';
 
-        $page = TravelRequest::query()->visibleTo($request->user())->live()->with('contact:id,first_name,last_name,email,phone')
+        $page = TravelRequest::query()->visibleTo($request->user())->live()->with('contact:id,first_name,last_name,email,phone')->withExists('quotes')
             ->when($stage, fn ($q) => $q->where('stage', $stage))
             ->when($source, fn ($q) => $q->where('source', $source))
             ->when($request->boolean('missing_follow_up'), fn ($q) => $q->missingFollowUp())
@@ -60,6 +61,7 @@ class TravelRequestController extends Controller
         return [
             'data' => $page->getCollection()->map(fn ($r) => self::payload($r) + [
                 'other_quote' => $quoted[$r->id] ?? null,
+                'has_quote' => (bool) $r->quotes_exists,
                 'contact_name' => trim(($r->contact->first_name ?? '').' '.$r->contact->last_name),
                 'contact_email' => $r->contact->email,
                 'contact_phone' => $r->contact->phone,
@@ -168,6 +170,76 @@ class TravelRequestController extends Controller
         ActivityLog::record('request.deleted', $travelRequest);
 
         return response()->noContent();
+    }
+
+    /** Actions sur une sélection de demandes. « Devis envoyé » et « Gagné » restent des gestes faits client par client. */
+    public function bulk(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer'],
+            'action' => ['required', Rule::in(['follow_up', 'stage', 'delete'])],
+            'next_follow_up_at' => ['required_if:action,follow_up', 'date'],
+            'stage' => ['required_if:action,stage', Rule::enum(RequestStage::class)->except([RequestStage::QuoteSent, RequestStage::Won])],
+            'lost_reason' => ['required_if:stage,perdu', 'nullable', 'string', 'max:255'],
+        ]);
+        $requests = TravelRequest::query()->visibleTo($request->user())->whereIn('id', $data['ids'])->get();
+        // Tout est vérifié avant la première écriture.
+        foreach ($requests as $r) {
+            $this->authorize($data['action'] === 'delete' ? 'delete' : 'update', $r);
+        }
+
+        $done = 0;
+        $kept = [];
+        $changed = [];
+        DB::transaction(function () use ($requests, $data, &$done, &$kept, &$changed) {
+            foreach (TravelRequest::query()->whereKey($requests->modelKeys())->with('contact')->lockForUpdate()->get() as $r) {
+                if (! self::applyTo($r, $data)) {
+                    $kept[] = $r->contact->fullName();
+
+                    continue;
+                }
+                $done++;
+                if ($r->exists) {
+                    $changed[] = self::payload($r);
+                }
+            }
+        });
+
+        return ['done' => $done, 'kept' => $kept, 'requests' => $changed];
+    }
+
+    /** Faux si cette demande ne peut pas suivre : elle a un devis, elle est close, ou son étape a changé entre-temps. */
+    private static function applyTo(TravelRequest $r, array $data): bool
+    {
+        if ($data['action'] === 'delete') {
+            if ($r->quotes()->exists()) {
+                return false;
+            }
+            $r->delete();
+            ActivityLog::record('request.deleted', $r);
+
+            return true;
+        }
+        if ($data['action'] === 'follow_up') {
+            if (! $r->stage->isActive()) {
+                return false;
+            }
+            $before = $r->only('next_follow_up_at');
+            $r->update(['next_follow_up_at' => $data['next_follow_up_at']]);
+            ActivityLog::record('request.updated', $r, $before, $r->only('next_follow_up_at'));
+
+            return true;
+        }
+        $from = $r->stage;
+        $to = RequestStage::from($data['stage']);
+        if (! in_array($to, $from->allowedNext(), true)) {
+            return false;
+        }
+        $r->moveTo($to, $data['lost_reason'] ?? null);
+        ActivityLog::record('request.stage', $r, ['stage' => $from->value], ['stage' => $to->value]);
+
+        return true;
     }
 
     public function stage(Request $request, TravelRequest $travelRequest)

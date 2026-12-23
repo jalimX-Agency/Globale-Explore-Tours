@@ -38,6 +38,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::get('/requests', [TravelRequestController::class, 'index']);
     Route::post('/requests', [TravelRequestController::class, 'store']);
+    Route::post('/requests/bulk', [TravelRequestController::class, 'bulk']);
     Route::patch('/requests/{travelRequest}', [TravelRequestController::class, 'update']);
     Route::post('/requests/{travelRequest}/stage', [TravelRequestController::class, 'stage']);
     Route::delete('/requests/{travelRequest}', [TravelRequestController::class, 'destroy']);
@@ -57,6 +58,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/quotes/{quote}/version', [QuoteController::class, 'version']);
 
     Route::get('/messages', [SiteMessageController::class, 'index']);
+    Route::post('/messages/bulk', [SiteMessageController::class, 'bulk']);
     Route::patch('/messages/{message}', [SiteMessageController::class, 'update']);
     Route::delete('/messages/{message}', [SiteMessageController::class, 'destroy']);
     Route::post('/messages/{message}/request', [SiteMessageController::class, 'convert']);

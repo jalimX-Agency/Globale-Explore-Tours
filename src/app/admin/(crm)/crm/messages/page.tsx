@@ -25,7 +25,7 @@ export default async function MessagesPage() {
       />
       <WaitingNotice waiting={waiting} />
       {list.data ? (
-        <MessagesTable key={list.data.data.map((m) => m.id).join()} data={list.data.data} />
+        <MessagesTable data={list.data.data} />
       ) : (
         <CrmUnavailable />
       )}

@@ -29,7 +29,7 @@ export default async function DemandesPage() {
       />
       <WaitingNotice waiting={waiting} />
       {list.data ? (
-        <DemandesTable key={list.data.data.map((r) => r.id).join()} data={list.data.data} />
+        <DemandesTable data={list.data.data} />
       ) : (
         <CrmUnavailable />
       )}
