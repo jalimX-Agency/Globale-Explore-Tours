@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { Prisma } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { db } from "@/lib/db";
 import { VISIBLE_TOUR } from "@/lib/tripVisibility";
@@ -44,8 +45,21 @@ const VERSION = process.env.DATA_CACHE_VERSION ?? "dev";
 
 type Json<T> = T extends Date ? string : T extends (infer U)[] ? Json<U>[] : T extends object ? { [K in keyof T]: Json<T[K]> } : T;
 
+// Neon sleeps when idle and can take longer to wake than one connection attempt lasts. Without a
+// second try, a single slow wake-up failed the whole deploy.
+async function awake<T>(load: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await load();
+    } catch (error) {
+      if (attempt === 4 || !(error instanceof Prisma.PrismaClientInitializationError)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+    }
+  }
+}
+
 function cached<T>(key: string[], tags: string[], load: () => Promise<T>): Promise<Json<T>> {
-  const read = async () => JSON.parse(JSON.stringify(await load())) as Json<T>;
+  const read = async () => JSON.parse(JSON.stringify(await awake(load))) as Json<T>;
   // unstable_cache puts the function's source in the key, and its minified names differ from one
   // bundle to the next: without a fixed text each group of routes kept, and queried, its own copy.
   read.toString = () => "siteData";
