@@ -5,11 +5,12 @@ import type { ContactDetail } from "@/lib/crm-types";
 import { updateContact } from "@/app/admin/(crm)/crm/actions";
 import { fieldBase } from "@/components/admin/ui/field";
 import { Input } from "@/components/admin/ui/input";
+import { Textarea } from "@/components/admin/ui/textarea";
 import { cn } from "@/lib/utils";
 import { CIVILITIES, LANGUAGES } from "./fields";
 import { InlineEditor, Label } from "./inline-editor";
 
-const KEYS = ["civility", "first_name", "last_name", "email", "phone", "whatsapp", "country", "nationality", "language"] as const;
+const KEYS = ["civility", "first_name", "last_name", "email", "phone", "whatsapp", "address", "country", "nationality", "language"] as const;
 type Key = (typeof KEYS)[number];
 type Values = Record<Key, string>;
 
@@ -71,6 +72,9 @@ export function ContactEditor({ c, view }: { c: ContactDetail; view: React.React
       {text("email", "Email", { type: "email" })}
       {text("phone", "Téléphone", { type: "tel", maxLength: 40 })}
       {text("whatsapp", "WhatsApp", { type: "tel", maxLength: 40, placeholder: "Si différent du téléphone" })}
+      <Label text="Adresse">
+        <Textarea value={v.address} onChange={set("address")} maxLength={500} rows={2} placeholder="Imprimée sur les devis" className="min-h-16" />
+      </Label>
       <div className="grid gap-3 @sm:grid-cols-2">
         {text("country", "Pays", { maxLength: 100 })}
         {text("nationality", "Nationalité", { maxLength: 100 })}

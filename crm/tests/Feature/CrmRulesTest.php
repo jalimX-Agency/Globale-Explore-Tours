@@ -125,7 +125,7 @@ class CrmRulesTest extends TestCase
 
         $this->assertMatchesRegularExpression('/^GE-\d{8}-0001$/', $q1->reference);
         $this->assertMatchesRegularExpression('/^GE-\d{8}-0002$/', $q2->reference);
-        $this->assertSame(now()->addDays(30)->toDateString(), $q1->valid_until->toDateString());
+        $this->assertSame(now()->addDays(7)->toDateString(), $q1->valid_until->toDateString());
 
         $q1->lines()->create(['label' => 'Circuit', 'quantity' => 2, 'unit_price_cents' => 50000]);
         $q1->recalculateTotal();

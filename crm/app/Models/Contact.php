@@ -75,6 +75,11 @@ class Contact extends Model
         return $query;
     }
 
+    public function fullName(): string
+    {
+        return implode(' ', array_filter([$this->civility, $this->first_name, $this->last_name]));
+    }
+
     public function apporteur(): BelongsTo
     {
         return $this->belongsTo(Apporteur::class);

@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\IntakeController;
+use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TravelRequestController;
@@ -39,6 +40,16 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/requests/{travelRequest}', [TravelRequestController::class, 'update']);
     Route::post('/requests/{travelRequest}/stage', [TravelRequestController::class, 'stage']);
     Route::delete('/requests/{travelRequest}', [TravelRequestController::class, 'destroy']);
+
+    Route::get('/quotes', [QuoteController::class, 'index']);
+    Route::post('/requests/{travelRequest}/quote', [QuoteController::class, 'store']);
+    Route::get('/quotes/{quote}', [QuoteController::class, 'show']);
+    Route::put('/quotes/{quote}', [QuoteController::class, 'update']);
+    Route::get('/quotes/{quote}/pdf', [QuoteController::class, 'pdf']);
+    Route::post('/quotes/{quote}/sent', [QuoteController::class, 'sent']);
+    Route::post('/quotes/{quote}/accept', [QuoteController::class, 'accept']);
+    Route::post('/quotes/{quote}/refuse', [QuoteController::class, 'refuse']);
+    Route::post('/quotes/{quote}/version', [QuoteController::class, 'version']);
 
     Route::get('/messages', [SiteMessageController::class, 'index']);
     Route::patch('/messages/{message}', [SiteMessageController::class, 'update']);

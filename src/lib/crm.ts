@@ -26,7 +26,10 @@ const getCrmToken = cache(async (): Promise<string | null> => {
   return (jwt?.crmToken as string | undefined) ?? null;
 });
 
-export async function crmFetch<T>(path: string, init: { method?: string; body?: unknown; query?: Record<string, string | number | undefined> } = {}): Promise<T> {
+type CrmInit = { method?: string; body?: unknown; query?: Record<string, string | number | undefined> };
+
+/** The answer as it came, once signed in and successful: every failure is a CrmApiError. */
+async function crmRequest(path: string, init: CrmInit): Promise<Response> {
   const base = process.env.CRM_API_URL;
   if (!base) throw new CrmApiError(503, "CRM_API_URL n'est pas configuré.");
   const token = await getCrmToken();
@@ -47,8 +50,19 @@ export async function crmFetch<T>(path: string, init: { method?: string; body?: 
   });
 
   if (res.status === 401) redirect("/admin/login"); // token expired (8 h)
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new CrmApiError(res.status, (data as { message?: string }).message ?? `Erreur CRM (${res.status})`, data);
-  return data as T;
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new CrmApiError(res.status, (data as { message?: string }).message ?? `Erreur CRM (${res.status})`, data);
+  }
+  return res;
+}
+
+export async function crmFetch<T>(path: string, init: CrmInit = {}): Promise<T> {
+  const res = await crmRequest(path, init);
+  return (res.status === 204 ? undefined : await res.json().catch(() => ({}))) as T;
+}
+
+/** A document kept by the CRM, such as a quote's PDF. */
+export async function crmFile(path: string, query?: CrmInit["query"]): Promise<ArrayBuffer> {
+  return (await crmRequest(path, { query })).arrayBuffer();
 }

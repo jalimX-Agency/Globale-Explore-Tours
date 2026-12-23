@@ -47,6 +47,7 @@ const contactFields = (f: FormData) => ({
   last_name: str(f, "last_name"),
   email: str(f, "email"),
   phone: str(f, "phone"),
+  ...(f.has("address") ? { address: str(f, "address") } : {}),
   whatsapp: f.get("same_whatsapp") === "1" ? str(f, "phone") : str(f, "whatsapp"),
   country: str(f, "country"),
   nationality: str(f, "nationality"),

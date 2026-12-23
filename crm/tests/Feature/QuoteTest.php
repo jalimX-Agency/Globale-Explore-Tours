@@ -1,0 +1,249 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\RequestStage;
+use App\Enums\Role;
+use App\Models\Apporteur;
+use App\Models\Contact;
+use App\Models\Quote;
+use App\Models\TravelRequest;
+use App\Models\TripFile;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class QuoteTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->travelTo('2026-12-22 10:00:00');
+    }
+
+    private function actAs(Role $role, string $email = 'x@get.fr'): User
+    {
+        $user = User::create(['name' => 'x', 'email' => $email, 'password' => 'secret-pass-123', 'role' => $role])->fresh();
+        Sanctum::actingAs($user);
+
+        return $user;
+    }
+
+    private function demande(array $request = [], array $contact = []): TravelRequest
+    {
+        $c = Contact::create($contact + ['civility' => 'Mme', 'first_name' => 'Claire', 'last_name' => 'Lemoine', 'email' => 'claire@example.test', 'address' => "12 rue des Carmes\n59000 Lille"]);
+
+        return TravelRequest::create($request + [
+            'contact_id' => $c->id, 'destination' => 'Maroc', 'desired_start' => '2027-03-14', 'desired_end' => '2027-03-21', 'travelers_count' => 2,
+        ]);
+    }
+
+    private function body(array $over = []): array
+    {
+        return $over + [
+            'subject' => 'Séjour : Maroc', 'departure_on' => '2027-03-14', 'return_on' => '2027-03-21', 'travelers_count' => 2,
+            'program' => "7 nuits en riad\nTransferts", 'validity_days' => 7,
+            'lines' => [
+                ['label' => 'Séjour', 'quantity' => 2, 'unit_price_cents' => 145000, 'vat_rate' => 20],
+                ['label' => 'Assurance voyage', 'quantity' => 2, 'unit_price_cents' => 6500, 'vat_rate' => 0],
+            ],
+        ];
+    }
+
+    private function draft(?TravelRequest $r = null): int
+    {
+        $id = $this->postJson('/api/requests/'.($r ?? $this->demande())->id.'/quote')->assertCreated()->json('id');
+        $this->putJson("/api/quotes/$id", $this->body())->assertOk();
+
+        return $id;
+    }
+
+    public function test_a_quote_starts_from_the_request_and_a_second_click_opens_the_same_one(): void
+    {
+        $this->actAs(Role::Direction);
+        $r = $this->demande();
+
+        $q = $this->postJson("/api/requests/{$r->id}/quote")->assertCreated()
+            ->assertJson(['subject' => 'Séjour : Maroc', 'departure_on' => '2027-03-14', 'travelers_count' => 2, 'validity_days' => 7, 'valid_until' => '2026-12-29', 'client_name' => 'Mme Claire Lemoine'])
+            ->assertJsonCount(3, 'lines')->json();
+        $this->postJson("/api/requests/{$r->id}/quote")->assertOk()->assertJson(['id' => $q['id']]);
+        $this->assertSame(1, Quote::count());
+    }
+
+    public function test_saving_computes_total_and_payment_schedule(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft();
+
+        $this->getJson("/api/quotes/$id")->assertJson([
+            'total_cents' => 303000,
+            'schedule' => ['deposit_cents' => 99990, 'balance_cents' => 203010, 'balance_due_on' => '2027-02-02'],
+        ]);
+        $this->assertSame([20 => 48333], Quote::find($id)->vatIncluded());
+
+        // Départ dans moins de 40 jours : tout est dû à la réservation.
+        $this->putJson("/api/quotes/$id", $this->body(['departure_on' => '2027-01-20', 'return_on' => '2027-01-27']))
+            ->assertJson(['schedule' => ['deposit_cents' => 303000, 'balance_cents' => 0, 'balance_due_on' => null]]);
+    }
+
+    public function test_an_unfinished_draft_is_kept_but_cannot_be_sent(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft();
+        $this->putJson("/api/quotes/$id", $this->body(['subject' => '', 'departure_on' => null, 'lines' => []]))->assertOk();
+
+        $this->postJson("/api/quotes/$id/sent")->assertStatus(422)->assertJson(['message' => 'Donnez un titre au séjour.']);
+        $this->getJson("/api/quotes/$id/pdf?envoi=1")->assertStatus(422);
+        $this->getJson("/api/quotes/$id")->assertJson(['status' => 'brouillon']);
+
+        $this->putJson("/api/quotes/$id", $this->body(['departure_on' => '2026-03-14']));
+        $this->postJson("/api/quotes/$id/sent")->assertStatus(422)->assertJson(['message' => 'Le départ est déjà passé.']);
+    }
+
+    public function test_sending_freezes_the_quote_moves_the_request_and_plans_the_follow_up(): void
+    {
+        $this->actAs(Role::Direction);
+        $r = $this->demande(['stage' => RequestStage::New]);
+        $id = $this->draft($r);
+        $this->travel(5)->days(); // la validité part de l'envoi, pas de la création
+
+        $this->postJson("/api/quotes/$id/sent", ['to' => 'claire@example.test', 'subject' => 'Votre devis', 'message' => 'Bonjour'])
+            ->assertOk()->assertJson(['status' => 'envoye', 'valid_until' => '2027-01-03']);
+
+        $r->refresh();
+        $this->assertSame(RequestStage::QuoteSent, $r->stage);
+        $this->assertSame('2026-12-30 09:00', $r->next_follow_up_at->format('Y-m-d H:i'));
+        $this->putJson("/api/quotes/$id", $this->body())->assertStatus(422);
+        $this->postJson("/api/quotes/$id/sent")->assertStatus(422);
+
+        // La fiche corrigée ensuite ne change pas ce que le client a reçu.
+        $r->contact->update(['last_name' => 'Durand']);
+        $this->getJson("/api/quotes/$id")->assertJson(['client_name' => 'Mme Claire Lemoine']);
+
+        $fiche = $this->getJson("/api/contacts/{$r->contact_id}")->assertOk()->json();
+        $this->assertSame($id, $fiche['requests'][0]['quotes'][0]['id']);
+        $labels = array_column($fiche['history'], 'label');
+        $this->assertContains('Devis GE-20261222-0001 envoyé à claire@example.test', $labels);
+        $this->assertCount(1, array_filter($fiche['history'], fn ($h) => $h['action'] === 'request.stage'));
+    }
+
+    public function test_accepting_creates_the_trip_file_once(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft($r = $this->demande());
+        $this->postJson("/api/quotes/$id/accept")->assertStatus(422); // pas encore envoyé
+        $this->postJson("/api/quotes/$id/sent")->assertOk();
+
+        $this->postJson("/api/quotes/$id/accept")->assertOk()->assertJson(['status' => 'accepte']);
+        $this->postJson("/api/quotes/$id/accept")->assertStatus(422);
+
+        $this->assertSame(1, TripFile::count());
+        $this->assertSame(303000, TripFile::first()->total_cents);
+        $this->assertSame(RequestStage::Won, $r->fresh()->stage);
+        $this->postJson("/api/quotes/$id/version")->assertStatus(422);
+    }
+
+    public function test_refusal_keeps_the_request_open_and_a_new_version_copies_everything(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft($r = $this->demande());
+        $this->postJson("/api/quotes/$id/sent");
+        $this->postJson("/api/quotes/$id/refuse")->assertStatus(422);
+        $this->postJson("/api/quotes/$id/refuse", ['reason' => 'Prix'])->assertOk()->assertJson(['status' => 'refuse', 'refusal_reason' => 'Prix']);
+        $this->assertTrue($r->fresh()->stage->isActive());
+
+        $v2 = $this->postJson("/api/quotes/$id/version")->assertOk()
+            ->assertJson(['version' => 2, 'status' => 'brouillon', 'total_cents' => 303000, 'program' => "7 nuits en riad\nTransferts", 'refusal_reason' => null])
+            ->assertJsonPath('lines.0.vat_rate', 20)->json('id');
+        $this->postJson("/api/quotes/$id/version")->assertJson(['id' => $v2]); // un second clic ne crée pas de V3
+
+        $this->getJson('/api/quotes')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $v2);
+        $this->getJson("/api/quotes/$id")->assertJson(['is_latest' => false, 'status' => 'refuse']);
+    }
+
+    public function test_an_answer_goes_to_the_latest_version_only(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft();
+        $this->postJson("/api/quotes/$id/sent");
+        $this->postJson("/api/quotes/$id/version")->assertOk();
+        $this->postJson("/api/quotes/$id/accept")->assertStatus(422);
+        $this->assertSame(0, TripFile::count());
+    }
+
+    public function test_a_sent_quote_expires_by_itself(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft();
+        $this->postJson("/api/quotes/$id/sent");
+        $count = fn (string $f) => $this->getJson('/api/quotes')->json("meta.counts.$f");
+        $this->assertSame([1, 0, 0], [$count('envoye'), $count('relance'), $count('expire')]);
+
+        $this->travelTo('2026-12-25 12:00:00'); // J+3
+        $this->assertSame([1, 1, 0], [$count('envoye'), $count('relance'), $count('expire')]);
+        $this->getJson('/api/quotes?filter=relance')->assertJsonPath('data.0.to_follow_up', true);
+
+        $this->travelTo('2026-12-29 23:00:00'); // dernier jour : encore valable
+        $this->getJson("/api/quotes/$id")->assertJson(['status' => 'envoye']);
+
+        $this->travelTo('2026-12-30 00:30:00');
+        $this->getJson("/api/quotes/$id")->assertJson(['status' => 'expire']);
+        $this->assertSame([0, 0, 1], [$count('envoye'), $count('relance'), $count('expire')]);
+        $this->postJson("/api/quotes/$id/accept")->assertStatus(422);
+        $this->postJson("/api/quotes/$id/version")->assertOk()->assertJson(['valid_until' => '2027-01-06']);
+    }
+
+    public function test_a_closed_request_gets_no_quote(): void
+    {
+        $this->actAs(Role::Direction);
+        $r = $this->demande(['stage' => RequestStage::Lost]);
+        $this->postJson("/api/requests/{$r->id}/quote")->assertStatus(422);
+        $this->assertSame(0, Quote::count());
+    }
+
+    public function test_an_apporteur_only_reaches_quotes_of_their_own_contacts(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft($r = $this->demande());
+
+        $user = $this->actAs(Role::Apporteur, 'a@get.fr');
+        $mine = Apporteur::create(['user_id' => $user->id, 'name' => 'A']);
+        $this->getJson("/api/quotes/$id")->assertForbidden();
+        $this->getJson("/api/quotes/$id/pdf")->assertForbidden();
+        $this->putJson("/api/quotes/$id", $this->body())->assertForbidden();
+        foreach (['sent', 'accept', 'refuse', 'version'] as $action) {
+            $this->postJson("/api/quotes/$id/$action", ['reason' => 'x'])->assertForbidden();
+        }
+        $this->postJson("/api/requests/{$r->id}/quote")->assertForbidden();
+        $this->getJson('/api/quotes')->assertJsonPath('meta.total', 0);
+
+        $r->update(['apporteur_id' => $mine->id]);
+        Sanctum::actingAs($user->fresh());
+        $this->getJson("/api/quotes/$id")->assertOk();
+        $this->getJson('/api/quotes')->assertJsonPath('meta.total', 1);
+    }
+
+    public function test_the_pdf_is_a_pdf_and_typed_text_cannot_inject_markup(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft();
+        $this->putJson("/api/quotes/$id", $this->body(['subject' => '<script>x</script><img src="http://example.test/a.png">']));
+
+        $res = $this->get("/api/quotes/$id/pdf")->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+        $html = view('quote-pdf', ['quote' => Quote::find($id), 'agency' => config('agency'), 'logo' => '', 'client' => '', 'address' => '', 'program' => [], 'main' => null, 'extras' => collect(), 'schedule' => null, 'vat' => []])->render();
+        $this->assertStringNotContainsString('<script>x', $html);
+    }
+
+    public function test_lines_reject_unknown_vat_and_bad_quantities(): void
+    {
+        $this->actAs(Role::Direction);
+        $id = $this->draft();
+        $this->putJson("/api/quotes/$id", $this->body(['lines' => [['label' => 'x', 'quantity' => 0, 'unit_price_cents' => 1, 'vat_rate' => 13]]]))
+            ->assertStatus(422)->assertJsonValidationErrors(['lines.0.quantity', 'lines.0.vat_rate']);
+        $this->getJson("/api/quotes/$id")->assertJsonCount(2, 'lines');
+    }
+}

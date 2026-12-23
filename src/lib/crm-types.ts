@@ -38,12 +38,14 @@ export type TravelRequest = {
   next_follow_up_at: string | null;
   notes: string | null;
   allowed_next: { value: string; label: string }[];
+  quotes?: QuoteSummary[]; // latest version first; only on a contact's own page
 };
 
 export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destination" | "next_follow_up_at"> & {
   created_at: string | null;
   history: HistoryEntry[];
   whatsapp: string | null;
+  address?: string | null;
   nationality: string | null;
   requests: TravelRequest[];
   archived: boolean;
@@ -131,6 +133,49 @@ export const STAGES = [
   { value: "gagne", label: "Gagné" },
   { value: "perdu", label: "Perdu" },
 ] as const;
+
+export type QuoteStatus = "brouillon" | "envoye" | "accepte" | "refuse" | "expire";
+
+/** Deposit now and the rest before the trip; `balance_due_on` is null when everything is due now. */
+export type QuoteSchedule = { deposit_cents: number; balance_cents: number; balance_due_on: string | null };
+
+export type QuoteSummary = {
+  id: number;
+  reference: string;
+  version: number;
+  status: QuoteStatus;
+  subject: string;
+  total_cents: number;
+  valid_until: string;
+  sent_at: string | null;
+  closed_at: string | null;
+  refusal_reason: string | null;
+  schedule: QuoteSchedule | null;
+};
+
+export type QuoteLine = { label: string; quantity: number; unit_price_cents: number; vat_rate: number };
+
+export type QuoteDetail = QuoteSummary & {
+  is_latest: boolean;
+  destination: string | null;
+  departure_on: string | null;
+  return_on: string | null;
+  travelers_count: number | null;
+  program: string | null;
+  validity_days: number;
+  issued_on: string;
+  lines: QuoteLine[];
+  client_name: string;
+  client_address: string | null;
+  contact: { id: number; civility: string | null; last_name: string; name: string; email: string | null };
+  request: { id: number; stage: string; open: boolean };
+  filename: string;
+  has_bank_details: boolean;
+};
+
+export type QuoteRow = QuoteSummary & { contact_name: string; destination: string | null; to_follow_up: boolean };
+
+export type QuoteList = Paginated<QuoteRow> & { meta: { counts: Record<string, number> } };
 
 export type SiteRequest = TravelRequest & {
   contact_id: number;

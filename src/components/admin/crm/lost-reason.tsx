@@ -8,10 +8,13 @@ import { cn } from "@/lib/utils";
 const REASONS = ["Prix", "Dates impossibles", "Parti avec un concurrent", "Projet annulé", "Sans réponse"];
 
 /** Closing a request as lost always says why: one tap for the usual reasons, or a few words. */
-export function LostReason({ onConfirm, onCancel, cancelLabel = "Annuler" }: {
+export function LostReason({ onConfirm, onCancel, cancelLabel = "Annuler", question = "Pourquoi est-elle perdue ?", confirmLabel = "Marquer perdue", pending = false }: {
   onConfirm: (reason: string) => void;
   onCancel: () => void;
   cancelLabel?: string;
+  question?: string;
+  confirmLabel?: string;
+  pending?: boolean;
 }) {
   const id = useId();
   const [reason, setReason] = useState("");
@@ -42,7 +45,7 @@ export function LostReason({ onConfirm, onCancel, cancelLabel = "Annuler" }: {
         onCancel();
       }}
     >
-      <p id={id} className="text-sm font-medium">Pourquoi est-elle perdue ?</p>
+      <p id={id} className="text-sm font-medium">{question}</p>
       <div role="group" aria-labelledby={id} className="flex flex-wrap gap-1.5">
         {REASONS.map((r, i) => (
           <button
@@ -61,7 +64,7 @@ export function LostReason({ onConfirm, onCancel, cancelLabel = "Annuler" }: {
         ))}
       </div>
       <Input
-        aria-label="Motif de perte"
+        aria-label="Autre motif"
         placeholder="Autre motif"
         maxLength={255}
         value={REASONS.includes(reason) ? "" : reason}
@@ -72,7 +75,7 @@ export function LostReason({ onConfirm, onCancel, cancelLabel = "Annuler" }: {
       />
       {missing && <p id={`${id}-err`} role="alert" className="text-[13px] text-destructive">Choisissez un motif ou écrivez-le.</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="destructive" className="max-lg:h-11">Marquer perdue</Button>
+        <Button type="submit" variant="destructive" className="max-lg:h-11" disabled={pending}>{pending ? "Enregistrement…" : confirmLabel}</Button>
         <Button type="button" variant="ghost" className="max-lg:h-11" onClick={onCancel}>{cancelLabel}</Button>
       </div>
     </form>

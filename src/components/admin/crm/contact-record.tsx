@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown, History, Plus } from "lucide-react";
-import { euros, followUpLabel, frDate, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type HistoryEntry, type TravelRequest } from "@/lib/crm-types";
+import { daysUntil, euros, followUpLabel, frDate, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type HistoryEntry, type TravelRequest } from "@/lib/crm-types";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { Badge } from "@/components/admin/ui/badge";
 import { Input } from "@/components/admin/ui/input";
@@ -15,6 +15,7 @@ import { ContactEditor } from "./contact-editor";
 import { RequestEditor } from "./request-editor";
 import { Field, NotesField } from "./fields";
 import { LogExchange } from "./log-exchange";
+import { QuoteBlock } from "./quote/quote-block";
 import { RecordActions } from "./record-actions";
 
 const isClosed = (r: TravelRequest) => r.stage === "gagne" || r.stage === "perdu";
@@ -47,8 +48,11 @@ function MoveButton({ contactId, requestId, stage, children, ...props }: { conta
 
 function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest }) {
   const order = STAGES.map((s) => s.value as string);
-  const forward = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
-  const others = r.allowed_next.filter((s) => s.value !== "perdu" && s !== forward);
+  const next = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
+  const quotes = r.quotes ?? [];
+  // Once there is a quote, sending it and accepting it move the request: a second button would skip the file.
+  const forward = quotes.length > 0 && (next?.value === "devis_envoye" || next?.value === "gagne") ? undefined : next;
+  const others = r.allowed_next.filter((s) => s.value !== "perdu" && s !== next);
   const canLose = r.allowed_next.some((s) => s.value === "perdu");
 
   const closed = r.stage === "gagne" || r.stage === "perdu";
@@ -101,6 +105,8 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
         {r.stage !== "perdu" && <StageTrack stage={r.stage} />}
       </div>
 
+      {(quotes.length > 0 || !closed) && <QuoteBlock requestId={r.id} quotes={quotes} open={!closed} lost={r.stage === "perdu"} />}
+
       {r.allowed_next.length > 0 && (
         <div className="flex flex-wrap items-start gap-2 border-t border-line p-4 sm:px-5">
           {forward && (
@@ -130,10 +136,11 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
   );
 }
 
-/** A finished request takes one line until it is opened. */
+/** A finished request takes one line until it is opened. The day its quote is accepted, it stays open to show what comes next. */
 function ClosedRequest({ contactId, r }: { contactId: number; r: TravelRequest }) {
+  const accepted = r.quotes?.[0]?.status === "accepte" ? r.quotes[0].closed_at : null;
   return (
-    <details className="group rounded-xl border border-line bg-card">
+    <details className="group rounded-xl border border-line bg-card" open={!!accepted && daysUntil(accepted) === 0}>
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <span className="min-w-0 truncate text-sm font-medium">{r.destination ?? "Destination à préciser"}</span>
         <span className="flex items-center gap-2">
@@ -186,6 +193,7 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
     { key: "email", label: "Email", value: c.email, copy: true },
     { key: "phone", label: "Téléphone", value: c.phone, copy: true },
     { key: "whatsapp", label: "WhatsApp", value: c.whatsapp, copy: true },
+    { key: "address", label: "Adresse", value: c.address },
     { key: "country", label: "Pays", value: c.country },
     { key: "nationality", label: "Nationalité", value: c.nationality },
     { key: "source", label: "Source", value: source },

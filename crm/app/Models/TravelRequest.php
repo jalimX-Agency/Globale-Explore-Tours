@@ -60,6 +60,27 @@ class TravelRequest extends Model
         $this->update(['stage' => $to, 'lost_reason' => $to === RequestStage::Lost ? $lostReason : null]);
     }
 
+    /**
+     * Fait avancer la demande jusqu'à une étape en passant par celles d'avant, avec une seule ligne au journal.
+     * Déjà rendue là ou plus loin, elle ne bouge pas.
+     */
+    public function advanceTo(RequestStage $to): void
+    {
+        $from = $this->stage;
+        $path = [RequestStage::New, RequestStage::ToContact, RequestStage::InDiscussion, RequestStage::QuoteSent, RequestStage::Won];
+        if ($from === RequestStage::Lost) {
+            throw new \DomainException('La demande est classée « Perdu » : rouvrez-la d\'abord.');
+        }
+        $at = array_search($from, $path, true);
+        $steps = array_slice($path, $at + 1, max(0, array_search($to, $path, true) - $at));
+        foreach ($steps as $step) {
+            $this->moveTo($step);
+        }
+        if ($steps !== []) {
+            ActivityLog::record('request.stage', $this, ['stage' => $from->value], ['stage' => $to->value]);
+        }
+    }
+
     /** RG8 : tout prospect actif doit avoir une prochaine relance. */
     public function scopeMissingFollowUp($query)
     {

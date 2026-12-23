@@ -29,6 +29,7 @@ class ContactController extends Controller
             'email' => $c->email,
             'phone' => $c->phone,
             'whatsapp' => $c->whatsapp,
+            'address' => $c->address,
             'country' => $c->country,
             'nationality' => $c->nationality,
             'language' => $c->language,
@@ -116,6 +117,7 @@ class ContactController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'whatsapp' => ['nullable', 'string', 'max:40'],
+            'address' => ['nullable', 'string', 'max:500'],
             'country' => ['nullable', 'string', 'max:100'],
             'nationality' => ['nullable', 'string', 'max:100'],
             'language' => ['nullable', Rule::in(['fr', 'en', 'es'])],
@@ -155,11 +157,13 @@ class ContactController extends Controller
     public function show(Request $request, Contact $contact)
     {
         $this->authorize('view', $contact);
-        $contact->load(['travelRequests' => fn ($r) => $r->latest()]);
+        $contact->load(['travelRequests' => fn ($r) => $r->latest(), 'travelRequests.quotes' => fn ($q) => $q->latest('version')]);
 
         return self::payload($contact) + [
             'state' => $contact->state(),
-            'requests' => $contact->travelRequests->map(fn ($r) => TravelRequestController::payload($r))->values(),
+            'requests' => $contact->travelRequests->map(fn ($r) => TravelRequestController::payload($r) + [
+                'quotes' => $r->quotes->map(fn (Quote $q) => QuoteController::summary($q))->values(),
+            ])->values(),
             'history' => self::history($contact),
         ];
     }
@@ -172,11 +176,17 @@ class ContactController extends Controller
     {
         $contactType = $contact->getMorphClass();
         $requestType = (new TravelRequest)->getMorphClass();
+        $quoteLabels = [
+            'quote.created' => 'Devis %s préparé', 'quote.version' => 'Devis %s préparé', 'quote.marked_sent' => 'Devis %s marqué comme envoyé',
+            'quote.accepted' => 'Devis %s accepté', 'quote.refused' => 'Devis %s refusé',
+        ]; // l'envoi par email est déjà un échange, et chaque enregistrement d'un brouillon n'apprend rien
 
         $logs = ActivityLog::query()
             ->where(fn ($q) => $q
                 ->where(fn ($w) => $w->where('subject_type', $contactType)->where('subject_id', $contact->id))
-                ->orWhere(fn ($w) => $w->where('subject_type', $requestType)->whereIn('subject_id', $contact->travelRequests->pluck('id'))))
+                ->orWhere(fn ($w) => $w->where('subject_type', $requestType)->whereIn('subject_id', $contact->travelRequests->pluck('id')))
+                ->orWhere(fn ($w) => $w->where('subject_type', (new Quote)->getMorphClass())->whereIn('action', array_keys($quoteLabels))
+                    ->whereIn('subject_id', $contact->travelRequests->flatMap->quotes->pluck('id'))))
             ->latest('id')->limit(20)->get();
         $names = User::query()->whereIn('id', $logs->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 
@@ -201,6 +211,8 @@ class ContactController extends Controller
             'at' => $l->created_at?->toIso8601String(),
             'from' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->before['stage'] ?? '')?->label() : null,
             'to' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->after['stage'] ?? '')?->label() : null,
+            'label' => isset($quoteLabels[$l->action]) ? sprintf($quoteLabels[$l->action], $l->after['name'] ?? '') : null,
+            'note' => $l->after['reason'] ?? null,
         ])->concat($notes)->sortByDesc(fn ($h) => strtotime($h['at'] ?? '') ?: 0)->take(20)->values()->all();
     }
 
@@ -327,6 +339,7 @@ class ContactController extends Controller
             'email' => ['nullable', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
             'whatsapp' => ['nullable', 'string', 'max:40'],
+            'address' => ['nullable', 'string', 'max:500'],
             'country' => ['nullable', 'string', 'max:100'],
             'nationality' => ['nullable', 'string', 'max:100'],
             'language' => ['nullable', Rule::in(['fr', 'en', 'es'])],
