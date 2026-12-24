@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronDown, History, Plus } from "lucide-react";
-import { CHANNELS, daysUntil, euros, followUpLabel, frDate, requestOrigin, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type HistoryEntry, type TravelRequest } from "@/lib/crm-types";
+import { CHANNELS, daysUntil, euros, followUpLabel, frDate, requestOrigin, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type TravelRequest, type TripSummary } from "@/lib/crm-types";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { Badge } from "@/components/admin/ui/badge";
 import { Input } from "@/components/admin/ui/input";
@@ -20,6 +20,8 @@ import { LogExchange } from "./log-exchange";
 import { RecordQuoteButton } from "./quote/new-quote";
 import { QuoteBlock } from "./quote/quote-block";
 import { RecordActions } from "./record-actions";
+import { Timeline } from "./timeline";
+import { TripBlock, TripPanel } from "./trip/trip-block";
 
 const isClosed = (r: TravelRequest) => r.stage === "gagne" || r.stage === "perdu";
 const PATH = STAGES.filter((s) => s.value !== "perdu");
@@ -49,7 +51,7 @@ function MoveButton({ contactId, requestId, stage, children, ...props }: { conta
   );
 }
 
-function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest }) {
+function RequestPanel({ contactId, r, trip }: { contactId: number; r: TravelRequest; trip?: TripSummary }) {
   const order = STAGES.map((s) => s.value as string);
   const next = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
   const quotes = r.quotes ?? [];
@@ -108,7 +110,8 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
         {r.stage !== "perdu" && <StageTrack stage={r.stage} />}
       </div>
 
-      {(quotes.length > 0 || !closed) && <QuoteBlock requestId={r.id} quotes={quotes} open={!closed} lost={r.stage === "perdu"} />}
+      {(quotes.length > 0 || !closed) && <QuoteBlock requestId={r.id} quotes={quotes} open={!closed} lost={r.stage === "perdu"} hasTrip={!!trip} />}
+      {trip && <TripBlock trip={trip} />}
 
       {r.allowed_next.length > 0 && (
         <div className="flex flex-wrap items-start gap-2 border-t border-line p-4 sm:px-5">
@@ -140,7 +143,7 @@ function RequestPanel({ contactId, r }: { contactId: number; r: TravelRequest })
 }
 
 /** A finished request takes one line until it is opened. The day its quote is accepted, it stays open to show what comes next. */
-function ClosedRequest({ contactId, r }: { contactId: number; r: TravelRequest }) {
+function ClosedRequest({ contactId, r, trip }: { contactId: number; r: TravelRequest; trip?: TripSummary }) {
   const accepted = r.quotes?.[0]?.status === "accepte" ? r.quotes[0].closed_at : null;
   return (
     <details className="group rounded-xl border border-line bg-card" open={!!accepted && daysUntil(accepted) === 0}>
@@ -151,38 +154,8 @@ function ClosedRequest({ contactId, r }: { contactId: number; r: TravelRequest }
           <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
         </span>
       </summary>
-      <div className="border-t border-line p-2 sm:p-3"><RequestPanel contactId={contactId} r={r} /></div>
+      <div className="border-t border-line p-2 sm:p-3"><RequestPanel contactId={contactId} r={r} trip={trip} /></div>
     </details>
-  );
-}
-
-const ACTIONS: Record<string, string> = {
-  "contact.created": "Fiche créée",
-  "contact.updated": "Coordonnées modifiées",
-  "contact.archived": "Fiche archivée",
-  "request.created": "Demande ajoutée",
-  "request.created_with_quote": "Voyage ajouté avec un devis",
-  "request.updated": "Demande mise à jour",
-  "request.stage": "Étape changée",
-  "contact.restored": "Fiche restaurée",
-};
-
-function Timeline({ entries }: { entries: HistoryEntry[] }) {
-  return (
-    <ol>
-      {entries.map((h) => (
-        <li key={h.id} className="relative flex gap-3 pb-4 last:pb-0">
-          <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-foreground" />
-          <div className="min-w-0 text-sm">
-            <p className="font-medium">{h.label ?? ACTIONS[h.action] ?? h.action}{h.from && h.to ? ` : ${h.from} → ${h.to}` : ""}</p>
-            {h.note && <p className="my-1 rounded-md bg-sunken px-2 py-1.5 whitespace-pre-line">{h.note}</p>}
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {h.at ? new Date(h.at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Casablanca" }) : ""}{h.by ? ` · ${h.by}` : ""}
-            </p>
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -196,6 +169,10 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
     destination: r.destination,
     quote: r.quotes?.[0] ? { id: r.quotes[0].id, status: r.quotes[0].status } : null,
   }));
+  const files = c.trip_files ?? [];
+  const tripOf = (r: TravelRequest) => files.find((t) => t.travel_request_id === r.id);
+  // Sold without a request here, or whose request is gone: they stand on their own.
+  const alone = files.filter((t) => !c.requests.some((r) => tripOf(r) === t));
   const name = [c.civility, c.first_name, c.last_name].filter(Boolean).join(" ");
   const source = SOURCES.find((s) => s.value === c.source)?.label ?? c.source;
   const details = [
@@ -250,13 +227,14 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
               request={urgent ? { id: urgent.id, destination: urgent.destination, follow: urgent.next_follow_up_at ? followUpLabel(urgent.next_follow_up_at) : null } : null}
             />
           )}
-          {c.requests.length === 0 && (
+          {c.requests.length === 0 && files.length === 0 && (
             <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucun voyage en discussion. « Préparer un devis » demande la destination et ajoute le voyage ici ; sans devis, ajoutez sa demande ci-dessous.</p>
           )}
-          {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} />)}
-          {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} />)}
+          {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} trip={tripOf(r)} />)}
+          {alone.map((t) => <TripPanel key={t.id} trip={t} />)}
+          {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} trip={tripOf(r)} />)}
 
-          <details className="group rounded-xl border border-dashed border-line-strong bg-card" open={c.requests.length === 0}>
+          <details className="group rounded-xl border border-dashed border-line-strong bg-card" open={c.requests.length === 0 && files.length === 0}>
             <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium">
               <Plus className="size-4 transition-transform group-open:rotate-45 motion-reduce:transition-none" aria-hidden />
               Nouvelle demande

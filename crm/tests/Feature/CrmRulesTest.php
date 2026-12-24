@@ -179,17 +179,16 @@ class CrmRulesTest extends TestCase
         $this->assertSame($a->id, $file->apporteur_id);
         $this->assertSame(20000, $file->commissionCents());
 
-        try {
-            $file->confirm(60000); // aucun voyageur
-            $this->fail('RG20 non appliquée');
-        } catch (\DomainException) {
-        }
+        // RG20 : payé sans les noms, le dossier attend.
+        $file->payments()->create(['amount_cents' => 66000, 'received_on' => today(), 'method' => 'virement']);
+        $file->sync();
+        $this->assertSame('en_attente', $file->fresh()->status->value);
 
-        Traveler::create(['trip_file_id' => $file->id, 'first_name' => 'Jean', 'last_name' => 'Dupont', 'birth_date' => '1980-01-01']);
-        $file->confirm(60000);
+        $file->travelers()->first()->update(['first_name' => 'Jean', 'last_name' => 'Dupont', 'birth_date' => '1980-01-01']);
+        $file->sync();
 
         $this->assertSame('confirme', $file->fresh()->status->value);
-        $this->assertSame(140000, $file->fresh()->balanceCents());
+        $this->assertSame(134000, $file->fresh()->balanceCents());
     }
 
     public function test_passport_is_encrypted_at_rest_and_hidden_in_json(): void

@@ -21,6 +21,7 @@ import {
   Users,
   Columns3,
   FileText,
+  Luggage,
   ChevronDown,
   Menu,
   X,
@@ -47,6 +48,7 @@ const CRM_NAV_ITEMS = [
   { href: "/admin/crm/pipeline", label: "Pipeline", icon: Columns3, exact: false },
   { href: "/admin/crm/prospects", label: "Prospects & clients", icon: Users, exact: false },
   { href: "/admin/crm/devis", label: "Devis", icon: FileText, exact: false },
+  { href: "/admin/crm/dossiers", label: "Dossiers de voyage", icon: Luggage, exact: false },
 ];
 
 // What visitors send from the website: for the direction, not for apporteurs.

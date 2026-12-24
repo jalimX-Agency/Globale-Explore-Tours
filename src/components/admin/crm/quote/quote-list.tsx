@@ -56,7 +56,7 @@ export function QuoteTable({ rows, isAdmin }: { rows: Row[]; isAdmin: boolean })
             <li key={q.id} className={cn(GRID, "relative border-t border-line py-3", selection.has(q.id) ? "bg-sunken" : "hover:bg-sunken/60")}>
               <SelectRow selection={selection} id={q.id} name={`${q.contact_name}, ${q.reference}`} />
               <Link href={`/admin/crm/devis/${q.id}`} className="truncate font-medium after:absolute after:inset-0">{q.contact_name}</Link>
-              <span className="col-start-2 truncate text-sm max-@3xl:text-[13px] max-@3xl:text-muted-foreground @3xl:col-start-auto">{q.destination ?? "Destination à préciser"}</span>
+              <span className="col-start-2 truncate text-sm @max-3xl:text-[13px] @max-3xl:text-muted-foreground @3xl:col-start-auto">{q.destination ?? "Destination à préciser"}</span>
               <span className="col-start-2 min-w-0 text-[13px] tabular-nums @3xl:col-start-auto">
                 {q.reference}{q.version > 1 ? ` · V${q.version}` : ""}
                 <span className="block text-xs text-muted-foreground">{q.detail}</span>

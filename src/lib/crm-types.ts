@@ -52,6 +52,8 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   nationality: string | null;
   requests: TravelRequest[];
   archived: boolean;
+  /** Missing while an older CRM is still deployed. */
+  trip_files?: TripSummary[];
 };
 
 export type Dashboard = {
@@ -233,3 +235,77 @@ export type SiteMessage = {
 };
 
 export type SiteMessageList = { data: SiteMessage[]; meta: { total: number; unread: number } };
+
+/** Deduced by the CRM from the travelers, the payments and the dates; nobody picks it. */
+export type TripStatus = "en_attente" | "confirme" | "solde" | "termine" | "annule";
+
+/** The one next thing to do on a trip file (crm/app/Models/TripFile.php, todo()). Worded in lib/trip.ts. */
+export type TripTodo = {
+  code: "deposit" | "balance_late" | "travelers" | "passport" | "balance" | "ready" | "past" | "unpaid" | "finished" | "refund" | "cancelled";
+  tone: "late" | "warn" | "quiet";
+  /** Travelers to complete, and passports that expire too soon. */
+  missing: number;
+  expiring: number;
+  amount_cents?: number;
+  all_now?: boolean;
+  date?: string;
+  traveler_id?: number;
+  name?: string;
+};
+
+export type TripSummary = {
+  id: number;
+  reference: string;
+  status: TripStatus;
+  quote_id: number | null;
+  travel_request_id: number | null;
+  destination: string | null;
+  departure_on: string | null;
+  return_on: string | null;
+  total_cents: number;
+  paid_cents: number;
+  travelers_count: number;
+  travelers_done: number;
+  todo: TripTodo;
+};
+
+export type Person = { id: number; name: string };
+
+export type TripRow = TripSummary & { contact_name: string; owner: Person | null };
+
+export type TripList = Paginated<TripRow> & { meta: { counts: Record<string, number>; people: Person[] } };
+
+export type TripTraveler = {
+  id: number;
+  first_name: string | null;
+  last_name: string | null;
+  birth_date: string | null;
+  nationality: string | null;
+  special_needs: string | null;
+  passport_expires_on: string | null;
+  /** The last two characters; the whole number is asked for on purpose, and that is logged. */
+  passport_hint: string | null;
+  complete: boolean;
+  passport_short: boolean;
+};
+
+export type PaymentMethod = "virement" | "carte" | "especes" | "cheque";
+
+export type PaymentValues = { amount_cents: number; received_on: string; method: PaymentMethod; note: string | null };
+
+export type TripPayment = PaymentValues & { id: number };
+
+export type TripDetail = TripSummary & {
+  deposit_cents: number;
+  /** Null when everything is due now. */
+  balance_due_on: string | null;
+  owner: Person | null;
+  quote: { id: number; reference: string; version: number } | null;
+  contact: { id: number; name: string; first_name: string | null; last_name: string; email: string | null; phone: string | null; whatsapp: string | null };
+  travelers: TripTraveler[];
+  payments: TripPayment[];
+  cancel: { by: "client" | "agence"; reason: string; on: string | null; refund_cents: number; refunded_on: string | null } | null;
+  /** What the terms of sale keep if the client cancels today; no percent when it is a flat fee. */
+  terms: { days: number | null; percent: number | null; fee_cents: number };
+  history: { id: number; label: string; at: string | null; by: string | null }[];
+};

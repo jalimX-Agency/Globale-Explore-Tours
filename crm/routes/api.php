@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TravelRequestController;
+use App\Http\Controllers\Api\TripFileController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/auth/login', [AuthController::class, 'login']);
@@ -56,6 +57,22 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/quotes/{quote}/accept', [QuoteController::class, 'accept']);
     Route::post('/quotes/{quote}/refuse', [QuoteController::class, 'refuse']);
     Route::post('/quotes/{quote}/version', [QuoteController::class, 'version']);
+
+    Route::get('/trip-files', [TripFileController::class, 'index']);
+    Route::post('/trip-files', [TripFileController::class, 'store']);
+    Route::post('/trip-files/bulk', [TripFileController::class, 'bulk']);
+    Route::get('/trip-files/{tripFile}', [TripFileController::class, 'show']);
+    Route::put('/trip-files/{tripFile}', [TripFileController::class, 'update']);
+    Route::post('/trip-files/{tripFile}/cancel', [TripFileController::class, 'cancel']);
+    Route::post('/trip-files/{tripFile}/resume', [TripFileController::class, 'resume']);
+    Route::post('/trip-files/{tripFile}/refund', [TripFileController::class, 'refund']);
+    Route::post('/trip-files/{tripFile}/payments', [TripFileController::class, 'addPayment']);
+    Route::put('/trip-files/{tripFile}/payments/{payment}', [TripFileController::class, 'updatePayment']);
+    Route::delete('/trip-files/{tripFile}/payments/{payment}', [TripFileController::class, 'deletePayment']);
+    Route::post('/trip-files/{tripFile}/travelers', [TripFileController::class, 'addTraveler']);
+    Route::patch('/trip-files/{tripFile}/travelers/{traveler}', [TripFileController::class, 'updateTraveler']);
+    Route::delete('/trip-files/{tripFile}/travelers/{traveler}', [TripFileController::class, 'removeTraveler']);
+    Route::post('/trip-files/{tripFile}/travelers/{traveler}/passport', [TripFileController::class, 'passport']);
 
     Route::get('/messages', [SiteMessageController::class, 'index']);
     Route::post('/messages/bulk', [SiteMessageController::class, 'bulk']);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\TripFile;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -31,6 +32,7 @@ class AuthController extends Controller
 
         RateLimiter::clear($key);
         $user->forceFill(['last_login_at' => now()])->save();
+        rescue(fn () => TripFile::upkeep()); // jamais une raison de refuser la connexion
 
         return [
             'token' => $user->createToken('next-admin', ['*'], now()->addHours(8))->plainTextToken, // session 8 h

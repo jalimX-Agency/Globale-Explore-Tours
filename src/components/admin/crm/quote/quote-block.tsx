@@ -30,7 +30,7 @@ function situation(q: QuoteSummary): string {
 }
 
 /** The quote of a request, where the request is read: its state, and the one thing to do next. */
-export function QuoteBlock({ requestId, quotes, open, lost }: { requestId: number; quotes: QuoteSummary[]; open: boolean; lost: boolean }) {
+export function QuoteBlock({ requestId, quotes, open, lost, hasTrip }: { requestId: number; quotes: QuoteSummary[]; open: boolean; lost: boolean; hasTrip: boolean }) {
   const [dialog, setDialog] = useState<"accept" | "refuse" | "version" | null>(null);
   const { run, pending, error, setError } = useQuoteAction();
   const [q, ...older] = quotes;
@@ -91,7 +91,7 @@ export function QuoteBlock({ requestId, quotes, open, lost }: { requestId: numbe
           : <p className="text-xl leading-tight font-semibold tabular-nums">{euros(q.total_cents)}</p>}
       </div>
 
-      {q.status === "accepte" && (
+      {q.status === "accepte" && !hasTrip && (
         <div className="rounded-lg bg-[var(--color-status-success-soft)] px-3 py-2.5 text-sm text-[var(--color-status-success-text)]">
           <p className="font-semibold">Dossier de voyage {q.reference} créé.</p>
           {schedule && <p>En attente {schedule.balance_due_on ? "de l'acompte" : "du règlement"} : {euros(schedule.deposit_cents)}.</p>}

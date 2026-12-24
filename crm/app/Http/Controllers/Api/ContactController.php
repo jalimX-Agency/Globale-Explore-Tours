@@ -161,13 +161,14 @@ class ContactController extends Controller
     public function show(Request $request, Contact $contact)
     {
         $this->authorize('view', $contact);
-        $contact->load(['travelRequests' => fn ($r) => $r->latest(), 'travelRequests.quotes' => fn ($q) => $q->latest('version')]);
+        $contact->load(['travelRequests' => fn ($r) => $r->latest(), 'travelRequests.quotes' => fn ($q) => $q->latest('version'), 'tripFiles' => fn ($f) => $f->latest('id'), 'tripFiles.travelers', 'tripFiles.quote']);
 
         return self::payload($contact) + [
             'state' => $contact->state(),
             'requests' => $contact->travelRequests->map(fn ($r) => TravelRequestController::payload($r) + [
                 'quotes' => $r->quotes->map(fn (Quote $q) => QuoteController::summary($q))->values(),
             ])->values(),
+            'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f))->values(),
             'history' => self::history($contact),
         ];
     }
@@ -185,12 +186,17 @@ class ContactController extends Controller
             'quote.accepted' => 'Devis %s accepté', 'quote.refused' => 'Devis %s refusé',
         ]; // l'envoi par email est déjà un échange, et chaque enregistrement d'un brouillon n'apprend rien
 
+        // Le détail d'un voyage se lit dans son dossier ; ici, ce qui compte pour la relation avec le client.
+        $tripActions = ['trip.status', 'trip.cancelled', 'trip.resumed', 'trip.refunded', 'trip.refund_undone', 'payment.added'];
+
         $logs = ActivityLog::query()
             ->where(fn ($q) => $q
                 ->where(fn ($w) => $w->where('subject_type', $contactType)->where('subject_id', $contact->id))
                 ->orWhere(fn ($w) => $w->where('subject_type', $requestType)->whereIn('subject_id', $contact->travelRequests->pluck('id')))
                 ->orWhere(fn ($w) => $w->where('subject_type', (new Quote)->getMorphClass())->whereIn('action', array_keys($quoteLabels))
-                    ->whereIn('subject_id', $contact->travelRequests->flatMap->quotes->pluck('id'))))
+                    ->whereIn('subject_id', $contact->travelRequests->flatMap->quotes->pluck('id')))
+                ->orWhere(fn ($w) => $w->where('subject_type', (new TripFile)->getMorphClass())->whereIn('action', $tripActions)
+                    ->whereIn('subject_id', $contact->tripFiles->pluck('id'))))
             ->latest('id')->limit(20)->get();
         $names = User::query()->whereIn('id', $logs->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 
@@ -215,8 +221,8 @@ class ContactController extends Controller
             'at' => $l->created_at?->toIso8601String(),
             'from' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->before['stage'] ?? '')?->label() : null,
             'to' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->after['stage'] ?? '')?->label() : null,
-            'label' => isset($quoteLabels[$l->action]) ? sprintf($quoteLabels[$l->action], $l->after['name'] ?? '') : null,
-            'note' => $l->after['reason'] ?? null,
+            'label' => isset($quoteLabels[$l->action]) ? sprintf($quoteLabels[$l->action], $l->after['name'] ?? '') : TripFileController::label($l),
+            'note' => $l->action === 'trip.cancelled' ? null : ($l->after['reason'] ?? null),
         ])->concat($notes)->sortByDesc(fn ($h) => strtotime($h['at'] ?? '') ?: 0)->take(20)->values()->all();
     }
 
@@ -346,7 +352,10 @@ class ContactController extends Controller
             return false;
         }
         $requests = $contact->travelRequests()->pluck('id');
-        $contact->tripFiles()->get()->each->delete();
+        foreach ($contact->tripFiles()->get() as $file) {
+            ActivityLog::record('trip.deleted', $file, null, ['reference' => $file->reference]);
+            $file->delete();
+        }
         foreach (Quote::query()->whereIn('travel_request_id', $requests)->get() as $quote) {
             // Un numéro déjà chez un client ne doit pas resservir : le journal le retient (ReferenceGenerator).
             ActivityLog::record($quote->status === QuoteStatus::Draft ? 'quote.deleted' : 'quote.erased', $quote, null, $quote->only(['reference', 'version', 'total_cents']));

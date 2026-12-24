@@ -30,7 +30,7 @@ const whatNext = (t: QuoteTrip) =>
 const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 /** What was typed in the search is the start of the new client's record. */
-function guess(text: string): Fields {
+export function guess(text: string): Fields {
   const empty: Fields = { first_name: "", last_name: "", email: "", phone: "", country: "", destination: "" };
   const t = text.trim();
   if (t.includes("@")) return { ...empty, email: t };
@@ -77,13 +77,14 @@ function AddRow({ children, disabled, onPick }: { children: React.ReactNode; dis
   );
 }
 
-const LIST = "divide-y divide-line overflow-y-auto overscroll-contain rounded-lg border border-line";
+export const LIST = "divide-y divide-line overflow-y-auto overscroll-contain rounded-lg border border-line";
 
-function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
+/** Finds a client or starts a new one. Without `onTrip`, each client takes one line whatever trips they have. */
+export function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
   initial: string;
   disabled: boolean;
-  onTrip: (t: QuoteTrip) => void;
-  onClient: (c: Client, search: string) => void;
+  onTrip?: (t: QuoteTrip) => void;
+  onClient: (c: QuoteClient, search: string) => void;
   onNew: (search: string) => void;
 }) {
   const [search, setSearch] = useState(initial);
@@ -100,7 +101,7 @@ function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
     if (data.length === 0) return onNew(search);
     const [only] = data;
     // Several people match, or one who may want this trip or another: the keyboard goes to the list, never to a guess.
-    if (data.length > 1 || only.trips.length > 0) return list.current?.querySelector<HTMLElement>("button")?.focus();
+    if (data.length > 1 || (onTrip && only.trips.length > 0)) return list.current?.querySelector<HTMLElement>("button")?.focus();
     onClient(only, search);
   };
   const answer = useRef(enter);
@@ -160,13 +161,13 @@ function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
               <span className="h-2.5 w-24 rounded bg-sunken" />
             </li>
           ))}
-          {rows.flatMap((c) => c.trips.length > 0
+          {rows.flatMap((c) => onTrip && c.trips.length > 0
             ? [
               ...c.trips.map((t) => <Row key={t.request_id} title={c.name} detail={t.destination ?? "Destination à préciser"} side={whatNext(t)} disabled={disabled} onPick={() => onTrip(t)} />),
               // Only once someone is searched for: under each of the 20 latest clients it would bury them.
               ...(q ? [<AddRow key={`o${c.id}`} disabled={disabled} onPick={() => onClient(c, search)}>Autre voyage pour {c.name}</AddRow>] : []),
             ]
-            : [<Row key={`c${c.id}`} title={c.name} detail={c.returning ? "Nouveau voyage" : "Pas encore de voyage"} disabled={disabled} onPick={() => onClient(c, search)} />])}
+            : [<Row key={`c${c.id}`} title={c.name} detail={!onTrip ? (c.reach ?? undefined) : c.returning ? "Nouveau voyage" : "Pas encore de voyage"} disabled={disabled} onPick={() => onClient(c, search)} />])}
           {fresh && <AddRow disabled={disabled} onPick={() => onNew(search)}>{q ? `Nouveau client « ${q} »` : "Nouveau client"}</AddRow>}
           {fresh && found.more && <li className="px-3.5 py-3 text-[13px] text-muted-foreground">Les 20 plus récents. Cherchez un nom pour les autres.</li>}
         </ul>

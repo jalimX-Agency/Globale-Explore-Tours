@@ -93,6 +93,16 @@ class TravelRequest extends Model
         }
     }
 
+    /** Le dossier de cette vente est supprimé : le voyage revient en discussion, avec une relance demain (RG8). */
+    public function reopenAfterSale(RequestStage $to): void
+    {
+        if ($this->stage !== RequestStage::Won) {
+            return;
+        }
+        $this->update(['stage' => $to, 'next_follow_up_at' => now()->addDay()->setTime(9, 0)]);
+        ActivityLog::record('request.stage', $this, ['stage' => RequestStage::Won->value], ['stage' => $to->value]);
+    }
+
     /** RG8 : tout prospect actif doit avoir une prochaine relance. */
     public function scopeMissingFollowUp($query)
     {

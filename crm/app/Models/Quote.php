@@ -51,7 +51,7 @@ class Quote extends Model
     protected static function booted(): void
     {
         static::creating(function (Quote $q) {
-            $q->reference ??= ReferenceGenerator::quote();
+            $q->reference ??= ReferenceGenerator::next();
             $q->valid_until ??= today()->addDays($q->validity_days)->toDateString(); // recalculée à l'envoi
         });
 
@@ -140,16 +140,23 @@ class Quote extends Model
      */
     public function schedule(): ?array
     {
-        if (! $this->departure_on) {
-            return null;
-        }
-        $due = $this->departure_on->copy()->subDays(self::BALANCE_DAYS);
-        if ($due->lte($this->issuedOn())) {
-            return ['deposit_cents' => $this->total_cents, 'balance_cents' => 0, 'balance_due_on' => null];
-        }
-        $deposit = (int) round($this->total_cents * self::DEPOSIT_PERCENT / 100);
+        return $this->departure_on ? self::split($this->total_cents, $this->departure_on, $this->issuedOn()) : null;
+    }
 
-        return ['deposit_cents' => $deposit, 'balance_cents' => $this->total_cents - $deposit, 'balance_due_on' => $due->toDateString()];
+    /**
+     * La règle de paiement elle-même : la part demandée à la vente et le solde, d'après le jour où le client s'engage.
+     *
+     * @return array{deposit_cents: int, balance_cents: int, balance_due_on: string|null}
+     */
+    public static function split(int $total, ?Carbon $departure, Carbon $soldOn): array
+    {
+        $due = $departure?->copy()->subDays(self::BALANCE_DAYS);
+        if ($due?->lte($soldOn)) {
+            return ['deposit_cents' => $total, 'balance_cents' => 0, 'balance_due_on' => null];
+        }
+        $deposit = (int) round($total * self::DEPOSIT_PERCENT / 100);
+
+        return ['deposit_cents' => $deposit, 'balance_cents' => $total - $deposit, 'balance_due_on' => $due?->toDateString()];
     }
 
     /** TVA contenue dans le prix, par taux. @return array<int, int> */
@@ -226,6 +233,12 @@ class Quote extends Model
         DB::transaction(fn () => $this->lockedForAnswer()
             ->update(['status' => QuoteStatus::Refused, 'closed_at' => now(), 'refusal_reason' => $reason]));
         $this->refresh();
+    }
+
+    /** Son dossier est supprimé : le client n'avait pas vraiment accepté, le devis attend de nouveau sa réponse. */
+    public function reopen(): void
+    {
+        $this->update(['status' => QuoteStatus::Sent, 'closed_at' => null]);
     }
 
     private function lockedForAnswer(): self
