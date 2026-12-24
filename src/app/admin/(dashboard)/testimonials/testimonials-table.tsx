@@ -2,7 +2,11 @@
 
 import { Badge } from "@/components/admin/ui/badge";
 import { DataTable } from "@/components/admin/data-table";
+import { BulkDelete, useBulk } from "@/components/admin/bulk";
+import { listNames } from "@/components/admin/crm/selection";
 import { Star } from "lucide-react";
+import { toast } from "sonner";
+import { bulkDeleteTestimonials } from "./actions";
 
 export type TestimonialRow = {
   id: string;
@@ -34,6 +38,7 @@ export function TestimonialsTable({
       getSearchText={(t) => `${t.author} ${t.location} ${t.quote}`}
       onRowClick={onRowClick}
       noun={["témoignage", "témoignages"]}
+      bulk={(chosen, clear) => <BulkActions chosen={chosen} clear={clear} />}
       card={(t) => ({ title: `« ${t.quote} »`, meta: `${t.author} · ${t.rating}/5 · ${SOURCE_LABEL[t.source] ?? t.source}` })}
       columns={[
         {
@@ -68,5 +73,25 @@ export function TestimonialsTable({
         },
       ]}
     />
+  );
+}
+
+const s = (n: number) => (n > 1 ? "s" : "");
+
+function BulkActions({ chosen, clear }: { chosen: TestimonialRow[]; clear: () => void }) {
+  const { pending, run } = useBulk();
+  const n = chosen.length;
+  return (
+    <BulkDelete
+      pending={pending}
+      title={`Supprimer définitivement ${n} témoignage${s(n)}\u00a0?`}
+      onConfirm={() => run(() => bulkDeleteTestimonials(chosen.map((t) => t.id)), (done) => {
+        toast.success(`${done} témoignage${s(done)} supprimé${s(done)}`);
+        clear();
+      })}
+    >
+      <p><strong className="text-foreground">{listNames(chosen.map((t) => t.author))}</strong></p>
+      <p>{n > 1 ? "Ils disparaîtront" : "Il disparaîtra"} du site. Cette action est irréversible.</p>
+    </BulkDelete>
   );
 }

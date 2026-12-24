@@ -5,6 +5,7 @@ import { revalidateTestimonials } from "@/lib/revalidateSite";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { BulkResult } from "@/components/admin/bulk";
 import { testimonialFormSchema, type TestimonialFormValues } from "./schema";
 
 async function assertAdmin() {
@@ -36,4 +37,12 @@ export async function deleteTestimonial(id: string) {
   await db.testimonial.delete({ where: { id } });
   revalidatePath("/admin/testimonials");
   revalidateTestimonials();
+}
+
+export async function bulkDeleteTestimonials(ids: string[]): Promise<BulkResult> {
+  await assertAdmin();
+  const { count } = await db.testimonial.deleteMany({ where: { id: { in: ids } } });
+  revalidatePath("/admin/testimonials");
+  revalidateTestimonials();
+  return { done: count };
 }

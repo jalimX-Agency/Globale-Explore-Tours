@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { revalidateExperiences, revalidateTourLists } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { BulkResult } from "@/components/admin/bulk";
 import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls, uploadToR2, R2_PUBLIC_URL } from "@/lib/r2";
 import { experienceTypeFormSchema, type ExperienceTypeFormValues } from "./schema";
@@ -155,22 +157,40 @@ export async function updateExperienceType(id: string, raw: ExperienceTypeFormVa
   revalidateExperiences();
 }
 
-// Deleting a page cascades to its sub-pages (onDelete: Cascade on parentId) — so the R2
-// cleanup snapshot has to cover the whole subtree's images too, not just this one row's,
-// otherwise a deleted parent's children's card/hero images would leak as orphans.
 export async function deleteExperienceType(id: string) {
   await assertAdmin();
-  const before = await db.experienceType.findUnique({
-    where: { id },
-    include: { contentBlocks: true, children: { include: { contentBlocks: true } } },
-  });
+  await removeExperiences([id]);
+}
 
-  await db.experienceType.delete({ where: { id } });
+export async function bulkDeleteExperiences(ids: string[]): Promise<BulkResult> {
+  await assertAdmin();
+  return { done: await removeExperiences(ids) };
+}
 
-  if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), new Set());
+// Deleting a page cascades to its sub-pages (onDelete: Cascade on parentId), but not to their
+// blocks and questions, whose link is optional: those are deleted here, for the whole subtree.
+async function removeExperiences(ids: string[]) {
+  const before = await db.experienceType.findMany({ where: { id: { in: ids } }, include: { contentBlocks: true } });
+  const done = before.length;
+  for (let level = before; level.length > 0; before.push(...level)) {
+    level = await db.experienceType.findMany({
+      where: { parentId: { in: level.map((e) => e.id) }, id: { notIn: before.map((e) => e.id) } },
+      include: { contentBlocks: true },
+    });
+  }
+  const found = before.map((e) => e.id);
+
+  await db.$transaction([
+    db.contentBlock.deleteMany({ where: { experienceTypeId: { in: found } } }),
+    db.faq.deleteMany({ where: { experienceTypeId: { in: found } } }),
+    db.experienceType.deleteMany({ where: { id: { in: found } } }),
+  ]);
+
+  after(() => cleanupOrphanedR2Urls(extractR2Urls(before), new Set()));
 
   revalidatePath("/admin/experiences");
   revalidateExperiences();
+  return done;
 }
 
 // Re-uploads an R2-hosted image under a fresh key, so a duplicated row never shares an R2

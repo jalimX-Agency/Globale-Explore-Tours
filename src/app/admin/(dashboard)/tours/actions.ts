@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { revalidateTour } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { BulkResult } from "@/components/admin/bulk";
 import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls } from "@/lib/r2";
 import { formatDuration, formatWhenLabel } from "@/lib/tourFormatting";
@@ -161,20 +163,53 @@ export async function updateTour(id: string, raw: TourFormValues): Promise<SaveR
 
 export async function deleteTour(id: string) {
   await assertAdmin();
-  const before = await db.tour.findUnique({
-    where: { id },
+  await removeTours([id]);
+}
+
+const TOUR_CHANGES = {
+  show: { field: "hidden", value: false },
+  hide: { field: "hidden", value: true },
+  feature: { field: "featured", value: true },
+  unfeature: { field: "featured", value: false },
+} as const;
+
+export type TourBulkAction = keyof typeof TOUR_CHANGES | "delete";
+
+/** Several trips at once. Only the trips an action really changes are written and counted. */
+export async function bulkTours(ids: string[], action: TourBulkAction): Promise<BulkResult> {
+  await assertAdmin();
+  if (action === "delete") return { done: await removeTours(ids) };
+
+  const { field, value } = TOUR_CHANGES[action];
+  const tours = await db.tour.findMany({
+    where: { id: { in: ids }, [field]: !value },
+    select: { id: true, slug: true, destination: { select: { regionSlug: true } } },
+  });
+  await db.tour.updateMany({ where: { id: { in: tours.map((t) => t.id) } }, data: { [field]: value } });
+
+  revalidatePath("/admin/tours");
+  for (const t of tours) revalidateTour({ slugs: [t.slug], regionSlug: t.destination.regionSlug, listed: field === "hidden" });
+  return { done: tours.length };
+}
+
+async function removeTours(ids: string[]) {
+  const before = await db.tour.findMany({
+    where: { id: { in: ids } },
     include: { chapters: true, hotels: true, itineraryDays: true, destination: { select: { regionSlug: true } } },
   });
+  const found = before.map((t) => t.id);
 
   // See the note on syncChildren above — itineraryDay rows must go before the tour itself
   // since that relation has no cascade rule.
-  await db.$transaction(async (tx) => {
-    await tx.itineraryDay.deleteMany({ where: { tourId: id } });
-    await tx.tour.delete({ where: { id } });
-  });
+  await db.$transaction([
+    db.itineraryDay.deleteMany({ where: { tourId: { in: found } } }),
+    db.tour.deleteMany({ where: { id: { in: found } } }),
+  ]);
 
-  if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), new Set());
+  after(() => cleanupOrphanedR2Urls(extractR2Urls(before), new Set()));
 
+  revalidatePath("/admin/tours");
   revalidatePath("/admin/destinations");
-  if (before) revalidateTour({ slugs: [before.slug], regionSlug: before.destination.regionSlug, listed: true });
+  for (const t of before) revalidateTour({ slugs: [t.slug], regionSlug: t.destination.regionSlug, listed: true });
+  return before.length;
 }

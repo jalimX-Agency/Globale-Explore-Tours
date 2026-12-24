@@ -8,41 +8,60 @@ import { Checkbox } from "@/components/admin/ui/checkbox";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
-// Ticking rows of a table and acting on them together. Every list of the CRM uses these same parts.
+// Ticking rows of a table and acting on them together. Every list of the admin uses these same parts.
 
-export function useSelection<T extends { id: number }>(rows: T[]) {
-  const [selected, setSelected] = useState<number[]>([]);
+type Id = number | string;
+
+export function useSelection<T extends { id: Id }>(rows: T[]) {
+  type Key = T["id"];
+  const [selected, setSelected] = useState<Key[]>([]);
   // Only what is on screen can be acted on (a row may have left the list since it was ticked).
   const chosen = rows.filter((r) => selected.includes(r.id));
   return {
     chosen,
-    ids: chosen.map((r) => r.id),
-    has: (id: number) => selected.includes(id),
-    toggle: (id: number, on: boolean) => setSelected((s) => (on ? [...s, id] : s.filter((x) => x !== id))),
+    ids: chosen.map((r): Key => r.id),
+    has: (id: Key) => selected.includes(id),
+    toggle: (id: Key, on: boolean) => setSelected((s) => (on ? [...s, id] : s.filter((x) => x !== id))),
     all: rows.length > 0 && chosen.length === rows.length,
     toggleAll: (on: boolean) => setSelected(on ? rows.map((r) => r.id) : []),
     clear: () => setSelected([]),
+    /** The same ticks, seen from one page of the list: "all" is then that page. */
+    page: (shown: T[]) => {
+      const keys = shown.map((r): Key => r.id);
+      const ticked = shown.filter((r) => selected.includes(r.id));
+      return {
+        chosen: ticked,
+        all: shown.length > 0 && ticked.length === shown.length,
+        toggleAll: (on: boolean) => setSelected((s) => [...s.filter((x) => !keys.includes(x)), ...(on ? keys : [])]),
+      };
+    },
   };
 }
 
-type Selection = ReturnType<typeof useSelection>;
+// Methods, so that a list keyed by numbers and one keyed by strings both fit.
+type Selection = {
+  chosen: unknown[];
+  all: boolean;
+  toggleAll(on: boolean): void;
+};
+type RowSelection = { has(id: Id): boolean; toggle(id: Id, on: boolean): void };
 
 // The name's link covers the whole row: the box sits above it, with room for a finger around it.
 const TICK = "z-10 max-lg:after:-inset-3.5";
 
-export function SelectAll({ selection }: { selection: Selection }) {
+export function SelectAll({ selection, label = "Tout sélectionner" }: { selection: Selection; label?: string }) {
   return (
     <Checkbox
       className={TICK}
       checked={selection.all}
       indeterminate={selection.chosen.length > 0 && !selection.all}
       onCheckedChange={(v) => selection.toggleAll(v === true)}
-      aria-label="Tout sélectionner"
+      aria-label={label}
     />
   );
 }
 
-export function SelectRow({ selection, id, name, className }: { selection: Selection; id: number; name: string; className?: string }) {
+export function SelectRow({ selection, id, name, className }: { selection: RowSelection; id: Id; name: string; className?: string }) {
   return (
     <Checkbox
       className={cn(TICK, className)}
@@ -53,7 +72,7 @@ export function SelectRow({ selection, id, name, className }: { selection: Selec
   );
 }
 
-export function SelectionBar({ selection, feminine, children }: { selection: Selection; feminine?: boolean; children: React.ReactNode }) {
+export function SelectionBar({ selection, feminine, children }: { selection: { chosen: unknown[]; clear: () => void }; feminine?: boolean; children: React.ReactNode }) {
   const n = selection.chosen.length;
   if (n === 0) return null;
   return (

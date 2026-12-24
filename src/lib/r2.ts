@@ -171,14 +171,38 @@ export function extractR2Urls(value: unknown, out: Set<string> = new Set()): Set
 }
 
 // Deletes whichever `before` URLs are no longer present in `after` — the actual R2 cleanup
-// step, run once a save/delete has already succeeded in the database. Errors are swallowed
-// per-URL: a transient R2 failure must never surface as a failed save, worst case a file is
+// step, run once a save/delete has already succeeded in the database. A file another row still
+// shows (a trip and its destination, a trip card inside a blog article) is kept. Errors are
+// swallowed: a transient failure must never surface as a failed save, worst case a file is
 // orphaned and can be cleaned up manually later.
 export async function cleanupOrphanedR2Urls(before: Set<string>, after: Set<string>): Promise<void> {
-  for (const url of before) {
-    if (after.has(url)) continue;
-    await deleteFromR2(url.slice((PUBLIC_URL + "/").length)).catch(() => {});
+  const gone = [...before].filter((url) => !after.has(url));
+  if (gone.length === 0) return;
+  const used = await urlsInUse(gone).catch(() => new Set(gone));
+  const unused = gone.filter((url) => !used.has(url));
+  for (let i = 0; i < unused.length; i += 10) {
+    await Promise.all(unused.slice(i, i + 10).map((url) => deleteFromR2(url.slice((PUBLIC_URL + "/").length)).catch(() => {})));
   }
+}
+
+// Reads each row as text, so every image column and every article body is covered at once.
+async function urlsInUse(urls: string[]): Promise<Set<string>> {
+  const { db } = await import("@/lib/db");
+  const rows = await db.$queryRaw<{ url: string }[]>`
+    SELECT url FROM unnest(${urls}::text[]) AS url WHERE
+      EXISTS (SELECT 1 FROM "Tour" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "TourSection" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "TourHotel" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "JourneyChapter" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "ItineraryDay" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "Destination" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "Region" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "ContentBlock" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "TeamMember" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "ExperienceType" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "BlogPost" t WHERE strpos(t::text, url) > 0)
+      OR EXISTS (SELECT 1 FROM "GalleryImage" t WHERE strpos(t::text, url) > 0)`;
+  return new Set(rows.map((r) => r.url));
 }
 
 export { PUBLIC_URL as R2_PUBLIC_URL };

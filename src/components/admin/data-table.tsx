@@ -12,6 +12,7 @@ import { Search, ChevronRight, ChevronLeft, X, Inbox } from "lucide-react";
 import { activeFilters, FilterChips, FilterSheet, InlineFilters, type ListFilter, type ListSort, type ListToggle } from "./list-filters";
 import { useListParams } from "./list-params";
 import { RowThumbnail } from "./row-thumbnail";
+import { SelectAll, SelectionBar, SelectRow, useSelection } from "./crm/selection";
 
 const DEFAULT_PAGE_SIZE = 10;
 
@@ -27,7 +28,7 @@ export type ListCard = {
 // page's worth is ever rendered, so the table stays cheap to paint and scroll.
 // Page, search and filters live in the URL (see list-params.ts). `data` arrives already filtered by the
 // owner of `filters`, who reads the same URL.
-export function DataTable<T>({
+export function DataTable<T extends { id: string }>({
   data,
   columns,
   card,
@@ -41,6 +42,8 @@ export function DataTable<T>({
   toggles = [],
   sort,
   pageSizeOptions,
+  bulk,
+  feminine,
 }: {
   data: T[];
   columns: { header: string; cell: (row: T) => React.ReactNode; className?: string }[];
@@ -61,6 +64,10 @@ export function DataTable<T>({
   sort?: ListSort;
   /** Enables a "N / page" selector. Omit to keep the fixed 10-per-page default. */
   pageSizeOptions?: number[];
+  /** Buttons for the ticked rows. Without it the rows have no box. */
+  bulk?: (chosen: T[], clear: () => void) => React.ReactNode;
+  /** The noun is feminine: "3 sélectionnées". */
+  feminine?: boolean;
 }) {
   const clickable = rowHref ?? onRowClick;
   const router = useRouter();
@@ -88,10 +95,23 @@ export function DataTable<T>({
   const page = Math.min(Math.max(1, Math.floor(Number(params.get("page"))) || 1), totalPages);
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
+  // Ticks survive a change of page or of search, but only rows of the current result are acted on.
+  const selection = useSelection(filtered);
+  const onPage = selection.page(paged);
+  const pageLabel = totalPages > 1 ? "Sélectionner cette page" : "Tout sélectionner";
+
   const active = activeFilters({ filters, toggles, params });
   const hasFilters = filters.length > 0 || toggles.length > 0;
   const narrowed = !!query.trim() || active.length > 0;
   const count = `${filtered.length} ${noun[filtered.length > 1 ? 1 : 0]}`;
+
+  // Once the page is ticked, the next step is the rest of the result. A phone shows it beside the box, where the bar has no room.
+  const everything = (className: string) =>
+    onPage.all && !selection.all && (
+      <Button type="button" size="sm" variant="ghost" className={className} onClick={() => selection.toggleAll(true)} aria-label={`Sélectionner ${feminine ? "toutes les" : "tous les"} ${filtered.length} ${noun[1]}`}>
+        {feminine ? "Toutes" : "Tous"} ({filtered.length})
+      </Button>
+    );
 
   const change = (patch: Record<string, string | null>) => set({ page: null, ...patch });
   const search = (q: string) => {
@@ -167,8 +187,17 @@ export function DataTable<T>({
         </div>
       ) : (
         <>
+          {bulk && (
+            <div className="flex items-center justify-between md:hidden">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 pr-3 pl-[13px] text-sm">
+                <SelectAll selection={onPage} label={pageLabel} />
+                <span aria-hidden>{pageLabel}</span>
+              </label>
+              {everything("h-11")}
+            </div>
+          )}
           <ul className="space-y-2 md:hidden">
-            {paged.map((row, i) => {
+            {paged.map((row) => {
               const c = card(row);
               const body = (
                 <>
@@ -181,7 +210,8 @@ export function DataTable<T>({
                 </>
               );
               return (
-                <li key={i} className="flex items-center rounded-xl border border-line bg-card">
+                <li key={row.id} className={cn("flex items-center rounded-xl border border-line bg-card", bulk && selection.has(row.id) && "border-line-strong bg-sunken")}>
+                  {bulk && <div className="flex shrink-0 pl-3"><SelectRow selection={selection} id={row.id} name={c.title} /></div>}
                   {rowHref ? (
                     <Link href={rowHref(row)} className={CARD}>{body}</Link>
                   ) : onRowClick ? (
@@ -199,6 +229,11 @@ export function DataTable<T>({
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
+                  {bulk && (
+                    <TableHead className="h-10 w-10 border-b border-line pl-4">
+                      <SelectAll selection={onPage} label={pageLabel} />
+                    </TableHead>
+                  )}
                   {columns.map((col) => (
                     <TableHead key={col.header} className="eyebrow h-10 border-b border-line">
                       {col.header}
@@ -212,12 +247,18 @@ export function DataTable<T>({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {paged.map((row, i) => (
+                {paged.map((row) => (
                   <TableRow
-                    key={i}
-                    className={clickable ? "cursor-pointer" : undefined}
+                    key={row.id}
+                    className={cn(clickable && "cursor-pointer", bulk && selection.has(row.id) && "bg-sunken")}
                     onClick={rowHref ? () => router.push(rowHref(row)) : onRowClick ? () => onRowClick(row) : undefined}
                   >
+                    {bulk && (
+                      // A near miss around the box must not open the row.
+                      <TableCell className="w-10 cursor-default pl-4" onClick={(e) => e.stopPropagation()}>
+                        <SelectRow selection={selection} id={row.id} name={card(row).title} />
+                      </TableCell>
+                    )}
                     {columns.map((col) => (
                       <TableCell key={col.header} className={col.className}>
                         {col.cell(row)}
@@ -281,6 +322,13 @@ export function DataTable<T>({
               </nav>
             )}
           </div>
+
+          {bulk && (
+            <SelectionBar selection={selection} feminine={feminine}>
+              {everything("max-md:hidden")}
+              {bulk(selection.chosen, selection.clear)}
+            </SelectionBar>
+          )}
         </>
       )}
     </div>

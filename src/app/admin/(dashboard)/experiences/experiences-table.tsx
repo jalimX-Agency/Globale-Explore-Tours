@@ -4,9 +4,13 @@ import { useMemo } from "react";
 import { Badge } from "@/components/admin/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/admin/ui/tabs";
 import { DataTable } from "@/components/admin/data-table";
+import { BulkDelete, useBulk } from "@/components/admin/bulk";
+import { listNames } from "@/components/admin/crm/selection";
 import { chosen, type ListFilter, type ListSort } from "@/components/admin/list-filters";
 import { useListParams } from "@/components/admin/list-params";
 import { RowThumbnail } from "@/components/admin/row-thumbnail";
+import { toast } from "sonner";
+import { bulkDeleteExperiences } from "./actions";
 import { ExperienceRowMenu } from "./experience-row-menu";
 
 const TRAVELER_TYPE_LABELS: Record<string, string> = {
@@ -132,6 +136,8 @@ function ExperienceKindTab({ rows, typeLabel }: { rows: Row[]; typeLabel: "trave
       filters={filters}
       sort={SORT}
       pageSizeOptions={[10, 25, 50]}
+      feminine
+      bulk={(picked, clear) => <BulkActions chosen={picked} clear={clear} />}
     />
   );
 }
@@ -162,5 +168,27 @@ export function ExperiencesTable({ data }: { data: Row[] }) {
         </TabsContent>
       ))}
     </Tabs>
+  );
+}
+
+const s = (n: number) => (n > 1 ? "s" : "");
+
+function BulkActions({ chosen: rows, clear }: { chosen: Row[]; clear: () => void }) {
+  const { pending, run } = useBulk();
+  const n = rows.length;
+  const children = rows.reduce((sum, e) => sum + e._count.children, 0);
+  return (
+    <BulkDelete
+      pending={pending}
+      title={`Supprimer définitivement ${n} expérience${s(n)}\u00a0?`}
+      onConfirm={() => run(() => bulkDeleteExperiences(rows.map((e) => e.id)), (done) => {
+        toast.success(`${done} expérience${s(done)} supprimée${s(done)}`);
+        clear();
+      })}
+    >
+      <p><strong className="text-foreground">{listNames(rows.map((e) => e.heroTitle || "(sans titre)"))}</strong></p>
+      {children > 0 && <p className="font-medium text-destructive">{children > 1 ? `${children} sous-pages seront aussi supprimées.` : "1 sous-page sera aussi supprimée."}</p>}
+      <p>{n > 1 ? "Leurs pages publiques cesseront" : "Sa page publique cessera"} de fonctionner. Les voyages restent. Cette action est irréversible.</p>
+    </BulkDelete>
   );
 }

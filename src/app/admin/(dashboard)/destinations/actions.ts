@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { revalidateDestination } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { db } from "@/lib/db";
+import type { BulkResult } from "@/components/admin/bulk";
 import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls } from "@/lib/r2";
 import { destinationFormSchema, type DestinationFormValues } from "./schema";
@@ -148,17 +150,46 @@ export async function updateDestination(id: string, raw: DestinationFormValues):
 
 export async function deleteDestination(id: string) {
   await assertAdmin();
-  const before = await db.destination.findUnique({
-    where: { id },
-    include: { contentBlocks: true, team: true },
+  if ((await removeDestinations([id])) === 0) throw new Error("This destination still has trips");
+}
+
+export async function bulkDestinations(ids: string[], action: "feature" | "unfeature" | "delete"): Promise<BulkResult> {
+  await assertAdmin();
+  if (action === "delete") return { done: await removeDestinations(ids) };
+
+  const featured = action === "feature";
+  const destinations = await db.destination.findMany({
+    where: { id: { in: ids }, featured: !featured },
+    select: { id: true, slug: true, regionSlug: true },
   });
-
-  await db.destination.delete({ where: { id } });
-
-  if (before) await cleanupOrphanedR2Urls(extractR2Urls(before), new Set());
+  await db.destination.updateMany({ where: { id: { in: destinations.map((d) => d.id) } }, data: { featured } });
 
   revalidatePath("/admin/destinations");
-  if (before) revalidateDestination(id, [before]);
+  for (const d of destinations) revalidateDestination(d.id, [d]);
+  return { done: destinations.length };
+}
+
+/** A destination that still has trips, hidden ones included, is kept. */
+async function removeDestinations(ids: string[]) {
+  const before = await db.destination.findMany({
+    where: { id: { in: ids }, tours: { none: {} } },
+    include: { contentBlocks: true, team: true },
+  });
+  const found = before.map((d) => d.id);
+
+  // These relations are optional, so the database would keep the rows, detached, instead of deleting them.
+  await db.$transaction([
+    db.contentBlock.deleteMany({ where: { destinationId: { in: found } } }),
+    db.teamMember.deleteMany({ where: { destinationId: { in: found } } }),
+    db.faq.deleteMany({ where: { destinationId: { in: found } } }),
+    db.destination.deleteMany({ where: { id: { in: found } } }),
+  ]);
+
+  after(() => cleanupOrphanedR2Urls(extractR2Urls(before), new Set()));
+
+  revalidatePath("/admin/destinations");
+  for (const d of before) revalidateDestination(d.id, [d]);
+  return before.length;
 }
 
 export async function getRegionOptions() {

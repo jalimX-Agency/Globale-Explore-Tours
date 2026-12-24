@@ -3,10 +3,14 @@
 import { useMemo } from "react";
 import { Badge } from "@/components/admin/ui/badge";
 import { DataTable } from "@/components/admin/data-table";
+import { BulkChanges, BulkDelete, featureChanges, useBulk } from "@/components/admin/bulk";
+import { listNames } from "@/components/admin/crm/selection";
 import { chosen, type ListFilter, type ListSort } from "@/components/admin/list-filters";
 import { useListParams } from "@/components/admin/list-params";
 import { RowThumbnail } from "@/components/admin/row-thumbnail";
-import { Star } from "lucide-react";
+import { Eye, EyeOff, Star } from "lucide-react";
+import { toast } from "sonner";
+import { bulkTours, type TourBulkAction } from "./actions";
 import { THEMES, TRAVELER_TYPES, FORMATS } from "./schema";
 
 const THEME_LABELS = Object.fromEntries(THEMES.map((t) => [t.value, t.label]));
@@ -121,6 +125,60 @@ export function ToursTable({ data }: { data: Row[] }) {
       toggles={TOGGLES}
       sort={SORT}
       pageSizeOptions={[10, 25, 50]}
+      bulk={(chosen, clear) => <BulkActions chosen={chosen} clear={clear} />}
     />
+  );
+}
+
+const s = (n: number) => (n > 1 ? "s" : "");
+
+const SAID: Record<TourBulkAction, (n: number) => string> = {
+  show: (n) => `${n} voyage${s(n)} en ligne`,
+  hide: (n) => `${n} voyage${s(n)} masqué${s(n)} du site`,
+  feature: (n) => `${n} voyage${s(n)} mis en avant`,
+  unfeature: (n) => `${n} voyage${s(n)} retiré${s(n)} de la mise en avant`,
+  delete: (n) => `${n} voyage${s(n)} supprimé${s(n)}`,
+};
+const OPPOSITE = { show: "hide", hide: "show", feature: "unfeature", unfeature: "feature" } as const;
+
+function BulkActions({ chosen, clear }: { chosen: Row[]; clear: () => void }) {
+  const { pending, run } = useBulk();
+  const n = chosen.length;
+  const online = chosen.filter((t) => !t.hidden).length;
+
+  const change = (action: keyof typeof OPPOSITE) => {
+    // Only the trips that really change, so that "Annuler" puts back exactly those.
+    const ids = chosen.filter((t) => (action === "show" ? t.hidden : action === "hide" ? !t.hidden : action === "feature" ? !t.featured : t.featured)).map((t) => t.id);
+    run(() => bulkTours(ids, action), (done) => {
+      toast.success(SAID[action](done), {
+        action: { label: "Annuler", onClick: () => run(() => bulkTours(ids, OPPOSITE[action]), () => toast.success("Modification annulée")) },
+      });
+      clear();
+    });
+  };
+
+  return (
+    <>
+      <BulkChanges
+        pending={pending}
+        changes={[
+          online < n && { label: "Mettre en ligne", icon: <Eye aria-hidden />, onPick: () => change("show") },
+          online > 0 && { label: "Masquer du site", icon: <EyeOff aria-hidden />, onPick: () => change("hide") },
+          ...featureChanges(chosen, change),
+        ]}
+      />
+      <BulkDelete
+        pending={pending}
+        title={`Supprimer définitivement ${n} voyage${s(n)}\u00a0?`}
+        onConfirm={() => run(() => bulkTours(chosen.map((t) => t.id), "delete"), (done) => {
+          toast.success(SAID.delete(done));
+          clear();
+        })}
+      >
+        <p><strong className="text-foreground">{listNames(chosen.map((t) => t.name))}</strong></p>
+        <p>Programme, hôtels et photos seront supprimés. Cette action est irréversible.</p>
+        {online > 0 && <p>{online === 1 ? "1 est en ligne" : `${online} sont en ligne`} : pour retirer un voyage du site sans le perdre, choisissez plutôt Modifier, puis Masquer du site.</p>}
+      </BulkDelete>
+    </>
   );
 }
