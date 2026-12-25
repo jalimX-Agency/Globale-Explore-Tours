@@ -10,7 +10,7 @@ import type { ComposeContext, EmailChoices, EmailTemplate, EmailTemplateList, La
 import { fillSample } from "@/lib/message-sample";
 
 /** What the message is about; neither: the CRM looks for the quote or the trip under way. */
-export type About = { quote_id?: number; trip_file_id?: number };
+export type About = { quote_id?: number; trip_file_id?: number; request_id?: number };
 
 export type Compose = ComposeContext & { signatures: Record<Lang, string>; mailbox: string };
 

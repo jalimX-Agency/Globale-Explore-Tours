@@ -1,291 +1,322 @@
-import { ArrowRight, ChevronDown, History, Plus } from "lucide-react";
-import { CHANNELS, daysUntil, euros, followUpLabel, frDate, requestOrigin, SOURCES, STAGES, STATE_LABEL, type ContactDetail, type TravelRequest, type TripSummary } from "@/lib/crm-types";
+"use client";
+
+import { unstable_rethrow, useRouter } from "next/navigation";
+import { useMemo, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
+import { toast } from "sonner";
+import { ArrowLeft, Mail, MessageCircle, Pencil, PencilLine, Phone, Plus } from "lucide-react";
+import { frDate, SOURCES, STATE_LABEL, whatsappNumber, type ContactDetail } from "@/lib/crm-types";
+import { keep, recall, useKept } from "@/lib/session-store";
+import { openQuote } from "@/app/admin/(crm)/crm/devis/actions";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
-import { Badge } from "@/components/admin/ui/badge";
-import { Input } from "@/components/admin/ui/input";
-import { Panel } from "@/components/admin/ds/panel";
+import { ListLink } from "@/components/admin/list-link";
+import { TOUCH } from "@/components/admin/editor/touch";
 import { Chip } from "@/components/admin/ds/chip";
-import { Avatar } from "@/components/admin/ds/avatar";
-import { Reach } from "@/components/admin/ds/reach";
 import { CopyButton } from "@/components/admin/ds/copy-button";
-import { SubmitButton } from "@/components/admin/ds/submit-button";
+import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { cn } from "@/lib/utils";
-import { changeStage, createRequest } from "@/app/admin/(crm)/crm/actions";
-import { ComposeProvider, RecordDraftNote, WriteButton } from "./compose/compose";
-import { ContactEditor } from "./contact-editor";
-import { DestinationInput } from "./destination-input";
-import { Label } from "./inline-editor";
-import { RequestEditor } from "./request-editor";
-import { Field, NotesField, Pills } from "./fields";
-import { LogExchange } from "./log-exchange";
-import { RecordQuoteButton } from "./quote/new-quote";
-import { QuoteBlock } from "./quote/quote-block";
-import { RecordActions } from "./record-actions";
-import { Timeline } from "./timeline";
-import { TripBlock, TripPanel } from "./trip/trip-block";
+import { ComposeProvider, useCompose } from "./compose/compose";
+import { DeleteDialog, useBulk } from "./delete-contacts";
+import { LANGUAGES } from "./fields";
+import { NewQuoteDialog } from "./quote/new-quote";
+import { VersionDialog } from "./quote/quote-parts";
+import { SoldTripDialog } from "./trip/new-trip";
+import { ContactDialog } from "./record/contact-dialog";
+import { More, RecordContext, type Asked, type RecordApi } from "./record/context";
+import { AcceptDialog, LostDialog, RefuseDialog } from "./record/decision-dialogs";
+import { Follow, isQuiet } from "./record/follow";
+import { NoteDialog, RemindDialog, type Outcome } from "./record/note-dialog";
+import { ActButton, NowCard } from "./record/now-card";
+import { isOpen, LATER, voyagesOf } from "./record/steps";
+import { VoyageDialog } from "./record/voyage-dialog";
+import { PastVoyages, VoyageCard } from "./record/voyages";
 
-const isClosed = (r: TravelRequest) => r.stage === "gagne" || r.stage === "perdu";
-const PATH = STAGES.filter((s) => s.value !== "perdu");
+const TABS = ["voyages", "suivi", "coordonnees"] as const;
+type Tab = (typeof TABS)[number];
+const LANGUAGE = Object.fromEntries(LANGUAGES.map((l) => [l.value, l.label]));
+const callKey = (id: number) => `call:${id}|`;
 
-/** Where the request stands on the way to "Gagné". */
-function StageTrack({ stage }: { stage: string }) {
-  const at = PATH.findIndex((s) => s.value === stage);
+type Props = { c: ContactDetail; erreur?: string; isAdmin: boolean };
+
+export function ContactRecord(props: Props) {
+  const { c } = props;
   return (
-    <ol className="grid grid-cols-5 gap-1.5" aria-label="Avancement de la demande">
-      {PATH.map((s, i) => (
-        <li key={s.value} aria-current={i === at ? "step" : undefined}>
-          <span aria-hidden className={cn("block h-1.5 rounded-full", i > at ? "bg-sunken" : stage === "gagne" ? "bg-money" : "bg-foreground")} />
-          <span className={cn("mt-1.5 text-[11px] leading-tight", i === at ? "block font-semibold text-foreground" : "hidden text-muted-foreground sm:block")}>{s.label}</span>
-        </li>
-      ))}
-    </ol>
+    <ComposeProvider contactId={c.id} name={[c.first_name, c.last_name].filter(Boolean).join(" ")} enabled={!c.archived}>
+      <Record {...props} />
+    </ComposeProvider>
   );
 }
 
-/** A form that moves the request to one fixed stage: one click, no dropdown. */
-function MoveButton({ contactId, requestId, stage, children, ...props }: { contactId: number; requestId: number; stage: string } & React.ComponentProps<typeof SubmitButton>) {
+function Copyable({ value, label }: { value: string; label: string }) {
   return (
-    <form action={changeStage.bind(null, contactId, requestId)}>
-      <input type="hidden" name="stage" value={stage} />
-      <SubmitButton {...props}>{children}</SubmitButton>
-    </form>
+    <button
+      type="button"
+      title="Copier"
+      aria-label={`Copier ${label} : ${value}`}
+      onClick={() => navigator.clipboard.writeText(value).then(() => toast.success("Copié."), () => toast.error("Copie refusée par le navigateur."))}
+      className="cursor-pointer rounded-sm text-left font-medium break-all underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:min-h-9"
+    >
+      {value}
+    </button>
   );
 }
 
-function RequestPanel({ contactId, r, trip, archived }: { contactId: number; r: TravelRequest; trip?: TripSummary; archived: boolean }) {
-  const order = STAGES.map((s) => s.value as string);
-  const next = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
-  const quotes = r.quotes ?? [];
-  // Once there is a quote, sending it and accepting it move the request: a second button would skip the file.
-  const forward = quotes.length > 0 && (next?.value === "devis_envoye" || next?.value === "gagne") ? undefined : next;
-  const others = r.allowed_next.filter((s) => s.value !== "perdu" && s !== next);
-  const canLose = r.allowed_next.some((s) => s.value === "perdu");
+/** The call just made: one tap says how it went. It waits for the person to come back from the phone. */
+function CallQuestion({ c, onAnswer }: { c: ContactDetail; onAnswer: (outcome: Outcome, request?: number) => void }) {
+  const waiting = useKept(callKey(c.id)) !== null;
+  const whatsapp = useKept(`whatsapp:${c.id}|`) !== null; // one question at a time
+  if (!waiting || whatsapp) return null;
+  const answer = (outcome?: Outcome) => {
+    const request = Number(recall(callKey(c.id))) || undefined;
+    keep(callKey(c.id), null);
+    if (outcome) onAnswer(outcome, request);
+  };
+  return (
+    <div role="status" className="fixed inset-x-3 bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+5rem))] z-40 mx-auto flex max-w-fit flex-wrap items-center gap-x-4 gap-y-2 rounded-xl bg-foreground px-4 py-3 text-sm text-background shadow-[var(--elevation-shadow-light-4)] max-sm:max-w-none lg:bottom-6">
+      <span className="min-w-0 max-sm:basis-full">L&apos;appel avec {c.first_name || c.last_name} ?</span>
+      <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-auto max-sm:[&>*]:px-2 max-sm:[&>*]:tracking-[0.04em]">
+        <Button size="sm" variant="outline" className="border-transparent bg-background text-foreground hover:bg-background/85 hover:text-foreground max-lg:h-11" onClick={() => answer("abouti")}>Abouti</Button>
+        <Button size="sm" variant="outline" className="border-white/40 text-background max-lg:h-11" onClick={() => answer("sans_reponse")}>Pas de réponse</Button>
+        <Button size="sm" variant="ghost" className="text-background hover:bg-white/10 hover:text-background max-lg:h-11" onClick={() => answer()}>Rien à noter</Button>
+      </span>
+    </div>
+  );
+}
 
-  const closed = r.stage === "gagne" || r.stage === "perdu";
-  const follow = r.next_follow_up_at ? followUpLabel(r.next_follow_up_at) : null;
-  const step = PATH.findIndex((s) => s.value === r.stage);
-  const bad = "bg-[var(--color-status-danger-soft)] text-[var(--color-status-danger-text)]";
-  const warn = "bg-[var(--color-status-warning-soft)] text-[var(--color-status-warning-text)]";
-  // What is known, and for an open request what is still to ask on the next call.
-  const facts: { key: string; label: string; value: string; tone?: string }[] = [
-    { key: "budget", label: "Budget", value: r.budget_cents ? euros(r.budget_cents) : "" },
-    { key: "voyageurs", label: "Voyageurs", value: r.travelers_count ? String(r.travelers_count) : "" },
-    { key: "dates", label: "Dates", value: r.desired_start ? (r.desired_end ? `${frDate(r.desired_start)} au ${frDate(r.desired_end)}` : frDate(r.desired_start)) : "" },
-  ].map((f) => (f.value || closed ? { ...f, value: f.value || "—" } : { ...f, value: "À demander", tone: warn }));
-  if (!closed) facts.push(follow ? { key: "relance", label: "Relance", value: follow.text, tone: follow.tone === "problem" ? bad : follow.tone === "warn" ? warn : undefined } : { key: "relance", label: "Relance", value: "À planifier", tone: bad });
+function Record({ c, erreur, isAdmin }: Props) {
+  const router = useRouter();
+  const compose = useCompose();
+  const { active, past } = useMemo(() => voyagesOf(c), [c]);
+  const requests = active.flatMap((v) => (v.request && isOpen(v.request) ? [v.request] : []));
+  const [tab, setTab] = useState<Tab>("voyages");
+  const [dialog, setDialog] = useState<{ asked: Asked; n: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const [preparing, setPreparing] = useState<number | null>(null);
+  const [, start] = useTransition();
+  const back = useRef<HTMLElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const tabsTop = useRef<HTMLDivElement>(null);
+  const tabButtons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  const bulk = useBulk((action) => { if (action === "delete") router.push("/admin/crm/prospects"); });
+
+  const name = [c.civility, c.first_name, c.last_name].filter(Boolean).join(" ");
+  const wa = whatsappNumber(c.whatsapp) ?? whatsappNumber(c.phone);
+  const [first] = active;
+  const main = first?.step && first.step.rank < LATER ? first.step.main : undefined;
+
+  const ask: RecordApi["ask"] = (asked, from) => {
+    back.current = from ?? (document.activeElement as HTMLElement | null);
+    setDialog((d) => ({ asked, n: (d?.n ?? 0) + 1 }));
+    setOpen(true);
+  };
+  const close = () => setOpen(false);
+  /** What comes next is written at the top of the page. */
+  const done = () => { back.current = heading.current; close(); };
+  const finalFocus = () => (back.current?.isConnected && back.current.offsetParent ? back.current : (heading.current ?? true));
+
+  function prepare(request: number) {
+    if (preparing) return;
+    setPreparing(request);
+    start(async () => {
+      try {
+        const res = await openQuote(request);
+        if (res?.error) toast.error(res.error);
+      } catch (e) {
+        unstable_rethrow(e); // the quote opens with a redirect
+        toast.error("Le CRM n'a pas répondu. Réessayez.");
+      } finally {
+        setPreparing(null);
+      }
+    });
+  }
+
+  const perform: RecordApi["perform"] = (act) => {
+    switch (act.do) {
+      case "call": return keep(callKey(c.id), String(act.request ?? 0));
+      case "write": return compose.write(act.about, act.template);
+      case "quote": return prepare(act.request);
+      case "version": return ask({ kind: "version", quote: act.quote });
+      case "accept": return ask({ kind: "accept", quote: act.quote, name: active.find((v) => v.request?.quotes?.[0]?.id === act.quote.id)?.name ?? act.quote.subject });
+      case "note": return ask({ kind: "note", request: act.request });
+      case "open": return router.push(act.href);
+    }
+  };
+
+  function show(next: Tab, focus = false) {
+    setTab(next);
+    if (focus) tabButtons.current[next]?.focus({ preventScroll: true });
+    // Already scrolled past the tabs: the new content starts at its beginning.
+    const top = tabsTop.current?.getBoundingClientRect().top ?? 0;
+    if (tabsTop.current?.offsetParent && top < 56) requestAnimationFrame(() => window.scrollTo({ top: window.scrollY + top - 56 }));
+  }
+
+  function goTo(key: string) {
+    flushSync(() => setTab("voyages")); // on a phone the trip is only there once its tab is open
+    const card = document.getElementById(`voyage-${key}`);
+    card?.scrollIntoView({ block: "start" });
+    card?.focus({ preventScroll: true });
+  }
+
+  const details = [
+    { label: "Téléphone", value: c.phone, copy: true },
+    { label: "WhatsApp", value: c.whatsapp !== c.phone ? c.whatsapp : null, copy: true },
+    { label: "Email", value: c.email, copy: true },
+    { label: "Adresse", value: c.address },
+    { label: "Pays", value: c.country },
+    { label: "Nationalité", value: c.nationality },
+    { label: "Langue", value: LANGUAGE[c.language] ?? c.language },
+    { label: "Venu par", value: SOURCES.find((s) => s.value === c.source)?.label ?? c.source },
+    { label: "Ajouté le", value: c.created_at ? frDate(c.created_at) : null },
+  ].filter((d) => d.value) as { label: string; value: string; copy?: boolean }[];
+
+  const panel = (t: Tab) => cn("scroll-mt-32", tab !== t && "max-lg:hidden");
+  const heads = { voyages: "Voyages", suivi: "Suivi", coordonnees: "Coordonnées" };
+  const counts = { voyages: active.length + past.length, suivi: c.history.filter((h) => !isQuiet(h)).length, coordonnees: 0 };
+  const h2 = "font-display text-lg font-medium";
+  const tool = cn(buttonVariants({ variant: "outline" }), "max-lg:h-11 max-lg:flex-auto max-sm:px-2 max-sm:tracking-[0.05em] max-[389px]:[&_svg]:hidden");
+  const asked = dialog?.asked;
+  const box = { open, onClose: close, finalFocus };
 
   return (
-    <section className="overflow-clip rounded-xl border border-line bg-card">
-      <div className="space-y-4 p-4 sm:p-5">
-        <RequestEditor
-          contactId={contactId}
-          r={r}
-          head={
-            <>
-              <h2 className="font-display text-xl leading-tight font-medium">{r.destination ?? "Destination à préciser"}</h2>
-              <p className="mt-1 text-[13px] text-muted-foreground">{[step >= 0 && !closed && `Étape ${step + 1} sur ${PATH.length}`, requestOrigin(r)].filter(Boolean).join(" · ")}</p>
-            </>
-          }
-          chip={r.stage === "perdu" ? <Chip tone="problem">Perdu</Chip> : r.stage === "gagne" ? <Chip tone="money">Gagné</Chip> : <Chip tone="info">{r.stage_label}</Chip>}
-          view={
-            <div className="space-y-4">
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {facts.map((f) => (
-                  <div key={f.label} data-fact={f.key} className={cn("rounded-lg border border-line px-3 py-2", f.tone)}>
-                    <dt className="eyebrow !text-inherit">{f.label}</dt>
-                    <dd className="mt-0.5 text-sm font-medium tabular-nums">{f.value}</dd>
+    <RecordContext value={{ c, ask, perform, preparing }}>
+      <div className={cn(TOUCH, "max-lg:flex max-lg:min-h-[calc(100dvh-6rem)] max-lg:flex-col")}>
+        <div className="max-lg:hidden">
+          <AdminBreadcrumb items={[{ label: "CRM", href: "/admin/crm" }, { label: "Prospects & clients", href: "/admin/crm/prospects" }, { label: name }]} />
+        </div>
+        <ListLink href="/admin/crm/prospects" className="-mt-3 inline-flex min-h-11 items-center gap-2 self-start text-sm text-muted-foreground hover:text-foreground lg:hidden">
+          <ArrowLeft aria-hidden className="size-4" />
+          Prospects & clients
+        </ListLink>
+
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 lg:mt-3">
+          <div className="min-w-0">
+            <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-[25px] leading-tight font-medium sm:text-[30px]">
+              <span className="min-w-0 break-words">{name}</span>
+              <Chip tone={c.state === "client" ? "money" : c.state === "prospect" ? "info" : "neutral"} className="font-sans">{STATE_LABEL[c.state]}</Chip>
+            </h1>
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm tabular-nums">
+              {c.phone && <Copyable value={c.phone} label="le téléphone" />}
+              {c.email && <Copyable value={c.email} label="l'email" />}
+              {!c.archived && (!c.phone || !c.email) && (
+                <button type="button" onClick={() => ask({ kind: "contact", focus: c.phone ? "email" : "phone" })} className="cursor-pointer rounded-sm font-medium text-[var(--color-status-warning-text)] underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:min-h-9">
+                  {c.phone ? "Ajouter un email" : "Ajouter un téléphone"}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="flex gap-2 max-lg:w-full">
+            {c.phone && <a href={`tel:${c.phone}`} className={tool} onClick={() => !c.archived && perform({ do: "call", request: requests[0]?.id })}><Phone aria-hidden />Appeler</a>}
+            {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className={tool}><MessageCircle aria-hidden />WhatsApp</a>}
+            {!c.archived && <Button variant="outline" className="max-lg:h-11 max-lg:flex-auto max-sm:px-2 max-sm:tracking-[0.05em] max-[389px]:[&_svg]:hidden" onClick={() => compose.write(undefined, "libre")}><Mail aria-hidden />Écrire</Button>}
+            <More
+              label="Autres actions sur la fiche"
+              items={[
+                { label: "Modifier les coordonnées", run: (from) => ask({ kind: "contact" }, from) },
+                ...(isAdmin ? [
+                  ...(c.archived ? [] : [{ label: "Archiver la fiche", run: () => bulk.run([c.id], "archive") }]),
+                  "-" as const,
+                  { label: "Supprimer définitivement", danger: true, run: (from: HTMLElement | null) => ask({ kind: "delete" }, from) },
+                ] : []),
+              ]}
+            />
+          </div>
+        </header>
+
+        {erreur && <div role="alert" className="mt-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{erreur}</div>}
+
+        <div className="mt-4">
+          {c.archived ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sunken px-4 py-3">
+              <p ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">Fiche archivée : absente des listes et du pipeline.</p>
+              {isAdmin && <Button className="max-lg:h-11 max-sm:w-full" disabled={bulk.pending} onClick={() => bulk.run([c.id], "restore")}>Remettre dans les listes</Button>}
+            </div>
+          ) : <NowCard active={active} empty={active.length + past.length === 0} headingRef={heading} onGo={goTo} />}
+        </div>
+
+        {/* A phone shows one part at a time; a computer has room for the trips and the calls side by side. */}
+        <div ref={tabsTop} className="mt-4 lg:hidden" />
+        <div role="tablist" aria-label="Contenu de la fiche" className="sticky top-14 z-20 -mx-4 flex border-b border-line bg-background px-4 sm:-mx-6 sm:px-6 lg:hidden">
+          {TABS.map((t, i) => (
+            <button
+              key={t}
+              ref={(el) => { tabButtons.current[t] = el; }}
+              type="button"
+              role="tab"
+              id={`onglet-${t}`}
+              aria-controls={`partie-${t}`}
+              aria-selected={tab === t}
+              tabIndex={tab === t ? 0 : -1}
+              onClick={() => show(t)}
+              onKeyDown={(e) => {
+                const move = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? 2 : 0;
+                if (move) show(TABS[(i + move) % 3], true);
+              }}
+              className={cn("-mb-px flex min-h-12 flex-auto cursor-pointer items-center justify-center gap-1.5 border-b-[3px] px-1.5 text-sm outline-none focus-visible:bg-sunken", tab === t ? "border-foreground font-semibold" : "border-transparent font-medium text-muted-foreground")}
+            >
+              {heads[t]}
+              {counts[t] > 0 && <span className="rounded-full bg-sunken px-1.5 text-xs text-foreground tabular-nums">{counts[t]}</span>}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid items-start gap-x-7 max-lg:mt-4 max-lg:flex-1 lg:mt-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_380px]">
+          <section id="partie-voyages" aria-labelledby="titre-voyages" className={cn(panel("voyages"), "space-y-3")}>
+            <div className={cn("flex min-h-9 items-center justify-between gap-3", (c.archived || active.length + past.length === 0) && "max-lg:hidden")}>
+              <h2 id="titre-voyages" className={cn(h2, "max-lg:sr-only")}>Voyages</h2>
+              {!c.archived && active.length + past.length > 0 && <Button variant="ghost" className="ml-auto max-lg:h-11" onClick={() => ask({ kind: "voyage" })}><Plus aria-hidden />Nouveau voyage</Button>}
+            </div>
+            {active.map((v) => <VoyageCard key={v.key} v={v} top={v === first} />)}
+            {active.length + past.length === 0 && <p className="text-sm text-muted-foreground">Aucun voyage pour l&apos;instant.</p>}
+            <PastVoyages list={past} onReopened={() => heading.current?.focus()} />
+          </section>
+
+          <div>
+            <section id="partie-suivi" aria-labelledby="titre-suivi" className={panel("suivi")}>
+              <h2 id="titre-suivi" className={cn(h2, "mb-3 flex min-h-9 items-center max-lg:sr-only")}>Suivi</h2>
+              <Follow several={active.length + past.length > 1} />
+            </section>
+            <section id="partie-coordonnees" aria-labelledby="titre-coordonnees" className={cn(panel("coordonnees"), "lg:mt-6 lg:border-t lg:border-line lg:pt-4")}>
+              <div className="mb-1 flex items-center justify-between gap-3">
+                <h2 id="titre-coordonnees" className={cn(h2, "max-lg:sr-only")}>Coordonnées</h2>
+                <Button variant="ghost" className="ml-auto max-lg:h-11" onClick={() => ask({ kind: "contact" })}><Pencil aria-hidden />Modifier</Button>
+              </div>
+              <dl className="divide-y divide-line text-sm">
+                {details.map((d) => (
+                  <div key={d.label} className="flex min-h-10 items-center justify-between gap-4 py-1 max-lg:min-h-11">
+                    <dt className="shrink-0 text-muted-foreground">{d.label}</dt>
+                    <dd className="flex min-w-0 items-center gap-1 text-right font-medium">
+                      <span className="min-w-0 break-words whitespace-pre-line">{d.value}</span>
+                      {d.copy && <CopyButton value={d.value} label={d.label} />}
+                    </dd>
                   </div>
                 ))}
               </dl>
-
-              {r.notes && (
-                <div data-fact="notes" className="rounded-lg bg-sunken px-3 py-2.5">
-                  <p className="eyebrow">Message du client</p>
-                  <p className="mt-1 text-sm whitespace-pre-line">{r.notes}</p>
-                </div>
-              )}
-            </div>
-          }
-        />
-        {r.lost_reason && <p className="text-sm text-muted-foreground">Motif de perte : {r.lost_reason}</p>}
-        {r.stage !== "perdu" && <StageTrack stage={r.stage} />}
-      </div>
-
-      {(quotes.length > 0 || !closed) && <QuoteBlock requestId={r.id} quotes={quotes} open={!closed} lost={r.stage === "perdu"} hasTrip={!!trip}
-        due={!!r.next_follow_up_at && daysUntil(r.next_follow_up_at) <= 0} last={r.last_message} canWrite={r.last_message !== undefined && !archived} />}
-      {trip && <TripBlock trip={trip} />}
-
-      {r.allowed_next.length > 0 && (
-        <div className="flex flex-wrap items-start gap-2 border-t border-line p-4 sm:px-5">
-          {forward && (
-            <MoveButton contactId={contactId} requestId={r.id} stage={forward.value}>
-              Passer à « {forward.label} »
-              <ArrowRight className="size-3.5" aria-hidden />
-            </MoveButton>
-          )}
-          {others.map((s) => (
-            <MoveButton key={s.value} contactId={contactId} requestId={r.id} stage={s.value} variant="outline">
-              {r.stage === "perdu" ? "Rouvrir la demande" : `Revenir à « ${s.label} »`}
-            </MoveButton>
-          ))}
-          {canLose && (
-            <details className="ml-auto">
-              <summary className="inline-flex h-9 cursor-pointer list-none items-center rounded-md px-3 text-[11px] font-semibold tracking-[0.1em] text-destructive uppercase hover:bg-destructive/10">Marquer perdu</summary>
-              <form action={changeStage.bind(null, contactId, r.id)} className="mt-2 flex flex-wrap items-center gap-2">
-                <input type="hidden" name="stage" value="perdu" />
-                <Input name="lost_reason" list="lost-reasons" placeholder="Pourquoi ?" aria-label="Motif de perte" required className="w-52" />
-                <SubmitButton variant="destructive">Confirmer</SubmitButton>
-              </form>
-            </details>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/** A finished request takes one line until it is opened. The day its quote is accepted, it stays open to show what comes next. */
-function ClosedRequest({ contactId, r, trip, archived }: { contactId: number; r: TravelRequest; trip?: TripSummary; archived: boolean }) {
-  const accepted = r.quotes?.[0]?.status === "accepte" ? r.quotes[0].closed_at : null;
-  return (
-    <details className="group rounded-xl border border-line bg-card" open={!!accepted && daysUntil(accepted) === 0}>
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5">
-        <span className="min-w-0 truncate text-sm font-medium">{r.destination ?? "Destination à préciser"}</span>
-        <span className="flex items-center gap-2">
-          {r.stage === "perdu" ? <Chip tone="problem">Perdu</Chip> : <Chip tone="money">Gagné</Chip>}
-          <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-        </span>
-      </summary>
-      <div className="border-t border-line p-2 sm:p-3"><RequestPanel contactId={contactId} r={r} trip={trip} archived={archived} /></div>
-    </details>
-  );
-}
-
-export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur?: string; isAdmin: boolean }) {
-  // The request to call back first is the one the call report is about.
-  const urgent = c.requests
-    .filter((r) => !["gagne", "perdu"].includes(r.stage))
-    .sort((a, b) => (a.next_follow_up_at ? Date.parse(a.next_follow_up_at) : 0) - (b.next_follow_up_at ? Date.parse(b.next_follow_up_at) : 0))[0];
-  const trips = c.requests.filter((r) => !isClosed(r)).map((r) => ({
-    request_id: r.id,
-    destination: r.destination,
-    quote: r.quotes?.[0] ? { id: r.quotes[0].id, status: r.quotes[0].status } : null,
-  }));
-  const files = c.trip_files ?? [];
-  const tripOf = (r: TravelRequest) => files.find((t) => t.travel_request_id === r.id);
-  // Sold without a request here, or whose request is gone: they stand on their own.
-  const alone = files.filter((t) => !c.requests.some((r) => tripOf(r) === t));
-  const name = [c.civility, c.first_name, c.last_name].filter(Boolean).join(" ");
-  const source = SOURCES.find((s) => s.value === c.source)?.label ?? c.source;
-  const details = [
-    { key: "email", label: "Email", value: c.email, copy: true },
-    { key: "phone", label: "Téléphone", value: c.phone, copy: true },
-    { key: "whatsapp", label: "WhatsApp", value: c.whatsapp, copy: true },
-    { key: "address", label: "Adresse", value: c.address },
-    { key: "country", label: "Pays", value: c.country },
-    { key: "nationality", label: "Nationalité", value: c.nationality },
-    { key: "source", label: "Source", value: source },
-  ].filter((d) => d.value) as { key: string; label: string; value: string; copy?: boolean }[];
-
-  return (
-    <ComposeProvider contactId={c.id} name={[c.first_name, c.last_name].filter(Boolean).join(" ")} enabled={!c.archived}>
-    <div className="space-y-5">
-      <AdminBreadcrumb items={[{ label: "CRM", href: "/admin/crm" }, { label: "Prospects & clients", href: "/admin/crm/prospects" }, { label: name }]} />
-
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line bg-card p-4 sm:p-5">
-        <div className="flex min-w-0 items-center gap-4">
-          <Avatar name={[c.first_name, c.last_name].filter(Boolean).join(" ")} className="size-14 bg-foreground text-base text-background" />
-          <div className="min-w-0">
-            <h1 className="font-display text-[28px] leading-none font-medium">{name}</h1>
-            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-              <Badge variant={c.state === "client" ? "success" : c.state === "prospect" ? "default" : "secondary"}>{STATE_LABEL[c.state]}</Badge>
-              <span>{[c.country, `langue ${c.language.toUpperCase()}`, c.created_at ? `ajouté le ${frDate(c.created_at)}` : null].filter(Boolean).join(" · ")}</span>
-            </p>
+            </section>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
-          <Reach labels className="w-full [&>*]:flex-1 [&>*]:px-2 sm:w-auto sm:[&>*]:flex-none sm:[&>*]:px-4" name={name} phone={c.phone} whatsapp={c.whatsapp} email={c.email}
-            write={!c.archived && <WriteButton template="libre" className="max-lg:min-h-11" />} />
-          {!c.archived && <RecordQuoteButton client={{ id: c.id, name, reach: c.email ?? c.phone }} trips={trips} className="max-sm:w-full" />}
-        </div>
-      </header>
 
-      {isAdmin && (
-        <div className={cn("flex flex-wrap items-center justify-between gap-3", c.archived && "rounded-xl border border-line-strong bg-sunken px-4 py-3")}>
-          <p className="text-sm font-medium">{c.archived ? "Fiche archivée : absente des listes et du pipeline." : ""}</p>
-          <RecordActions id={c.id} name={name} archived={c.archived} />
-        </div>
-      )}
-
-      {!c.archived && <RecordDraftNote className="rounded-xl border border-line bg-card px-4 py-2.5" />}
-
-      {erreur && <div role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{erreur}</div>}
-
-      <datalist id="lost-reasons">
-        <option value="Prix" /><option value="Dates impossibles" /><option value="Parti avec un concurrent" /><option value="Projet annulé" /><option value="Sans réponse" />
-      </datalist>
-
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div className="space-y-4">
-          {!c.archived && (
-            <LogExchange
-              contactId={c.id}
-              request={urgent ? { id: urgent.id, destination: urgent.destination, follow: urgent.next_follow_up_at ? followUpLabel(urgent.next_follow_up_at) : null } : null}
-            />
-          )}
-          {c.requests.length === 0 && files.length === 0 && (
-            <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucun voyage en discussion. « Préparer un devis » demande la destination et ajoute le voyage ici ; sans devis, ajoutez sa demande ci-dessous.</p>
-          )}
-          {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} trip={tripOf(r)} archived={c.archived} />)}
-          {alone.map((t) => <TripPanel key={t.id} trip={t} />)}
-          {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} trip={tripOf(r)} archived={c.archived} />)}
-
-          <details className="group rounded-xl border border-dashed border-line-strong bg-card" open={c.requests.length === 0 && files.length === 0}>
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium">
-              <Plus className="size-4 transition-transform group-open:rotate-45 motion-reduce:transition-none" aria-hidden />
-              Nouvelle demande
-            </summary>
-            <form action={createRequest.bind(null, c.id)} className="grid gap-3 border-t border-line p-5 sm:grid-cols-2">
-              <Label text="Destination"><DestinationInput name="destination" placeholder="Choisir ou écrire" /></Label>
-              <Field label="Voyageurs" name="travelers_count" type="number" min={1} max={200} />
-              <Field label="Budget (€)" name="budget" inputMode="decimal" />
-              <Field label="Départ souhaité" name="desired_start" type="date" />
-              <Pills legend="Demandé par" name="source" options={CHANNELS} defaultValue="telephone" className="sm:col-span-2" />
-              <NotesField className="sm:col-span-2" />
-              <div className="sm:col-span-2">
-                <SubmitButton>Ajouter la demande</SubmitButton>
-                <span className="ml-3 text-xs text-muted-foreground">Relance planifiée demain à 9 h.</span>
-              </div>
-            </form>
-          </details>
-        </div>
-
-        <div className="space-y-4">
-          <section className="overflow-clip rounded-xl border border-line bg-card p-4">
-            <ContactEditor
-              c={c}
-              view={
-                <dl className="divide-y divide-line text-sm">
-                  {details.map((d) => (
-                    <div key={d.label} data-fact={d.key} className="flex items-center justify-between gap-3 py-1.5 first:pt-0">
-                      <dt className="text-muted-foreground">{d.label}</dt>
-                      <dd className="flex min-w-0 items-center gap-1 font-medium">
-                        <span className="truncate" title={d.value}>{d.value}</span>
-                        {d.copy && <CopyButton value={d.value} label={d.label} />}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              }
-            />
-          </section>
-
-          <Panel title="Historique" action={<History className="size-4 text-muted-foreground" strokeWidth={1.5} aria-hidden />}>
-            {c.history.length > 0 ? <Timeline entries={c.history} /> : <p className="text-sm text-muted-foreground">Rien pour l&apos;instant.</p>}
-          </Panel>
-        </div>
+        {!c.archived && first && (
+          <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-5 flex gap-2 border-t border-line bg-card px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:hidden">
+            <Button variant={main ? "outline" : "default"} className="h-11 flex-1 px-3" onClick={() => ask({ kind: "note" })}><PencilLine aria-hidden />Noter</Button>
+            {main && <ActButton action={main} variant="accent" className="flex-[2.5] px-3 max-sm:tracking-[0.05em]" />}
+          </div>
+        )}
       </div>
-    </div>
-    </ComposeProvider>
+
+      <CallQuestion c={c} onAnswer={(outcome, request) => ask({ kind: "note", outcome, request }, heading.current)} />
+
+      {asked?.kind === "note" && <NoteDialog key={dialog!.n} {...box} contactId={c.id} requests={requests} outcome={asked.outcome} request={asked.request} onSaved={done} />}
+      {asked?.kind === "remind" && <RemindDialog key={dialog!.n} {...box} request={asked.request} />}
+      {asked?.kind === "edit" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} request={asked.request} onSaved={close} />}
+      {asked?.kind === "voyage" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} onSaved={done} />}
+      {asked?.kind === "contact" && <ContactDialog key={dialog!.n} {...box} c={c} focus={asked.focus} />}
+      {asked?.kind === "lost" && <LostDialog key={dialog!.n} {...box} request={asked.request} onSaved={done} />}
+      {asked?.kind === "accept" && <AcceptDialog key={dialog!.n} {...box} quote={asked.quote} name={asked.name} onSaved={done} />}
+      {asked?.kind === "refuse" && <RefuseDialog key={dialog!.n} {...box} quote={asked.quote} onSaved={done} />}
+      {asked?.kind === "version" && <VersionDialog key={dialog!.n} quote={asked.quote} {...box} />}
+      {asked?.kind === "quote" && <NewQuoteDialog key={dialog!.n} open={open} onClose={close} opener={back} client={{ id: c.id, name, reach: c.email ?? c.phone }} />}
+      {asked?.kind === "sold" && <SoldTripDialog key={dialog!.n} open={open} onClose={close} opener={back} client={{ id: c.id, name, reach: c.email ?? c.phone, returning: false, trips: [{ request_id: asked.request.id, destination: asked.request.destination, quote: null }] }} />}
+      {asked?.kind === "delete" && <DeleteDialog key={dialog!.n} open={open} onOpenChange={setOpen} people={[{ id: c.id, name }]} archived onConfirm={(action) => bulk.run([c.id], action)} />}
+    </RecordContext>
   );
 }

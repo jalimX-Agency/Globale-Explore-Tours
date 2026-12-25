@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { FileText, Pencil, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { CHANNELS, type QuoteClient, type QuoteTrip } from "@/lib/crm-types";
 import { QUOTE_STATUS } from "@/lib/quote";
 import { findQuoteClients, openQuote, startQuote, type NewQuoteInput } from "@/app/admin/(crm)/crm/devis/actions";
@@ -337,7 +337,7 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
   );
 }
 
-function NewQuoteDialog({ open, onClose, opener, ...props }: { open: boolean; onClose: () => void; opener: React.RefObject<HTMLButtonElement | null>; client?: Client; trips?: QuoteTrip[] }) {
+export function NewQuoteDialog({ open, onClose, opener, ...props }: { open: boolean; onClose: () => void; opener: React.RefObject<HTMLElement | null>; client?: Client; trips?: QuoteTrip[] }) {
   const action = useQuoteAction();
   const close = () => {
     if (action.pending) return;
@@ -364,41 +364,6 @@ export function NewQuoteButton({ className }: { className?: string }) {
         Nouveau devis
       </Button>
       <NewQuoteDialog open={open} onClose={() => setOpen(false)} opener={button} />
-    </>
-  );
-}
-
-/** The quote, at the top of a client's record, whatever the record already holds. */
-export function RecordQuoteButton({ client, trips, className }: { client: Client; trips: QuoteTrip[]; className?: string }) {
-  const [asking, setAsking] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const { run, pending, error } = useQuoteAction();
-  const [trip] = trips;
-  const quote = trips.length === 1 ? trip.quote : null;
-
-  if (quote) {
-    const draft = quote.status === "brouillon";
-    return (
-      <Link href={`/admin/crm/devis/${quote.id}`} className={cn(buttonVariants({ variant: draft ? "accent" : "outline" }), "max-lg:h-11", className)}>
-        {draft ? <Pencil aria-hidden /> : <FileText aria-hidden />}
-        {draft ? "Continuer le devis" : "Voir le devis"}
-      </Link>
-    );
-  }
-  return (
-    <>
-      <Button
-        ref={button}
-        variant="accent"
-        className={cn("max-lg:h-11", className)}
-        disabled={pending}
-        onClick={() => (trips.length === 1 ? run(() => openQuote(trip.request_id)) : setAsking(true))}
-      >
-        <Plus aria-hidden />
-        {pending ? "Préparation…" : "Préparer un devis"}
-      </Button>
-      {error && <div className="basis-full"><Problem>{error}</Problem></div>}
-      <NewQuoteDialog open={asking} onClose={() => setAsking(false)} opener={button} client={client} trips={trips} />
     </>
   );
 }

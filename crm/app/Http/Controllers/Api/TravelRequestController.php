@@ -237,7 +237,7 @@ class TravelRequestController extends Controller
             return false;
         }
         $r->moveTo($to, $data['lost_reason'] ?? null);
-        ActivityLog::record('request.stage', $r, ['stage' => $from->value], ['stage' => $to->value]);
+        ActivityLog::record('request.stage', $r, ['stage' => $from->value], array_filter(['stage' => $to->value, 'reason' => $r->lost_reason]));
 
         return true;
     }
@@ -256,7 +256,7 @@ class TravelRequestController extends Controller
         } catch (\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
-        ActivityLog::record('request.stage', $travelRequest, ['stage' => $from], ['stage' => $data['stage']]);
+        ActivityLog::record('request.stage', $travelRequest, ['stage' => $from], array_filter(['stage' => $data['stage'], 'reason' => $travelRequest->lost_reason]));
 
         return self::payload($travelRequest->fresh());
     }

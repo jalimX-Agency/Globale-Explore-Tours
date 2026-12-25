@@ -45,11 +45,11 @@ export function PaymentBox({ schedule }: { schedule: QuoteSchedule | null }) {
 }
 
 /** A sent quote never changes: changing it means preparing the next version. */
-export function VersionDialog({ quote, open, onClose }: { quote: { id: number; version: number }; open: boolean; onClose: () => void }) {
+export function VersionDialog({ quote, open, onClose, finalFocus }: { quote: { id: number; version: number }; open: boolean; onClose: () => void; finalFocus?: () => HTMLElement | true }) {
   const { run, pending, error, setError } = useQuoteAction();
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !pending) { setError(null); onClose(); } }}>
-      <DialogContent className={phoneSheet}>
+      <DialogContent finalFocus={finalFocus} className={phoneSheet}>
         <DialogTitle className="pr-10">Préparer la version {quote.version + 1} ?</DialogTitle>
         <DialogDescription>
           Tout est recopié dans un nouveau brouillon. La version {quote.version} reste consultable telle que le client l&apos;a reçue.

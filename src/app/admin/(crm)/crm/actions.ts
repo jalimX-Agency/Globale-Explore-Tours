@@ -85,9 +85,15 @@ export async function updateContact(id: number, _: FormState, f: FormData): Prom
   return { ok: true };
 }
 
+const WAY = ["nouveau", "a_contacter", "en_discussion", "devis_envoye"];
+
 export async function updateRequest(contactId: number, requestId: number, _: FormState, f: FormData): Promise<FormState> {
   try {
     await crmFetch(`/requests/${requestId}`, { method: "PATCH", body: requestFields(f) });
+    // The CRM moves one step at a time; the form lets a person jump straight to where things stand.
+    const [from, to] = [WAY.indexOf(String(f.get("stage_from"))), WAY.indexOf(String(f.get("stage")))];
+    const steps = to < 0 || from < 0 || to === from ? [] : to > from ? WAY.slice(from + 1, to + 1) : [WAY[to]];
+    for (const stage of steps) await crmFetch(`/requests/${requestId}/stage`, { method: "POST", body: { stage } });
   } catch (e) {
     return formError(e);
   }
@@ -141,31 +147,27 @@ export async function logExchange(contactId: number, requestId: number | null, _
   return { ok: true };
 }
 
-export async function createRequest(contactId: number, f: FormData) {
+export async function createRequest(contactId: number, f: FormData): Promise<FormState> {
   try {
     await crmFetch("/requests", {
       method: "POST",
       body: { contact_id: contactId, ...requestFields(f), source: str(f, "source") },
     });
   } catch (e) {
-    redirect(`/admin/crm/prospects/${contactId}?erreur=${encodeURIComponent(formError(e).error ?? "")}`);
+    return formError(e);
   }
   revalidatePath(`/admin/crm/prospects/${contactId}`);
+  return { ok: true };
 }
 
-export async function changeStage(contactId: number, requestId: number, f: FormData): Promise<void> {
-  const stage = String(f.get("stage") ?? "");
-  const lost_reason = str(f, "lost_reason");
+/** A trip thought lost comes back: it is to be called again tomorrow. */
+export async function reopenRequest(requestId: number): Promise<FormState> {
   try {
-    await crmFetch(`/requests/${requestId}/stage`, { method: "POST", body: { stage, lost_reason } });
+    for (const stage of ["nouveau", "a_contacter"]) await crmFetch(`/requests/${requestId}/stage`, { method: "POST", body: { stage } });
   } catch (e) {
-    if (e instanceof CrmApiError && e.status === 422) {
-      redirect(`/admin/crm/prospects/${contactId}?erreur=${encodeURIComponent(e.message)}`);
-    }
-    throw e;
+    return formError(e);
   }
-  revalidatePath(`/admin/crm/prospects/${contactId}`);
-  redirect(`/admin/crm/prospects/${contactId}`);
+  return setFollowUp(requestId, 1);
 }
 
 /** Ticks a task off, or puts it back when "Fait" was a slip. */

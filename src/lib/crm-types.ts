@@ -28,7 +28,7 @@ export type Lang = "fr" | "en" | "es";
 /** A message written from the CRM. */
 export type LastMessage = { template: string; name: string; at: string };
 
-export type HistoryEntry = { id: number | string; action: string; by: string | null; at: string | null; from: string | null; to: string | null; label?: string | null; note?: string | null; /** A message sent from here, unfolded on demand. */ message?: string | null };
+export type HistoryEntry = { id: number | string; action: string; by: string | null; at: string | null; from: string | null; to: string | null; label?: string | null; note?: string | null; /** A message sent from here, unfolded on demand. */ message?: string | null; /** The trip it is about. */ about?: string | null };
 
 export type TravelRequest = {
   id: number;
@@ -47,6 +47,7 @@ export type TravelRequest = {
   /** Added with its quote, not asked through the site. */
   created_with_quote: boolean;
   allowed_next: { value: string; label: string }[];
+  created_at?: string;
   quotes?: QuoteSummary[]; // latest version first; only on a contact's own page
   last_message?: LastMessage | null;
 };
@@ -60,7 +61,7 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   requests: TravelRequest[];
   archived: boolean;
   /** Missing while an older CRM is still deployed. */
-  trip_files?: TripSummary[];
+  trip_files?: RecordTrip[];
 };
 
 export type Dashboard = {
@@ -304,7 +305,20 @@ export type PaymentValues = { amount_cents: number; received_on: string; method:
 
 export type TripPayment = PaymentValues & { id: number };
 
-export type TripDetail = TripSummary & {
+/** What has been written to the client about a trip. Missing while an older CRM is still deployed. */
+export type TripWritten = {
+  /** False once the client's record is archived. */
+  can_write?: boolean;
+  /** Back for a week, everything paid, and nobody has written yet. */
+  to_thank?: boolean;
+  last_message?: LastMessage | null;
+  /** When this person asked to be reminded. */
+  remind_on?: string | null;
+};
+
+export type RecordTrip = TripSummary & TripWritten;
+
+export type TripDetail = RecordTrip & {
   deposit_cents: number;
   /** Null when everything is due now. */
   balance_due_on: string | null;
@@ -316,13 +330,6 @@ export type TripDetail = TripSummary & {
   cancel: { by: "client" | "agence"; reason: string; on: string | null; refund_cents: number; refunded_on: string | null } | null;
   /** What the terms of sale keep if the client cancels today; no percent when it is a flat fee. */
   terms: { days: number | null; percent: number | null; fee_cents: number };
-  /** False once the client's record is archived. */
-  can_write?: boolean;
-  /** Back for a week, everything paid, and nobody has written yet. */
-  to_thank?: boolean;
-  last_message?: LastMessage | null;
-  /** When this person asked to be reminded. */
-  remind_on?: string | null;
   history: { id: number | string; label: string; message?: string | null; at: string | null; by: string | null }[];
 };
 
@@ -357,6 +364,7 @@ export type ComposeContext = {
   contact: { id: number; name: string; first_name: string; email: string | null; phone: string | null; whatsapp: string | null; language: Lang };
   quote_id: number | null;
   trip_file_id: number | null;
+  request_id?: number | null;
   subject: string | null;
   best: string | null;
   templates: { key: string; name: string; texts: Record<Lang, { subject: string; message: string }>; sent_at: string | null }[];

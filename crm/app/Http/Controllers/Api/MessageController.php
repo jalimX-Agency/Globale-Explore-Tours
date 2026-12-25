@@ -24,26 +24,29 @@ class MessageController extends Controller
 {
     private const SENT = ['email' => 'Email envoyé', 'whatsapp' => 'WhatsApp envoyé'];
 
-    /** @return array{0: Quote|null, 1: TripFile|null} de quoi parle le message */
+    /** @return array{0: Quote|null, 1: TripFile|null, 2: TravelRequest|null} de quoi parle le message */
     private static function about(Request $request, Contact $contact): array
     {
         $quotes = fn () => Quote::query()->whereHas('travelRequest', fn ($r) => $r->where('contact_id', $contact->id));
         if ($id = $request->integer('trip_file_id')) {
-            return [null, $contact->tripFiles()->findOrFail($id)];
+            return [null, $contact->tripFiles()->findOrFail($id), null];
         }
         if ($id = $request->integer('quote_id')) {
-            return [$quotes()->findOrFail($id), null];
+            return [$quotes()->findOrFail($id), null, null];
+        }
+        if ($id = $request->integer('request_id')) {
+            return [null, null, $contact->travelRequests()->findOrFail($id)];
         }
 
-        return [null, null];
+        return [null, null, null];
     }
 
     public function compose(Request $request, Contact $contact)
     {
         $this->authorize('update', $contact);
         abort_if($contact->archived_at !== null, 422, 'Cette fiche est archivée : restaurez-la d\'abord.');
-        [$quote, $trip] = self::about($request, $contact);
-        if (! $quote && ! $trip) {
+        [$quote, $trip, $asked] = self::about($request, $contact);
+        if (! $quote && ! $trip && ! $asked) {
             // Ouvert depuis la fiche : le devis qui attend une réponse, sinon le dernier voyage.
             $quote = Quote::query()->pending()->latestVersion()->whereHas('travelRequest', fn ($r) => $r->where('contact_id', $contact->id))->latest('id')->first();
             $trip = $quote ? null : $contact->tripFiles()->where('status', '!=', TripFileStatus::Cancelled)->latest('id')->first();
@@ -55,19 +58,20 @@ class MessageController extends Controller
             default => [],
         };
         $sent = Exchange::query()->whereMorphedTo('exchangeable', $contact)->whereNotNull('template')
-            ->when($trip, fn ($q) => $q->where('trip_file_id', $trip->id))->when($quote, fn ($q) => $q->where('travel_request_id', $quote->travel_request_id))
+            ->when($trip, fn ($q) => $q->where('trip_file_id', $trip->id))->when($quote ?? $asked, fn ($q) => $q->where('travel_request_id', $quote?->travel_request_id ?? $asked->id))
             ->oldest('id')->get()->keyBy('template');
 
         return [
             'contact' => $contact->only(['id', 'email', 'phone', 'whatsapp', 'language']) + ['name' => Notices::name($contact), 'first_name' => EmailTemplates::firstName($contact)],
             'quote_id' => $quote?->id,
             'trip_file_id' => $trip?->id,
-            'subject' => $quote?->destination ?? $trip?->circuit,
+            'request_id' => $asked?->id,
+            'subject' => $quote?->destination ?? $trip?->circuit ?? $asked?->destination,
             'best' => array_key_first($values),
             'templates' => collect(EmailTemplates::filled($values))->map(fn ($texts, $key) => [
                 'key' => $key, 'name' => EmailTemplates::ALL[$key][0], 'texts' => $texts, 'sent_at' => $sent->get($key)?->occurred_at->toIso8601String(),
             ])->values(),
-            'reminders' => self::reminders($quote, self::openRequest($contact, $quote, $trip) !== null, $trip !== null),
+            'reminders' => self::reminders($quote, self::openRequest($contact, $quote, $trip, $asked) !== null, $trip !== null),
         ];
     }
 
@@ -98,11 +102,12 @@ class MessageController extends Controller
     }
 
     /** La demande ouverte dont parle le message : sa date de relance est le rappel. */
-    private static function openRequest(Contact $contact, ?Quote $quote, ?TripFile $trip): ?TravelRequest
+    private static function openRequest(Contact $contact, ?Quote $quote, ?TripFile $trip, ?TravelRequest $asked = null): ?TravelRequest
     {
         $request = match (true) {
             $quote !== null => $quote->travelRequest,
             $trip !== null => null,
+            $asked !== null => $asked,
             default => $contact->travelRequests()->whereNotIn('stage', [RequestStage::Won, RequestStage::Lost])->orderByRaw('next_follow_up_at is null, next_follow_up_at')->first(),
         };
 
@@ -141,23 +146,24 @@ class MessageController extends Controller
             'message' => ['required', 'string', 'max:6000'],
             'remind_on' => ['nullable', 'date_format:Y-m-d', 'after:today'],
         ]);
-        [$quote, $trip] = self::about($request, $contact);
+        [$quote, $trip, $asked] = self::about($request, $contact);
 
-        DB::transaction(function () use ($data, $contact, $quote, $trip, $request) {
+        DB::transaction(function () use ($data, $contact, $quote, $trip, $asked, $request) {
             $known = Exchange::query()->where('uid', $data['uid'])->exists();
             if ($known) {
                 return;
             }
-            $open = self::openRequest($contact, $quote, $trip);
+            $open = self::openRequest($contact, $quote, $trip, $asked);
             Exchange::create([
                 'uid' => $data['uid'], 'channel' => $data['channel'], 'template' => $data['template'],
                 'subject' => self::SENT[$data['channel']].' : '.Exchange::templateName($data['template']),
                 'body' => ($data['channel'] === 'email' && filled($data['subject'] ?? null) ? "Objet : {$data['subject']}\n\n" : '').$data['message'],
                 'occurred_at' => now(), 'user_id' => $request->user()->id,
                 'exchangeable_type' => $contact->getMorphClass(), 'exchangeable_id' => $contact->id,
-                'travel_request_id' => $quote?->travel_request_id ?? $open?->id, 'trip_file_id' => $trip?->id,
+                'travel_request_id' => $quote?->travel_request_id ?? $asked?->id ?? $open?->id, 'trip_file_id' => $trip?->id,
             ]);
             $contact->forceFill(['last_activity_at' => now()])->save();
+            $open?->touched(RequestStage::ToContact);
             self::remind($contact, $open, $trip, $data['remind_on'] ?? null, $data['template'], $request->user()->id);
         });
 

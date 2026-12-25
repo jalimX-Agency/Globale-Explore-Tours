@@ -42,6 +42,17 @@ class TripFileController extends Controller
         ];
     }
 
+    /** Où en est la conversation avec le client sur ce voyage. */
+    public static function written(TripFile $f, bool $canWrite): array
+    {
+        return [
+            'can_write' => $canWrite,
+            'to_thank' => TripFile::query()->whereKey($f->id)->toThank()->exists(),
+            'last_message' => $f->messages()->whereNotNull('template')->latest('id')->first()?->brief(),
+            'remind_on' => Task::query()->whereMorphedTo('taskable', $f)->where('origin', 'automatique')->where('status', 'a_faire')->where('owner_id', auth()->id())->first()?->due_at?->toDateString(),
+        ];
+    }
+
     private static function payload(TripFile $f): array
     {
         $f->loadMissing(['contact', 'quote', 'owner', 'travelers', 'payments']);
@@ -60,10 +71,7 @@ class TripFileController extends Controller
                 'refund_cents' => $f->refund_cents, 'refunded_on' => $f->refunded_on?->toDateString(),
             ],
             'terms' => $f->cancellationTerms(),
-            'can_write' => $c->archived_at === null,
-            'to_thank' => TripFile::query()->whereKey($f->id)->toThank()->exists(),
-            'last_message' => $f->messages()->whereNotNull('template')->latest('id')->first()?->brief(),
-            'remind_on' => Task::query()->whereMorphedTo('taskable', $f)->where('origin', 'automatique')->where('status', 'a_faire')->where('owner_id', auth()->id())->first()?->due_at?->toDateString(),
+            ...self::written($f, $c->archived_at === null),
             'history' => self::history($f),
         ];
     }

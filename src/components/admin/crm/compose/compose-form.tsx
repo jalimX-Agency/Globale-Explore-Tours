@@ -38,10 +38,10 @@ export type Draft = Text & { uid: string; remind: string; touched: boolean; old:
 
 /** One draft per client and per quote or trip. */
 export const draftPrefix = (contactId: number) => `message:${contactId}|`;
-const draftKey = (c: Compose) => draftPrefix(c.contact.id) + (c.quote_id ? `q${c.quote_id}` : c.trip_file_id ? `t${c.trip_file_id}` : "");
+const draftKey = (c: Compose) => draftPrefix(c.contact.id) + (c.quote_id ? `q${c.quote_id}` : c.trip_file_id ? `t${c.trip_file_id}` : c.request_id ? `r${c.request_id}` : "");
 export function aboutOf(key: string): About {
   const [kind, id] = [key.split("|")[1]?.[0], Number(key.split("|")[1]?.slice(1))];
-  return kind === "q" ? { quote_id: id } : kind === "t" ? { trip_file_id: id } : {};
+  return kind === "q" ? { quote_id: id } : kind === "t" ? { trip_file_id: id } : kind === "r" ? { request_id: id } : {};
 }
 
 function readDraft(key: string): Draft | null {
@@ -90,11 +90,11 @@ export function ComposeForm({ name, ...props }: Props & { name: string }) {
   const [loaded, setLoaded] = useState<{ compose?: Compose; error?: string } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const { contactId } = props;
-  const { quote_id, trip_file_id } = props.about;
+  const { quote_id, trip_file_id, request_id } = props.about;
 
   useEffect(() => {
     let gone = false;
-    openCompose(contactId, { quote_id, trip_file_id }).then(
+    openCompose(contactId, { quote_id, trip_file_id, request_id }).then(
       (r) => !gone && setLoaded(r),
       (e) => {
         unstable_rethrow(e);
@@ -102,7 +102,7 @@ export function ComposeForm({ name, ...props }: Props & { name: string }) {
       },
     );
     return () => { gone = true; };
-  }, [contactId, quote_id, trip_file_id, attempt]);
+  }, [contactId, quote_id, trip_file_id, request_id, attempt]);
 
   return (
     <>

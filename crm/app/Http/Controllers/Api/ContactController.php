@@ -171,7 +171,7 @@ class ContactController extends Controller
                 'quotes' => $r->quotes->map(fn (Quote $q) => QuoteController::summary($q))->values(),
                 'last_message' => $written->get($r->id)?->brief(),
             ])->values(),
-            'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f))->values(),
+            'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f) + TripFileController::written($f, $contact->archived_at === null))->values(),
             'history' => self::history($contact),
         ];
     }
@@ -200,11 +200,22 @@ class ContactController extends Controller
                     ->whereIn('subject_id', $contact->travelRequests->flatMap->quotes->pluck('id')))
                 ->orWhere(fn ($w) => $w->where('subject_type', (new TripFile)->getMorphClass())->whereIn('action', $tripActions)
                     ->whereIn('subject_id', $contact->tripFiles->pluck('id'))))
-            ->latest('id')->limit(20)->get();
+            ->latest('id')->limit(60)->get();
         $names = User::query()->whereIn('id', $logs->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 
-        $exchanges = Exchange::query()->whereMorphedTo('exchangeable', $contact)->latest('id')->limit(20)->get();
+        $exchanges = Exchange::query()->whereMorphedTo('exchangeable', $contact)->latest('id')->limit(60)->get();
         $names = $names->union(User::query()->whereIn('id', $exchanges->pluck('user_id')->filter())->pluck('name', 'id'));
+
+        // De quel voyage parle chaque ligne : un client en a souvent plusieurs.
+        $trips = $contact->travelRequests->pluck('destination', 'id');
+        $ofQuote = $contact->travelRequests->flatMap->quotes->pluck('travel_request_id', 'id');
+        $files = $contact->tripFiles->pluck('circuit', 'id');
+        $about = fn (ActivityLog $l) => match ($l->subject_type) {
+            $requestType => $trips[$l->subject_id] ?? null,
+            (new Quote)->getMorphClass() => $trips[$ofQuote[$l->subject_id] ?? 0] ?? null,
+            (new TripFile)->getMorphClass() => $files[$l->subject_id] ?? null,
+            default => null,
+        };
 
         $notes = $exchanges->map(fn (Exchange $e) => [
             'id' => 'e'.$e->id,
@@ -216,6 +227,7 @@ class ContactController extends Controller
             'label' => $e->subject,
             'note' => $e->template ? null : $e->body,
             'message' => $e->template ? $e->body : null,
+            'about' => $files[$e->trip_file_id ?? 0] ?? $trips[$e->travel_request_id ?? 0] ?? null,
         ])->toBase();
 
         return $logs->toBase()->map(fn (ActivityLog $l) => [
@@ -227,7 +239,8 @@ class ContactController extends Controller
             'to' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->after['stage'] ?? '')?->label() : null,
             'label' => isset($quoteLabels[$l->action]) ? sprintf($quoteLabels[$l->action], $l->after['name'] ?? '') : TripFileController::label($l),
             'note' => $l->action === 'trip.cancelled' ? null : ($l->after['reason'] ?? null),
-        ])->concat($notes)->sortByDesc(fn ($h) => strtotime($h['at'] ?? '') ?: 0)->take(20)->values()->all();
+            'about' => $about($l),
+        ])->concat($notes)->sortByDesc(fn ($h) => strtotime($h['at'] ?? '') ?: 0)->take(80)->values()->all();
     }
 
     /** « Que s'est-il passé ? » : le compte rendu et la prochaine relance, en une fois. */
@@ -243,8 +256,8 @@ class ContactController extends Controller
         ]);
         $outcome = $data['outcome'] ?? (filled($data['body'] ?? null) ? 'note' : null);
         $next = $data['next_follow_up_at'] ?? null;
-        $travelRequest = $next ? $contact->travelRequests()->find($data['request_id'] ?? 0) : null;
-        if (! $outcome && ! $travelRequest) {
+        $travelRequest = $contact->travelRequests()->find($data['request_id'] ?? 0);
+        if (! $outcome && ! ($next && $travelRequest)) {
             return response()->json(['message' => 'Choisissez un résultat, écrivez une note ou une date de relance.'], 422);
         }
         if ($travelRequest) {
@@ -257,10 +270,16 @@ class ContactController extends Controller
                 Exchange::create([
                     'channel' => $channel, 'subject' => $label, 'body' => $data['body'] ?? null, 'occurred_at' => now(),
                     'exchangeable_type' => $contact->getMorphClass(), 'exchangeable_id' => $contact->id, 'user_id' => $request->user()->id,
+                    'travel_request_id' => $travelRequest?->id,
                 ]);
+                match ($outcome) {
+                    'abouti' => $travelRequest?->touched(RequestStage::InDiscussion),
+                    'sans_reponse', 'message' => $travelRequest?->touched(RequestStage::ToContact),
+                    default => null,
+                };
                 $contact->forceFill(['last_activity_at' => now()])->save();
             }
-            if ($travelRequest) {
+            if ($travelRequest && $next) {
                 $before = $travelRequest->only('next_follow_up_at');
                 $travelRequest->update(['next_follow_up_at' => $next]);
                 ActivityLog::record('request.updated', $travelRequest, $before, $travelRequest->only('next_follow_up_at'));

@@ -287,7 +287,7 @@ class ApiTest extends TestCase
         $history = $this->getJson("/api/contacts/{$c->id}")->assertOk()->json('history');
         $this->assertSame('request.stage', $history[0]['action']);
         $this->assertSame(['Nouveau', 'À contacter'], [$history[0]['from'], $history[0]['to']]);
-        $this->assertSame(['id', 'action', 'by', 'at', 'from', 'to', 'label', 'note'], array_keys($history[0]));
+        $this->assertSame(['id', 'action', 'by', 'at', 'from', 'to', 'label', 'note', 'about'], array_keys($history[0]));
         $this->assertSame([null, null], [$history[0]['label'], $history[0]['note']]);
     }
 

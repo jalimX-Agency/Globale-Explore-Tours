@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Mail, Pencil, Plus, Send } from "lucide-react";
@@ -101,7 +102,15 @@ export function TripPage({ initial }: { initial: TripDetail }) {
   const api = useTrip(initial);
   const { trip, apply, say } = api;
   const [open, setOpen] = useState<number | null>(null);
-  const [dialog, setDialog] = useState<TripDialog | null>(null);
+  // Sent here to note a payment: its window is already open.
+  const path = usePathname();
+  const paying = useSearchParams().has("paiement") && todoText(initial).action?.key === "pay";
+  const [dialog, setDialog] = useState<TripDialog | null>(paying ? { kind: "pay" } : null);
+
+  function closeDialog() {
+    setDialog(null);
+    if (paying) window.history.replaceState(null, "", path);
+  }
   const [refunding, setRefunding] = useState(false);
   const next = useRef<HTMLDivElement>(null);
   const focusBack = useRef<HTMLElement | null>(null);
@@ -257,7 +266,7 @@ export function TripPage({ initial }: { initial: TripDetail }) {
         </div>
       )}
 
-      <TripDialogs api={api} dialog={dialog} onClose={() => setDialog(null)} onDone={saved} finalFocus={focusBack} />
+      <TripDialogs api={api} dialog={dialog} onClose={closeDialog} onDone={saved} finalFocus={focusBack} />
       {composer}
     </div>
   );

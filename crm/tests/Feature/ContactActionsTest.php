@@ -121,4 +121,34 @@ class ContactActionsTest extends TestCase
         $this->assertSame(['Pas de réponse', 'Rappeler après 18 h'], [$entry['label'], $entry['note']]);
         $this->postJson("/api/contacts/{$c->id}/exchanges", [])->assertStatus(422);
     }
+
+    public function test_a_note_belongs_to_its_trip_and_moves_it_forward_but_never_back(): void
+    {
+        $this->actAs(Role::Direction);
+        $c = $this->prospect('Martin', 1);
+        $first = $c->travelRequests()->first();
+        $first->update(['stage' => 'nouveau', 'destination' => 'Japon']);
+        $other = TravelRequest::create(['contact_id' => $c->id, 'destination' => 'Kenya', 'stage' => 'nouveau']);
+        $url = "/api/contacts/{$c->id}/exchanges";
+
+        $this->postJson($url, ['outcome' => 'note', 'body' => 'x', 'request_id' => $first->id])->assertNoContent();
+        $this->assertSame('nouveau', $first->fresh()->stage->value);
+        $this->postJson($url, ['outcome' => 'sans_reponse', 'request_id' => $first->id])->assertNoContent();
+        $this->assertSame('a_contacter', $first->fresh()->stage->value);
+        $this->postJson($url, ['outcome' => 'abouti', 'request_id' => $first->id])->assertNoContent();
+        $this->postJson($url, ['outcome' => 'sans_reponse', 'request_id' => $first->id])->assertNoContent();
+        $this->assertSame(['en_discussion', 'nouveau'], [$first->fresh()->stage->value, $other->fresh()->stage->value]);
+        $this->assertTrue($first->fresh()->next_follow_up_at->isFuture()); // sans date choisie, le rappel ne change pas
+
+        $this->postJson("/api/requests/{$other->id}/stage", ['stage' => 'perdu', 'lost_reason' => 'Prix'])->assertOk();
+        $history = collect($this->getJson("/api/contacts/{$c->id}")->json('history'));
+        $this->assertSame(['Japon'], $history->where('action', 'exchange')->pluck('about')->unique()->values()->all());
+        $lost = $history->firstWhere('to', 'Perdu');
+        $this->assertSame(['Kenya', 'Prix'], [$lost['about'], $lost['note']]);
+
+        // Une note sur le voyage d'un autre client ne s'y attache pas.
+        $stranger = $this->prospect('Autre', 1)->travelRequests()->first();
+        $this->postJson($url, ['outcome' => 'abouti', 'request_id' => $stranger->id])->assertNoContent();
+        $this->assertDatabaseMissing('exchanges', ['travel_request_id' => $stranger->id]);
+    }
 }

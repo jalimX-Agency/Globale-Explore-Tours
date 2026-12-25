@@ -93,6 +93,14 @@ class TravelRequest extends Model
         }
     }
 
+    /** On a parlé ou écrit au client : l'étape suit toute seule, sans jamais reculer. */
+    public function touched(RequestStage $to): void
+    {
+        if ($this->stage->isActive()) {
+            $this->advanceTo($to);
+        }
+    }
+
     /** Le dossier de cette vente est supprimé : le voyage revient en discussion, avec une relance demain (RG8). */
     public function reopenAfterSale(RequestStage $to): void
     {

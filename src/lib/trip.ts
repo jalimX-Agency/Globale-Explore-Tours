@@ -1,6 +1,6 @@
 // How a trip file is worded. What there is to do, and its state, are decided by the CRM
 // (crm/app/Models/TripFile.php): nothing here computes them again.
-import { daysUntil, frDate, type PaymentMethod, type TripDetail, type TripStatus, type TripSummary } from "@/lib/crm-types";
+import { daysUntil, frDate, type PaymentMethod, type RecordTrip, type TripStatus, type TripSummary } from "@/lib/crm-types";
 import { frDay, today } from "@/lib/quote";
 
 export const TRIP_STATUS: Record<TripStatus, { label: string; tone: "neutral" | "info" | "money" | "warn" | "problem" }> = {
@@ -88,7 +88,7 @@ export function todoText(t: TripSummary): { title: string; detail: string; actio
 export const travelerName = (p: { first_name: string | null; last_name: string | null }) => [p.first_name, p.last_name].filter(Boolean).join(" ");
 
 /** What to write to the client at this step, and whether they were already asked and are left time to answer. */
-export function stepMessage(t: TripDetail): { template: string; label: string; title?: string; detail?: string; waiting: boolean } | null {
+export function stepMessage(t: RecordTrip): { template: string; label: string; title?: string; detail?: string; waiting: boolean } | null {
   if (!t.can_write) return null;
   if (t.to_thank) {
     return {

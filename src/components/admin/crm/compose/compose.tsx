@@ -3,7 +3,6 @@
 import { createContext, useContext, useRef, useState } from "react";
 import { unstable_rethrow, usePathname, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { Mail } from "lucide-react";
 import type { TripDetail } from "@/lib/crm-types";
 import { keep, recall, useKept } from "@/lib/session-store";
 import { sendMessage, type About } from "@/app/admin/(crm)/crm/messages-actions";
@@ -159,11 +158,6 @@ export function useCompose(): ComposeApi {
   const api = useContext(Composer);
   if (!api) throw new Error("useCompose needs a ComposeProvider above it");
   return api;
-}
-
-export function WriteButton({ about, template, children = "Écrire", ...props }: { about?: About; template?: string } & React.ComponentProps<typeof Button>) {
-  const { write } = useCompose();
-  return <Button variant="outline" {...props} onClick={() => write(about, template)}><Mail aria-hidden />{children}</Button>;
 }
 
 export function DraftNote({ api, className }: { api: ComposeApi; className?: string }) {

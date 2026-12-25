@@ -44,10 +44,10 @@ function fields(from = "", client?: QuoteClient): Fields {
   };
 }
 
-function Steps({ pending, start, onCancel }: { pending: boolean; start: (work: () => Promise<void>) => void; onCancel: () => void }) {
-  const [step, setStep] = useState<Step>({ at: "client" });
+function Steps({ pending, start, onCancel, known }: { pending: boolean; start: (work: () => Promise<void>) => void; onCancel: () => void; /** Opened from this client's record. */ known?: QuoteClient }) {
+  const [step, setStep] = useState<Step>(known ? { at: "known", client: known } : { at: "client" });
   const [search, setSearch] = useState("");
-  const [v, setV] = useState<Fields>(() => fields());
+  const [v, setV] = useState<Fields>(() => fields("", known));
   const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
@@ -134,14 +134,14 @@ function Steps({ pending, start, onCancel }: { pending: boolean; start: (work: (
 
   return (
     <form ref={form} noValidate onSubmit={submit} className="contents">
-      <DialogTitle className="pr-10">{client ? "Quel voyage ?" : "Nouveau client"}</DialogTitle>
+      <DialogTitle className="pr-10">{known ? "Vendu sans devis" : client ? "Quel voyage ?" : "Nouveau client"}</DialogTitle>
       {client ? (
         <div className="flex items-center justify-between gap-3 rounded-lg bg-sunken px-3 py-2.5">
           <p className="min-w-0">
             <span className="block truncate font-medium">{client.name}</span>
             {client.reach && <span className="block truncate text-[13px] text-muted-foreground">{client.reach}</span>}
           </p>
-          <Button variant="link" disabled={pending} onClick={() => go({ at: "client" })}>Changer</Button>
+          {!known && <Button variant="link" disabled={pending} onClick={() => go({ at: "client" })}>Changer</Button>}
         </div>
       ) : (
         <>
@@ -183,8 +183,8 @@ function Steps({ pending, start, onCancel }: { pending: boolean; start: (work: (
       </div>
       <Problem>{duplicate && error ? `${error.replace(/\.$/, "")} (${duplicate.name}).` : error}</Problem>
       <DialogFooter>
-        <Button variant="ghost" className="sm:mr-auto" disabled={pending} onClick={() => go({ at: "client" })}>Retour</Button>
-        <Button variant="outline" className="max-sm:hidden" disabled={pending} onClick={onCancel}>Annuler</Button>
+        {!known && <Button variant="ghost" className="sm:mr-auto" disabled={pending} onClick={() => go({ at: "client" })}>Retour</Button>}
+        <Button variant="outline" className={cn(!known && "max-sm:hidden")} disabled={pending} onClick={onCancel}>Annuler</Button>
         {duplicate?.archived
           ? <Link href={`/admin/crm/prospects/${duplicate.id}`} className={cn(buttonVariants({ variant: "accent" }), "max-sm:h-11")}>Ouvrir la fiche archivée</Link>
           : <Button type="submit" variant="accent" disabled={pending}>{pending ? "Création…" : duplicate ? "Utiliser sa fiche" : "Créer le dossier"}</Button>}
@@ -211,5 +211,18 @@ export function NewTripButton({ className }: { className?: string }) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** From a client's record: this trip was sold, and no quote was made here. */
+export function SoldTripDialog({ client, open, onClose, opener }: { client: QuoteClient; open: boolean; onClose: () => void; opener: React.RefObject<HTMLElement | null> }) {
+  const [pending, start] = useTransition();
+  const close = () => !pending && onClose();
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
+      <DialogContent finalFocus={opener} className={cn(phoneSheet, TOUCH, "max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-lg")}>
+        <Steps pending={pending} start={start} onCancel={close} known={client} />
+      </DialogContent>
+    </Dialog>
   );
 }
