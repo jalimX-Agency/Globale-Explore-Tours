@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Check, FileText, Pencil, Plus } from "lucide-react";
-import { daysUntil, euros, frDate, type QuoteSummary } from "@/lib/crm-types";
+import { Check, FileText, Mail, Pencil, Plus, Send } from "lucide-react";
+import { daysUntil, euros, frDate, type LastMessage, type QuoteSummary } from "@/lib/crm-types";
 import { acceptQuote, openQuote, refuseQuote } from "@/app/admin/(crm)/crm/devis/actions";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/admin/ui/dialog";
 import { phoneSheet } from "@/components/admin/ui/sheet-class";
+import { useCompose } from "@/components/admin/crm/compose/compose";
 import { LostReason } from "@/components/admin/crm/lost-reason";
 import { cn } from "@/lib/utils";
 import { Problem, QuoteChip, VersionDialog } from "./quote-parts";
@@ -30,7 +31,11 @@ function situation(q: QuoteSummary): string {
 }
 
 /** The quote of a request, where the request is read: its state, and the one thing to do next. */
-export function QuoteBlock({ requestId, quotes, open, lost, hasTrip }: { requestId: number; quotes: QuoteSummary[]; open: boolean; lost: boolean; hasTrip: boolean }) {
+export function QuoteBlock({ requestId, quotes, open, lost, hasTrip, due = false, last, canWrite = false }: { requestId: number; quotes: QuoteSummary[]; open: boolean; lost: boolean; hasTrip: boolean;
+  /** The follow-up planned for this request has come. */
+  due?: boolean; last?: LastMessage | null; canWrite?: boolean;
+}) {
+  const { write } = useCompose();
   const [dialog, setDialog] = useState<"accept" | "refuse" | "version" | null>(null);
   const { run, pending, error, setError } = useQuoteAction();
   const [q, ...older] = quotes;
@@ -60,6 +65,9 @@ export function QuoteBlock({ requestId, quotes, open, lost, hasTrip }: { request
   }
 
   const { schedule } = q;
+  const chased = last && q.sent_at && Date.parse(last.at) >= Date.parse(q.sent_at) ? last : null;
+  // Left without an answer until its follow-up day: writing comes before hoping.
+  const chase = canWrite && (due || (daysUntil(q.valid_until) === 0 && !(chased && daysUntil(chased.at) === 0)));
   const reason = q.status === "refuse" ? "Proposer autre chose" : q.status === "expire" ? "Préparer une nouvelle version" : "Modifier";
   const view = (label: string) => (
     <Link href={href(q)} className={cn(buttonVariants({ variant: "outline" }), "max-lg:h-11")}>
@@ -85,6 +93,7 @@ export function QuoteBlock({ requestId, quotes, open, lost, hasTrip }: { request
             <QuoteChip status={q.status} />
           </p>
           <p className="mt-1 text-[13px] text-muted-foreground tabular-nums">{situation(q)}</p>
+          {chased && ["envoye", "expire"].includes(q.status) && <p className="text-[13px] text-muted-foreground tabular-nums">Relancé {when(chased.at)}</p>}
         </div>
         {q.status === "brouillon" && q.total_cents === 0
           ? <p className="text-sm text-muted-foreground">Prix à saisir</p>
@@ -107,19 +116,26 @@ export function QuoteBlock({ requestId, quotes, open, lost, hasTrip }: { request
         ) : view("Voir le devis"))}
         {q.status === "envoye" && (
           <>
+            {open && chase && (
+              <Button variant="accent" className="max-lg:h-11 max-sm:w-full" onClick={() => write({ quote_id: q.id }, "relance")}>
+                <Send aria-hidden />
+                Relancer le client
+              </Button>
+            )}
             {!lost && (
-              <Button variant="accent" className="max-lg:h-11 max-sm:w-full" onClick={() => setDialog("accept")}>
+              <Button variant={open && chase ? "outline" : "accent"} className="max-lg:h-11 max-sm:w-full" onClick={() => setDialog("accept")}>
                 <Check aria-hidden />
                 Le client accepte
               </Button>
             )}
+            {open && canWrite && !chase && <Button variant="outline" className="max-lg:h-11" onClick={() => write({ quote_id: q.id }, "relance")}><Mail aria-hidden />Relancer</Button>}
             {view("Voir")}
             {change}
             {open && <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive max-lg:h-11" onClick={() => setDialog("refuse")}>Refusé</Button>}
           </>
         )}
         {q.status === "refuse" && <>{view("Voir le devis")}{change}</>}
-        {q.status === "expire" && <>{change}{view("Voir le devis")}</>}
+        {q.status === "expire" && <>{change}{open && canWrite && <Button variant="outline" className="max-lg:h-11" onClick={() => write({ quote_id: q.id }, "libre")}><Mail aria-hidden />Écrire</Button>}{view("Voir le devis")}</>}
         {q.status === "accepte" && view("Voir le devis")}
       </div>
 

@@ -18,4 +18,14 @@ class Task extends Model
     {
         return $this->morphTo();
     }
+
+    /** La page dont parle la tâche, quand elle en a une. */
+    public function link(): ?array
+    {
+        return match (true) {
+            $this->taskable instanceof TripFile => ['type' => 'trip', 'id' => $this->taskable_id],
+            $this->taskable instanceof Contact => ['type' => 'contact', 'id' => $this->taskable_id],
+            default => null,
+        };
+    }
 }

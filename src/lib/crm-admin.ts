@@ -3,7 +3,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { crmFetch } from "@/lib/crm";
-import type { InboxCounts } from "@/lib/crm-types";
+import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 
 export async function assertSiteAdmin() {
   const session = await getServerSession(authOptions);
@@ -17,6 +17,11 @@ export async function redirectApporteurs() {
 /** The menu badges. A decoration: any failure means no badge, never a broken page. */
 export function inboxCounts(): Promise<InboxCounts | null> {
   return crmFetch<InboxCounts>("/inbox-counts").catch(() => null);
+}
+
+/** The bell. Same rule: without an answer, it simply shows nothing. */
+export function loadNotices(): Promise<NoticeList | null> {
+  return crmFetch<NoticeList>("/notifications").catch(() => null);
 }
 
 /** A CRM that is down must show as a notice on the page, not as a crash. */

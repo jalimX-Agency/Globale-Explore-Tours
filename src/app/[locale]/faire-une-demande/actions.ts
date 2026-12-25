@@ -2,7 +2,7 @@
 
 import { randomUUID } from "crypto";
 import { after } from "next/server";
-import { flushToCrm, QUEUE_PREFIX, requestPayload, sendToCrm } from "@/lib/crm-intake";
+import { acknowledged, flushToCrm, QUEUE_PREFIX, requestPayload, sendToCrm } from "@/lib/crm-intake";
 import { db } from "@/lib/db";
 import { sendBookingRequestConfirmation, sendBookingNotificationToAdmin } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -40,12 +40,14 @@ export async function submitBooking(raw: BookingServerValues, honeypot: string) 
     language: values.language,
   };
 
+  const tourName = tour ? pick(values.language, tour.name, tour.nameEn, tour.nameEs) : undefined;
   // Kept in the CRM; here only if it could not be reached.
   const id = `${QUEUE_PREFIX}${randomUUID()}`;
-  if (await sendToCrm("requests", requestPayload(id, request, tour?.name))) after(() => flushToCrm());
+  const payload = requestPayload(id, request, tour?.name, { tourLabel: tourName });
+  const crm = await sendToCrm("requests", payload);
+  if (crm) after(() => flushToCrm());
   else await db.booking.create({ data: { ...request, id, tourId: tour?.id } });
 
-  const tourName = tour ? pick(values.language, tour.name, tour.nameEn, tour.nameEs) : undefined;
   const preferredDateLabel = preferredDate?.toLocaleDateString(values.language);
 
   // Notification emails are best-effort — a failed send must never make the customer think
@@ -58,8 +60,12 @@ export async function submitBooking(raw: BookingServerValues, honeypot: string) 
       preferredDate: preferredDateLabel,
       guests: values.guests,
       language: values.language,
+      text: crm?.acknowledgment,
+    }).then((sent) => {
+      if (sent && crm) after(() => acknowledged(payload.uid, sent));
     }),
     sendBookingNotificationToAdmin({
+      alsoTo: crm?.notify,
       firstName: values.firstName,
       lastName: values.lastName,
       email: values.email,

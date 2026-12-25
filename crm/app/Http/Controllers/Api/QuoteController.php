@@ -12,6 +12,7 @@ use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\QuoteLine;
 use App\Models\TravelRequest;
+use App\Services\EmailTemplates;
 use App\Services\QuotePdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -57,10 +58,12 @@ class QuoteController extends Controller
             'lines' => $q->lines->map(fn (QuoteLine $l) => $l->only(['label', 'quantity', 'unit_price_cents', 'vat_rate']))->values(),
             'client_name' => $draft ? $contact->fullName() : $q->client_name,
             'client_details' => $draft ? $contact->printedDetails() : $q->client_address,
-            'contact' => ['id' => $contact->id, 'civility' => $contact->civility, 'last_name' => $contact->last_name, 'name' => $contact->fullName(), 'email' => $contact->email, 'phone' => $contact->phone, 'address' => $contact->address, 'country' => $contact->country],
+            'contact' => ['id' => $contact->id, 'civility' => $contact->civility, 'last_name' => $contact->last_name, 'name' => $contact->fullName(), 'email' => $contact->email, 'phone' => $contact->phone, 'address' => $contact->address, 'country' => $contact->country, 'language' => $contact->language],
             'request' => ['id' => $request->id, 'stage' => $request->stage->value, 'open' => $request->stage->isActive(), 'goes_with_draft' => $draft && $request->goesWithDraft()],
             'has_bank_details' => filled(config('agency.iban')),
             'filename' => QuotePdf::filename($q),
+            // Le texte proposé pour l'envoyer, dans la langue du client.
+            'mail' => $draft ? EmailTemplates::filled(['devis' => EmailTemplates::quoteValues($q)])['devis'][$contact->language] ?? null : null,
         ];
     }
 
@@ -363,6 +366,7 @@ class QuoteController extends Controller
                 if ($to = $data['to'] ?? null) {
                     Exchange::create([
                         'channel' => 'email', 'subject' => 'Devis '.self::name($quote).' envoyé à '.$to, 'body' => $data['message'] ?? null, 'occurred_at' => now(),
+                        'template' => 'devis', 'travel_request_id' => $quote->travel_request_id,
                         'exchangeable_type' => $contact->getMorphClass(), 'exchangeable_id' => $contact->id, 'user_id' => $request->user()->id,
                     ]);
                 }

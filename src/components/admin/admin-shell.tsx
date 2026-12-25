@@ -25,9 +25,11 @@ import {
   ChevronDown,
   Menu,
   X,
+  PenLine,
 } from "lucide-react";
-import type { InboxCounts } from "@/lib/crm-types";
+import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
+import { NoticeBell } from "@/components/admin/notices/notice-bell";
 import { Button } from "@/components/admin/ui/button";
 
 const SIDEBAR_COLLAPSED_COOKIE = "admin-sidebar-collapsed";
@@ -56,6 +58,9 @@ const SITE_INBOX_ITEMS: NavItem[] = [
   { href: "/admin/crm/demandes", label: "Demandes", icon: CalendarCheck, exact: false, count: "requests" },
   { href: "/admin/crm/messages", label: "Messages", icon: Mail, exact: false, count: "messages" },
 ];
+
+// The administrators' own settings.
+const SETTINGS_ITEMS: NavItem[] = [{ href: "/admin/crm/modeles", label: "Modèles d'emails", icon: PenLine, exact: false }];
 
 type NavItem = {
   href: string;
@@ -140,7 +145,7 @@ function SiteGroup({ collapsed, pathname, alwaysOpen }: { collapsed: boolean; pa
         aria-controls="site-nav-group"
         disabled={alwaysOpen}
         onClick={() => setManual(!open)}
-        className="flex h-7 w-full items-center gap-1.5 rounded-md px-2.5 text-[11px] font-medium tracking-wider text-white/40 uppercase hover:text-white/70 disabled:cursor-default disabled:hover:text-white/40"
+        className="flex h-7 w-full items-center max-lg:h-11 gap-1.5 rounded-md px-2.5 text-[11px] font-medium tracking-wider text-white/40 uppercase hover:text-white/70 disabled:cursor-default disabled:hover:text-white/40"
       >
         <span className="flex-1 text-left">Site web public</span>
         {!alwaysOpen && <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden />}
@@ -163,6 +168,8 @@ export function AdminShell({
   canCrm = false,
   roleLabel = "Administrateur",
   inbox,
+  notices,
+  mailbox = null,
   children,
 }: {
   userEmail: string;
@@ -174,6 +181,10 @@ export function AdminShell({
   roleLabel?: string;
   /** New requests and unread messages, still loading when the page is sent. */
   inbox?: Promise<InboxCounts | null>;
+  /** The bell's list, still loading too. */
+  notices?: Promise<NoticeList | null>;
+  /** Where this person can be written to. */
+  mailbox?: string | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -195,6 +206,8 @@ export function AdminShell({
     });
   }
 
+  const bell = (className?: string) => notices && <NoticeBell notices={notices} mailbox={mailbox} admin={canSite} compact={compact} className={className} />;
+
   return (
     <div className="flex min-h-screen flex-col bg-background lg:flex-row">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 lg:hidden">
@@ -209,7 +222,8 @@ export function AdminShell({
           <Menu className="size-5" strokeWidth={1.6} aria-hidden />
         </button>
         <Image src="/logo.png" alt="" width={28} height={28} className="size-7 object-contain" />
-        <span className="truncate text-sm font-medium text-white">Globale Explore Tours</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium text-white">Globale Explore Tours</span>
+        {bell()}
       </header>
 
       {drawer && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setOpenedOn(null)} aria-hidden />}
@@ -224,7 +238,7 @@ export function AdminShell({
           compact ? "lg:w-16" : "lg:w-60"
         )}
       >
-        <div className={cn("flex h-16 items-center gap-2.5 border-b border-sidebar-border", compact ? "justify-center px-2" : "px-5")}>
+        <div className={cn("flex h-16 items-center gap-2.5 border-b border-sidebar-border", compact ? "justify-center px-2" : "pr-2.5 pl-4")}>
           <Image
             src="/logo.png"
             alt="Globale Explore Tours"
@@ -234,11 +248,12 @@ export function AdminShell({
             priority
           />
           {!compact && (
-            <div className="min-w-0 leading-tight">
-              <div className="truncate text-sm font-medium text-white">Globale Explore Tours</div>
+            <div className="min-w-0 flex-1 leading-tight">
+              <div className="truncate text-[13px] font-medium text-white">Globale Explore Tours</div>
               <div className="text-xs text-white/50">Administration</div>
             </div>
           )}
+          {!compact && bell("max-lg:hidden")}
           {drawer && (
             <button type="button" autoFocus onClick={() => setOpenedOn(null)} aria-label="Fermer le menu" className="ml-auto grid size-9 place-items-center rounded-md text-white/70 hover:bg-white/10 hover:text-white lg:hidden">
               <X className="size-4" aria-hidden />
@@ -246,6 +261,7 @@ export function AdminShell({
           )}
         </div>
 
+        {compact && notices && <div className="hidden justify-center pt-3 lg:flex">{bell()}</div>}
         <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Navigation principale">
           {canCrm && (
             <div className="space-y-0.5">
@@ -255,6 +271,12 @@ export function AdminShell({
               {[...CRM_NAV_ITEMS, ...(canSite ? SITE_INBOX_ITEMS : [])].map((item) => (
                 <NavLink key={item.href} item={item} pathname={pathname} collapsed={compact} inbox={inbox} />
               ))}
+            </div>
+          )}
+          {canCrm && canSite && (
+            <div className="space-y-0.5">
+              {!compact && <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">Réglages</div>}
+              {SETTINGS_ITEMS.map((item) => <NavLink key={item.href} item={item} pathname={pathname} collapsed={compact} />)}
             </div>
           )}
           {canSite && (

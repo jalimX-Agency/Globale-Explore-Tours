@@ -7,6 +7,8 @@ use App\Enums\TripFileStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Contact;
+use App\Models\Exchange;
+use App\Models\Task;
 use App\Models\Traveler;
 use App\Models\TripFile;
 use App\Models\TripPayment;
@@ -58,6 +60,10 @@ class TripFileController extends Controller
                 'refund_cents' => $f->refund_cents, 'refunded_on' => $f->refunded_on?->toDateString(),
             ],
             'terms' => $f->cancellationTerms(),
+            'can_write' => $c->archived_at === null,
+            'to_thank' => TripFile::query()->whereKey($f->id)->toThank()->exists(),
+            'last_message' => $f->messages()->whereNotNull('template')->latest('id')->first()?->brief(),
+            'remind_on' => Task::query()->whereMorphedTo('taskable', $f)->where('origin', 'automatique')->where('status', 'a_faire')->where('owner_id', auth()->id())->first()?->due_at?->toDateString(),
             'history' => self::history($f),
         ];
     }
@@ -489,10 +495,13 @@ class TripFileController extends Controller
     {
         $logs = ActivityLog::query()->where('subject_type', $f->getMorphClass())->where('subject_id', $f->id)
             ->where('action', '!=', 'traveler.updated')->latest('id')->limit(30)->get();
-        $names = User::query()->whereIn('id', $logs->pluck('user_id')->filter()->unique())->pluck('name', 'id');
+        $messages = $f->messages()->latest('id')->limit(30)->get();
+        $names = User::query()->whereIn('id', $logs->toBase()->merge($messages)->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 
         return $logs->toBase()->map(fn (ActivityLog $l) => [
             'id' => $l->id, 'label' => self::label($l), 'at' => $l->created_at?->toIso8601String(), 'by' => $names[$l->user_id] ?? null,
-        ])->filter(fn ($h) => $h['label'] !== null)->values();
+        ])->filter(fn ($h) => $h['label'] !== null)->concat($messages->toBase()->map(fn (Exchange $e) => [
+            'id' => 'e'.$e->id, 'label' => $e->subject, 'message' => $e->body, 'at' => $e->occurred_at->toIso8601String(), 'by' => $names[$e->user_id] ?? null,
+        ]))->sortByDesc(fn ($h) => strtotime($h['at'] ?? '') ?: 0)->take(30)->values();
     }
 }

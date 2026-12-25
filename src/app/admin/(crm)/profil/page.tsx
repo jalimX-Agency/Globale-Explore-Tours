@@ -1,4 +1,7 @@
 import { crmFetch } from "@/lib/crm";
+import { teamMailbox } from "@/lib/client-email";
+import { loadNotices } from "@/lib/crm-admin";
+import { EmailChoicesForm } from "@/components/admin/notices/email-choices";
 import { PageHeader } from "@/components/admin/page-header";
 import { Panel } from "@/components/admin/ds/panel";
 import { PasswordForm } from "./password-form";
@@ -6,7 +9,7 @@ import { PasswordForm } from "./password-form";
 const ROLE_LABEL: Record<string, string> = { direction: "Direction", tech_admin: "Administrateur technique", apporteur: "Apporteur d'affaires" };
 
 export default async function ProfilePage() {
-  const me = await crmFetch<{ name: string; email: string; role: string }>("/me");
+  const [me, notices] = await Promise.all([crmFetch<{ name: string; email: string; role: string }>("/me"), loadNotices()]);
 
   return (
     <div className="max-w-xl space-y-4">
@@ -21,6 +24,13 @@ export default async function ProfilePage() {
           ))}
         </dl>
       </Panel>
+      {notices && (
+        <div id="emails" className="scroll-mt-20">
+          <Panel title="Ce que je reçois par email">
+            <EmailChoicesForm initial={notices.choices} mailbox={teamMailbox(me.email)} admin={me.role !== "apporteur"} />
+          </Panel>
+        </div>
+      )}
       <Panel title="Mot de passe">
         <PasswordForm email={me.email} />
       </Panel>

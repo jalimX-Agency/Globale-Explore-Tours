@@ -2,19 +2,17 @@
 
 import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { toast } from "sonner";
-import { Copy, Mail, MessageCircle, Trash2 } from "lucide-react";
-import { whatsappNumber, type PaymentMethod, type TripDetail, type TripPayment, type TripTraveler } from "@/lib/crm-types";
+import { Trash2 } from "lucide-react";
+import { type PaymentMethod, type TripDetail, type TripPayment, type TripTraveler } from "@/lib/crm-types";
 import { frDay, today } from "@/lib/quote";
-import { askMessage, count, METHODS, money, travelerName } from "@/lib/trip";
+import { count, METHODS, money, travelerName } from "@/lib/trip";
 import { addTraveler, cancelTrip, deletePayment, removeTraveler, resumeTrip, savePayment, saveTrip, type TripResult } from "@/app/admin/(crm)/crm/dossiers/actions";
 import { TOUCH } from "@/components/admin/editor/touch";
-import { Button, buttonVariants } from "@/components/admin/ui/button";
+import { Button } from "@/components/admin/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/admin/ui/dialog";
 import { fieldBase } from "@/components/admin/ui/field";
 import { Input } from "@/components/admin/ui/input";
 import { phoneSheet } from "@/components/admin/ui/sheet-class";
-import { Textarea } from "@/components/admin/ui/textarea";
 import { cn } from "@/lib/utils";
 import { DestinationInput } from "../destination-input";
 import { Label } from "../inline-editor";
@@ -27,7 +25,6 @@ export type TripDialog =
   | { kind: "trip" }
   | { kind: "cancel" }
   | { kind: "resume" }
-  | { kind: "ask" }
   | { kind: "remove"; traveler: TripTraveler };
 
 const HINT = "text-[13px] text-muted-foreground";
@@ -292,53 +289,12 @@ function RemoveForm({ api, traveler, onClose, busy, submit, error }: FormProps &
   );
 }
 
-function AskForm({ trip, signature, onClose }: { trip: TripDetail; signature: string; onClose: () => void }) {
-  // Follows the file until someone edits it: a field typed just before may still be saving.
-  const [edited, setText] = useState<string | null>(null);
-  const text = edited ?? askMessage(trip, signature);
-  const { contact } = trip;
-  const wa = whatsappNumber(contact.whatsapp) ?? whatsappNumber(contact.phone);
-  const link = cn(buttonVariants({ variant: "outline" }), "max-sm:min-h-11");
-  return (
-    <>
-      <DialogTitle className="pr-10">Demander au client</DialogTitle>
-      <Label text="Message">
-        <Textarea rows={11} value={text} onChange={(e) => setText(e.target.value)} />
-      </Label>
-      <p className={HINT}>
-        La liste contient seulement ce qui manque. Rien ne part sans vous.
-        {!wa && contact.phone ? " WhatsApp demande un numéro avec l'indicatif du pays (+33…)." : ""}
-      </p>
-      <DialogFooter className="sm:justify-start">
-        <Button
-          variant="outline"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(text);
-              toast.success("Message copié.");
-              onClose();
-            } catch {
-              toast.error("La copie n'a pas marché. Sélectionnez le texte et copiez-le.");
-            }
-          }}
-        >
-          <Copy aria-hidden />
-          Copier
-        </Button>
-        {wa && <a href={`https://wa.me/${wa}?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" onClick={onClose} className={link}><MessageCircle aria-hidden />WhatsApp</a>}
-        {contact.email && <a href={`mailto:${contact.email}?subject=${encodeURIComponent(`Votre voyage${trip.destination ? ` : ${trip.destination}` : ""}`)}&body=${encodeURIComponent(text)}`} onClick={onClose} className={cn(link, "bg-primary text-primary-foreground")}><Mail aria-hidden />Email</a>}
-      </DialogFooter>
-    </>
-  );
-}
-
 /** Every window of a trip file. `onDone` runs once something was saved, with where to put the focus back. */
-export function TripDialogs({ api, dialog, onClose, onDone, signature, finalFocus }: {
+export function TripDialogs({ api, dialog, onClose, onDone, finalFocus }: {
   api: TripApi;
   dialog: TripDialog | null;
   onClose: () => void;
   onDone: (kind: TripDialog["kind"]) => void;
-  signature: string;
   finalFocus: React.RefObject<HTMLElement | null>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -371,7 +327,6 @@ export function TripDialogs({ api, dialog, onClose, onDone, signature, finalFocu
         {dialog?.kind === "cancel" && <CancelForm {...props} />}
         {dialog?.kind === "resume" && <ResumeForm {...props} />}
         {dialog?.kind === "remove" && <RemoveForm {...props} traveler={dialog.traveler} />}
-        {dialog?.kind === "ask" && <AskForm trip={api.trip} signature={signature} onClose={close} />}
       </DialogContent>
     </Dialog>
   );

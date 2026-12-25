@@ -40,7 +40,7 @@ function reach(item: TodoItem) {
   const wa = whatsappNumber(item.phone);
   if (wa) return { href: `https://wa.me/${wa}`, label: "WhatsApp", Icon: MessageCircle };
   if (item.phone) return { href: `tel:${item.phone}`, label: "Appeler", Icon: Phone };
-  if (item.email) return { href: `mailto:${item.email}`, label: "Email", Icon: Mail };
+  if (item.email) return { href: item.href ? `${item.href}?ecrire=1` : `mailto:${item.email}`, label: "Écrire", Icon: Mail };
   return null;
 }
 
@@ -75,7 +75,7 @@ function Row({ item, onDone }: { item: TodoItem; onDone: OnDone }) {
         <span className="justify-self-end sm:justify-self-start">{due && <Chip tone={due.tone}>{due.text}</Chip>}</span>
         <div className="col-span-full flex items-center justify-end gap-1.5 sm:col-span-1">
           {contact && (
-            <a
+            <Link
               href={contact.href}
               aria-label={`${contact.label} : ${item.title}`}
               {...(contact.label === "WhatsApp" ? { target: "_blank", rel: "noreferrer" } : {})}
@@ -83,7 +83,7 @@ function Row({ item, onDone }: { item: TodoItem; onDone: OnDone }) {
             >
               <contact.Icon aria-hidden />
               {contact.label}
-            </a>
+            </Link>
           )}
           <Button
             ref={done}

@@ -151,7 +151,7 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
                       ) : <span className="text-muted-foreground">—</span>}
                     </div>
                     <div className="justify-self-end @2xl:justify-self-start"><FollowUp row={c} /></div>
-                    <Reach name={name} phone={c.phone} email={c.email} className="relative z-10 col-start-2 @2xl:col-start-auto @2xl:justify-end" />
+                    <Reach name={name} phone={c.phone} email={c.email} writeHref={c.email ? `/admin/crm/prospects/${c.id}?ecrire=1` : undefined} className="relative z-10 col-start-2 @2xl:col-start-auto @2xl:justify-end" />
                   </li>
                 </Fragment>
               );

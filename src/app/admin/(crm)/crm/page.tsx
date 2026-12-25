@@ -4,7 +4,7 @@ import { CalendarCheck, CalendarClock, CheckCircle2, ListTodo, Mail, Plus, Users
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { crmFetch } from "@/lib/crm";
 import { inboxCounts } from "@/lib/crm-admin";
-import { daysUntil, type CrmTask, type Dashboard } from "@/lib/crm-types";
+import { daysUntil, noticeHref, type CrmTask, type Dashboard } from "@/lib/crm-types";
 import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/admin/ui/button";
 import { Kpi } from "@/components/admin/ds/kpi";
@@ -36,7 +36,7 @@ export default async function CrmHomePage() {
       phone: r.whatsapp ?? r.phone,
       email: r.email,
     })),
-    ...tasks.map((t) => ({ key: `t${t.id}`, kind: "task" as const, id: t.id, title: t.title, detail: t.due_at ? "Tâche" : "Tâche sans date", due: t.due_at })),
+    ...tasks.map((t) => ({ key: `t${t.id}`, kind: "task" as const, id: t.id, title: t.title, detail: t.due_at ? "Tâche" : "Tâche sans date", due: t.due_at, href: t.target ? noticeHref(t.target) : undefined })),
   ].sort((a, b) => at(a) - at(b) || 0);
   // A task without a date is for now: anywhere else it would be forgotten.
   const days = (i: TodoItem) => (i.due ? daysUntil(i.due) : 0);

@@ -32,6 +32,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => Role::class,
             'active' => 'boolean',
+            'email_choices' => 'array',
         ];
     }
 

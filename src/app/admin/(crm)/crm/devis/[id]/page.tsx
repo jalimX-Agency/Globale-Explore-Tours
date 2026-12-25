@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import type { QuoteDetail } from "@/lib/crm-types";
-import { quoteSender } from "@/lib/quote-email";
+import { clientSender } from "@/lib/client-email";
 import { QuoteEditor } from "@/components/admin/crm/quote/quote-editor";
 import { QuoteReader } from "@/components/admin/crm/quote/quote-reader";
 
@@ -22,5 +22,5 @@ export default async function DevisPage({ params }: { params: Promise<{ id: stri
 
   const session = await getServerSession(authOptions);
   const canDelete = ["direction", "tech_admin"].includes((session?.user as { crmRole?: string })?.crmRole ?? "");
-  return <QuoteEditor key={quote.id} quote={quote} signature={quoteSender(session?.user?.email).signature} canDelete={canDelete} />;
+  return <QuoteEditor key={quote.id} quote={quote} signature={clientSender(session?.user?.email).signatures[quote.contact.language ?? "fr"]} canDelete={canDelete} />;
 }

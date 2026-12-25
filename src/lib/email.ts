@@ -1,4 +1,5 @@
 import { Resend } from "resend";
+import { clientSender, messageHtml, teamMailbox } from "./client-email";
 import { renderEmailShell, emailHeading, emailParagraph, emailEyebrow, emailButton, emailDetailRow, emailDetailTable, escapeHtml } from "./email-templates";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -65,9 +66,14 @@ export async function sendBookingRequestConfirmation(data: {
   preferredDate?: string;
   guests: number;
   language?: Lang;
-}) {
+  /** The text kept in the CRM ("Demande bien reçue"); the one below serves when the CRM is unreachable. */
+  text?: { subject: string; message: string } | null;
+}): Promise<{ subject: string; message: string } | null> {
   const lang = data.language ?? "fr";
   const t = BOOKING_CONFIRMATION_COPY[lang];
+  const sent = data.text
+    ? { subject: data.text.subject, message: `${data.text.message}\n\n${clientSender().signatures[lang]}` }
+    : { subject: t.subject, message: [t.hello(data.firstName), t.body, `${t.closing}\n${t.signature}`].join("\n\n") };
 
   const rows = [
     data.tourName && emailDetailRow(t.tour, escapeHtml(data.tourName)),
@@ -77,24 +83,29 @@ export async function sendBookingRequestConfirmation(data: {
     .filter(Boolean)
     .join("");
 
+  const parts = sent.message.split("\n\n");
   const body = `
     ${emailHeading(t.heading)}
-    ${emailParagraph(t.hello(escapeHtml(data.firstName)))}
-    ${emailParagraph(t.body)}
+    ${messageHtml(parts.slice(0, -1).join("\n\n"))}
     ${emailDetailTable(rows)}
-    ${emailParagraph(`${t.closing}<br />${t.signature}`)}
+    ${messageHtml(parts.at(-1)!)}
     ${emailButton(t.cta, `${BASE_URL}/${lang}/trouver-mon-voyage`)}
   `;
 
-  await resend.emails.send({
+  const { error } = await resend.emails.send({
     from: FROM,
     to: data.email,
-    subject: t.subject,
-    html: renderEmailShell({ previewText: t.body, bodyHtml: body, language: lang }),
+    replyTo: ADMIN_EMAIL,
+    subject: sent.subject,
+    html: renderEmailShell({ previewText: escapeHtml(sent.subject), bodyHtml: body, language: lang }),
   });
+  if (error) console.error("Booking acknowledgment refused", error.name, error.message);
+  return error ? null : sent;
 }
 
 export async function sendBookingNotificationToAdmin(data: {
+  /** People of the team who asked for their own copy. */
+  alsoTo?: string[];
   firstName: string;
   lastName: string;
   email: string;
@@ -127,6 +138,7 @@ export async function sendBookingNotificationToAdmin(data: {
   await resend.emails.send({
     from: FROM,
     to: ADMIN_EMAIL,
+    bcc: (data.alsoTo ?? []).map(teamMailbox).filter((m): m is string => m !== null && m !== ADMIN_EMAIL),
     subject: `Nouvelle demande de réservation — ${data.firstName} ${data.lastName}`,
     html: renderEmailShell({ previewText: `Nouvelle demande de ${name}`, bodyHtml: body }),
   });

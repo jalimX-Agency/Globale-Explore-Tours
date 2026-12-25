@@ -163,10 +163,13 @@ class ContactController extends Controller
         $this->authorize('view', $contact);
         $contact->load(['travelRequests' => fn ($r) => $r->latest(), 'travelRequests.quotes' => fn ($q) => $q->latest('version'), 'tripFiles' => fn ($f) => $f->latest('id'), 'tripFiles.travelers', 'tripFiles.quote']);
 
+        $written = Exchange::query()->whereIn('travel_request_id', $contact->travelRequests->modelKeys())->where('template', 'relance')->oldest('id')->get()->keyBy('travel_request_id');
+
         return self::payload($contact) + [
             'state' => $contact->state(),
             'requests' => $contact->travelRequests->map(fn ($r) => TravelRequestController::payload($r) + [
                 'quotes' => $r->quotes->map(fn (Quote $q) => QuoteController::summary($q))->values(),
+                'last_message' => $written->get($r->id)?->brief(),
             ])->values(),
             'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f))->values(),
             'history' => self::history($contact),
@@ -211,7 +214,8 @@ class ContactController extends Controller
             'from' => null,
             'to' => null,
             'label' => $e->subject,
-            'note' => $e->body,
+            'note' => $e->template ? null : $e->body,
+            'message' => $e->template ? $e->body : null,
         ])->toBase();
 
         return $logs->toBase()->map(fn (ActivityLog $l) => [

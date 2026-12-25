@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { DiscardDialog } from "@/components/admin/confirm-dialog";
+import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/admin/ui/alert-dialog";
+import { Button } from "@/components/admin/ui/button";
 
 // The browser's Navigation API, not in every TypeScript DOM library yet.
 type TraverseEvent = Event & { navigationType: string; destination: { key: string; sameDocument: boolean } };
@@ -12,9 +14,14 @@ type Navigation = EventTarget & { traverseTo: (key: string) => { committed: Prom
  * Asks before unsaved work is lost: following a link, or going Back where the browser lets a page
  * hold it (Navigation API). Reloading or closing the tab can only show the browser's own question.
  */
-export function UnsavedGuard({ dirty }: { dirty: boolean }) {
+export function UnsavedGuard({ dirty, onSave }: {
+  dirty: boolean;
+  /** Offers to save before leaving; resolves to false when it could not. */
+  onSave?: () => Promise<boolean>;
+}) {
   const router = useRouter();
   const [leave, setLeave] = useState<(() => void) | null>(null);
+  const [saving, setSaving] = useState(false);
   const passing = useRef(false);
 
   useEffect(() => {
@@ -55,16 +62,38 @@ export function UnsavedGuard({ dirty }: { dirty: boolean }) {
     };
   }, [dirty, router]);
 
+  function go() {
+    passing.current = true;
+    setTimeout(() => (passing.current = false), 1000);
+    setLeave(null);
+    leave?.();
+  }
+
+  if (!onSave) return <DiscardDialog open={leave !== null} onStay={() => setLeave(null)} onDiscard={go} />;
   return (
-    <DiscardDialog
-      open={leave !== null}
-      onStay={() => setLeave(null)}
-      onDiscard={() => {
-        passing.current = true;
-        setTimeout(() => (passing.current = false), 1000);
-        setLeave(null);
-        leave?.();
-      }}
-    />
+    <AlertDialog open={leave !== null} onOpenChange={(o) => !o && !saving && setLeave(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Garder vos changements ?</AlertDialogTitle>
+          <AlertDialogDescription>Ils ne sont pas encore enregistrés.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <Button variant="ghost" disabled={saving} onClick={go}>Quitter sans enregistrer</Button>
+          <Button
+            autoFocus
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              const saved = await onSave();
+              setSaving(false);
+              if (saved) go();
+              else setLeave(null); // the page says what is wrong
+            }}
+          >
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

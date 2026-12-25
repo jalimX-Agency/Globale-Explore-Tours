@@ -22,7 +22,9 @@ function draftMail(q: QuoteDetail, signature: string): Mail {
   return {
     to: q.contact.email ?? "",
     subject: `Votre devis${q.destination ? ` ${q.destination}` : ""}, ${q.reference}`,
-    message: [
+    // Written by the CRM from the "Envoi du devis" template; the rest is for a CRM that does not send it yet.
+    ...q.mail,
+    message: q.mail ? `${q.mail.message}\n\n${signature}` : [
       `Bonjour${title ? `${title} ${q.contact.last_name}` : ""},`,
       `Voici le devis de votre séjour, du ${frDay(q.departure_on!)} au ${frDay(q.return_on!)}. Il est valable jusqu'au ${frDate(q.valid_until)}.`,
       "Je reste disponible pour toute question.",

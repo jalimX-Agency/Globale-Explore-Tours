@@ -5,13 +5,14 @@
 // Rows without that prefix date from before the CRM took over. They are imported on demand and left
 // in place until the old tables are dropped.
 import { db } from "@/lib/db";
+import type { Morning } from "@/lib/morning-email";
 
 export const QUEUE_PREFIX = "q_";
 
 export type IntakeKind = "requests" | "messages";
 type Payload = Record<string, unknown> & { uid: string };
 
-async function intake<T>(path: string, body: unknown): Promise<T | null> {
+async function intake<T>(path: string, body: unknown, timeout = 5000): Promise<T | null> {
   const base = process.env.CRM_API_URL;
   const key = process.env.CRM_INTAKE_KEY;
   if (!base || !key) return null;
@@ -20,7 +21,7 @@ async function intake<T>(path: string, body: unknown): Promise<T | null> {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", "x-intake-key": key },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(timeout),
       cache: "no-store",
     });
     if (!res.ok) {
@@ -34,9 +35,22 @@ async function intake<T>(path: string, body: unknown): Promise<T | null> {
   }
 }
 
-/** True once the CRM holds the submission (including when it already had it). */
-export async function sendToCrm(kind: IntakeKind, payload: Payload): Promise<boolean> {
-  return (await intake(kind, payload)) !== null;
+/** For a new request: what to answer the visitor, and who asked to be told at once. */
+export type IntakeAnswer = { created: boolean; acknowledgment?: { subject: string; message: string } | null; notify?: string[] };
+
+/** The CRM's answer once it holds the submission (including when it already had it); null when it does not. */
+export function sendToCrm(kind: IntakeKind, payload: Payload): Promise<IntakeAnswer | null> {
+  return intake<IntakeAnswer>(kind, payload);
+}
+
+/** The acknowledgment left: it joins the client's history. */
+export function acknowledged(uid: string, text: { subject: string; message: string }) {
+  return intake("acknowledged", { uid, ...text });
+}
+
+/** What each person has to do today. */
+export function morningList(): Promise<{ date: string; people: Morning[] } | null> {
+  return intake("morning", {}, 30_000);
 }
 
 type BookingLike = {
@@ -55,7 +69,7 @@ type BookingLike = {
   language: string;
 };
 
-export function requestPayload(id: string, b: BookingLike, tourName: string | null | undefined, extra: { receivedAt?: Date; status?: string } = {}): Payload {
+export function requestPayload(id: string, b: BookingLike, tourName: string | null | undefined, extra: { receivedAt?: Date; status?: string; tourLabel?: string } = {}): Payload {
   return {
     uid: `site:${id}`,
     first_name: b.firstName,
@@ -64,6 +78,7 @@ export function requestPayload(id: string, b: BookingLike, tourName: string | nu
     phone: b.phone || null,
     language: b.language,
     tour_name: tourName ?? null,
+    tour_label: extra.tourLabel,
     destinations: b.destinationsInterest || null,
     preferred_date: b.preferredDate ? b.preferredDate.toISOString().slice(0, 10) : null,
     adults: b.guests,

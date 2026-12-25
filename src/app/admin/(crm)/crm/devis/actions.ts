@@ -8,7 +8,7 @@ import { authOptions } from "@/lib/auth";
 import { crmFetch, crmFile, CrmApiError } from "@/lib/crm";
 import { inDays } from "@/lib/crm-types";
 import type { QuoteClient, QuoteDetail, QuoteLine } from "@/lib/crm-types";
-import { quoteSender, sendQuoteEmail } from "@/lib/quote-email";
+import { clientSender, sendClientEmail } from "@/lib/client-email";
 
 export type QuoteResult = { quote: QuoteDetail; error?: never } | { quote?: never; error: string };
 
@@ -120,7 +120,7 @@ export async function markQuoteSent(id: number): Promise<QuoteResult> {
 
 export async function sendQuote(id: number, mail: { to: string; subject: string; message: string }): Promise<QuoteResult> {
   const session = await getServerSession(authOptions);
-  const { from } = quoteSender(session?.user?.email);
+  const { from } = clientSender(session?.user?.email);
   let quote: QuoteDetail;
   let pdf: ArrayBuffer;
   try {
@@ -131,8 +131,9 @@ export async function sendQuote(id: number, mail: { to: string; subject: string;
   }
 
   const key = `devis-${id}-${createHash("sha256").update(JSON.stringify([quote, mail])).digest("hex")}`;
-  const problem = await sendQuoteEmail({ ...mail, from, filename: quote.filename, pdf, key });
-  if (problem) return { error: problem };
+  const problem = await sendClientEmail({ ...mail, from, language: quote.contact.language ?? "fr", pdf: { filename: quote.filename, content: pdf }, key });
+  if (problem === "unconfigured") return { error: "L'envoi d'emails n'est pas configuré. Téléchargez le PDF, puis choisissez « Déjà envoyé autrement »." };
+  if (problem) return { error: "L'email n'est pas parti. Le devis reste en brouillon : vérifiez l'adresse et réessayez." };
 
   try {
     const res = await change(`/quotes/${id}/sent`, "POST", mail);

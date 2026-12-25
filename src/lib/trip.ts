@@ -1,6 +1,6 @@
 // How a trip file is worded. What there is to do, and its state, are decided by the CRM
 // (crm/app/Models/TripFile.php): nothing here computes them again.
-import type { PaymentMethod, TripDetail, TripStatus, TripSummary } from "@/lib/crm-types";
+import { daysUntil, frDate, type PaymentMethod, type TripDetail, type TripStatus, type TripSummary } from "@/lib/crm-types";
 import { frDay, today } from "@/lib/quote";
 
 export const TRIP_STATUS: Record<TripStatus, { label: string; tone: "neutral" | "info" | "money" | "warn" | "problem" }> = {
@@ -85,17 +85,30 @@ export function todoText(t: TripSummary): { title: string; detail: string; actio
   }
 }
 
-/** The message asking the client for exactly what is missing, traveler by traveler. */
-export function askMessage(t: TripDetail, signature: string): string {
-  const lines = t.travelers.flatMap((p, i) => {
-    const needs = [
-      (!p.first_name || !p.last_name) && "nom et prénom comme sur le passeport",
-      !p.birth_date && "date de naissance",
-      !p.passport_expires_on ? "date d'expiration du passeport" : p.passport_short && `un passeport renouvelé (l'actuel expire le ${frDay(p.passport_expires_on)})`,
-    ].filter(Boolean);
-    return needs.length ? [`- ${travelerName(p) || `Voyageur ${i + 1}`} : ${needs.join(", ")}`] : [];
-  });
-  return `Bonjour ${t.contact.first_name || t.contact.name},\n\nPour préparer votre voyage${t.destination ? ` (${t.destination})` : ""}, il nous manque :\n${lines.join("\n")}\n\nMerci,\n${signature}`;
-}
-
 export const travelerName = (p: { first_name: string | null; last_name: string | null }) => [p.first_name, p.last_name].filter(Boolean).join(" ");
+
+/** What to write to the client at this step, and whether they were already asked and are left time to answer. */
+export function stepMessage(t: TripDetail): { template: string; label: string; title?: string; detail?: string; waiting: boolean } | null {
+  if (!t.can_write) return null;
+  if (t.to_thank) {
+    return {
+      template: "merci",
+      label: "Écrire au client",
+      title: "Remercier le client",
+      detail: `Rentré il y a ${count(-daysTo(t.return_on!), "jour")}. C'est le bon moment pour demander un avis.`,
+      waiting: false,
+    };
+  }
+  const { code, all_now } = t.todo;
+  if (!["deposit", "balance_late", "unpaid"].includes(code)) return null;
+  const template = code === "deposit" && !all_now ? "acompte" : "solde";
+  const last = t.last_message;
+  const waiting = !!last && [template, "libre"].includes(last.template) && (t.remind_on ? daysTo(t.remind_on) > 0 : daysUntil(last.at) > -3);
+  const asked = last && [template, "libre"].includes(last.template);
+  return {
+    template,
+    label: asked ? "Écrire à nouveau" : code === "deposit" ? (all_now ? "Demander le règlement" : "Demander l'acompte") : "Relancer le client",
+    detail: waiting ? `Écrit ${daysUntil(last.at) === 0 ? "aujourd'hui" : `le ${frDate(last.at)}`}.${t.remind_on ? ` Rappel prévu le ${frDay(t.remind_on)}.` : ""}` : undefined,
+    waiting,
+  };
+}

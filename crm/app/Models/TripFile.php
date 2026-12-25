@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TripFileStatus;
 use App\Models\Concerns\VisibleToApporteur;
 use App\Services\CommissionCalculator;
+use App\Services\Notices;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -45,6 +46,11 @@ class TripFile extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::deleting(fn (TripFile $f) => Task::query()->whereMorphedTo('taskable', $f)->delete());
+    }
+
     public function contact(): BelongsTo
     {
         return $this->belongsTo(Contact::class);
@@ -78,6 +84,11 @@ class TripFile extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(TripPayment::class)->orderBy('received_on')->orderBy('id');
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(Exchange::class);
     }
 
     public function balanceCents(): int
@@ -114,6 +125,10 @@ class TripFile extends Model
         $this->save();
         if ($before !== $this->status && ! in_array(TripFileStatus::Cancelled, [$before, $this->status], true)) {
             ActivityLog::record('trip.status', $this, ['status' => $before->value], ['status' => $this->status->value]);
+        }
+        // Le client a payé ou complété : le rappel de le relancer n'a plus d'objet.
+        if (in_array($this->todo()['code'], ['balance', 'ready', 'finished', 'cancelled', 'refund'], true)) {
+            Task::query()->whereMorphedTo('taskable', $this)->where('origin', 'automatique')->where('status', 'a_faire')->delete();
         }
     }
 
@@ -190,6 +205,14 @@ class TripFile extends Model
             ->whereIn('status', [TripFileStatus::Pending, TripFileStatus::Confirmed, TripFileStatus::Paid])
             ->orWhere(fn ($q) => $q->where('status', TripFileStatus::Finished)->whereColumn('paid_cents', '<', 'total_cents'))
             ->orWhere(fn ($q) => $q->where('status', TripFileStatus::Cancelled)->where('refund_cents', '>', 0)->whereNull('refunded_on')));
+    }
+
+    /** Rentré il y a une semaine à un mois, tout est réglé, et le client n'a pas encore été remercié (RG9). */
+    public function scopeToThank(Builder $query): Builder
+    {
+        return $query->where('trip_files.status', TripFileStatus::Finished)->whereColumn('paid_cents', '>=', 'total_cents')
+            ->whereDate('return_on', '<=', today()->subDays(Notices::THANK_AFTER_DAYS))->whereDate('return_on', '>=', today()->subDays(Notices::THANK_UNTIL_DAYS))
+            ->whereDoesntHave('messages', fn ($m) => $m->where('template', 'merci'));
     }
 
     /** Client, voyageur, destination ou référence, dans n'importe quel ordre ; des chiffres seuls cherchent aussi un téléphone. */

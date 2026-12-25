@@ -22,7 +22,13 @@ export type ContactList = Paginated<ContactRow> & {
   meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number; a_relancer: number; archives: number } };
 };
 
-export type HistoryEntry = { id: number | string; action: string; by: string | null; at: string | null; from: string | null; to: string | null; label?: string | null; note?: string | null };
+/** The languages clients are written to. */
+export type Lang = "fr" | "en" | "es";
+
+/** A message written from the CRM. */
+export type LastMessage = { template: string; name: string; at: string };
+
+export type HistoryEntry = { id: number | string; action: string; by: string | null; at: string | null; from: string | null; to: string | null; label?: string | null; note?: string | null; /** A message sent from here, unfolded on demand. */ message?: string | null };
 
 export type TravelRequest = {
   id: number;
@@ -42,6 +48,7 @@ export type TravelRequest = {
   created_with_quote: boolean;
   allowed_next: { value: string; label: string }[];
   quotes?: QuoteSummary[]; // latest version first; only on a contact's own page
+  last_message?: LastMessage | null;
 };
 
 export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destination" | "next_follow_up_at"> & {
@@ -84,7 +91,7 @@ export type Dashboard = {
 /** What the website sent and nobody has dealt with yet. */
 export type InboxCounts = { requests: number; messages: number };
 
-export type CrmTask = { id: number; title: string; due_at: string | null; status: string; overdue_days: number };
+export type CrmTask = { id: number; title: string; due_at: string | null; status: string; overdue_days: number; target?: NoticeTarget | null };
 
 export const euros = (cents: number) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);
@@ -194,7 +201,9 @@ export type QuoteDetail = QuoteSummary & {
   client_name: string;
   /** Printed under the name: address, country, phone, email. */
   client_details: string | null;
-  contact: { id: number; civility: string | null; last_name: string; name: string; email: string | null; phone: string | null; address: string | null; country: string | null };
+  contact: { id: number; civility: string | null; last_name: string; name: string; email: string | null; phone: string | null; address: string | null; country: string | null; /** Missing while an older CRM is still deployed. */ language?: Lang };
+  /** The proposed email, only for a draft. */
+  mail?: { subject: string; message: string } | null;
   request: { id: number; stage: string; open: boolean; /** Deleting this draft removes the trip too. */ goes_with_draft: boolean };
   filename: string;
   has_bank_details: boolean;
@@ -307,5 +316,65 @@ export type TripDetail = TripSummary & {
   cancel: { by: "client" | "agence"; reason: string; on: string | null; refund_cents: number; refunded_on: string | null } | null;
   /** What the terms of sale keep if the client cancels today; no percent when it is a flat fee. */
   terms: { days: number | null; percent: number | null; fee_cents: number };
-  history: { id: number; label: string; at: string | null; by: string | null }[];
+  /** False once the client's record is archived. */
+  can_write?: boolean;
+  /** Back for a week, everything paid, and nobody has written yet. */
+  to_thank?: boolean;
+  last_message?: LastMessage | null;
+  /** When this person asked to be reminded. */
+  remind_on?: string | null;
+  history: { id: number | string; label: string; message?: string | null; at: string | null; by: string | null }[];
 };
+
+export type NoticeTarget = { type: "trip" | "contact"; id: number; quote?: number } | { type: "messages" };
+
+/** Something that deserves attention, worked out by the CRM (crm/app/Services/Notices.php). */
+export type Notice = {
+  key: string;
+  kind: string;
+  title: string;
+  detail: string;
+  at: string;
+  late: boolean;
+  read: boolean;
+  /** The button that opens the message to send. */
+  action: string | null;
+  target: NoticeTarget | null;
+};
+
+export type EmailChoices = { request: boolean; morning: boolean; late: boolean };
+
+export type NoticeList = { data: Notice[]; unread: number; choices: EmailChoices };
+
+export function noticeHref(target: NoticeTarget, write = false): string {
+  if (target.type === "messages") return "/admin/crm/messages";
+  const page = `/admin/crm/${target.type === "trip" ? "dossiers" : "prospects"}/${target.id}`;
+  return write ? `${page}?ecrire=${target.quote ? `devis-${target.quote}` : "1"}` : page;
+}
+
+/** What "Écrire à…" starts from (crm/app/Http/Controllers/Api/MessageController.php). */
+export type ComposeContext = {
+  contact: { id: number; name: string; first_name: string; email: string | null; phone: string | null; whatsapp: string | null; language: Lang };
+  quote_id: number | null;
+  trip_file_id: number | null;
+  subject: string | null;
+  best: string | null;
+  templates: { key: string; name: string; texts: Record<Lang, { subject: string; message: string }>; sent_at: string | null }[];
+  reminders: { options: { value: string; label: string }[]; default: string | null; optional: boolean };
+};
+
+export type TemplateText = { subject: string; body: string };
+
+export type EmailTemplate = {
+  key: string;
+  name: string;
+  when: string;
+  group: string;
+  automatic: boolean;
+  texts: Record<Lang, TemplateText>;
+  originals: Record<Lang, TemplateText>;
+  updated_at: string | null;
+  updated_by: string | null;
+};
+
+export type EmailTemplateList = { data: EmailTemplate[]; variables: string[]; review_link: string | null };

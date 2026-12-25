@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Mail, Pencil, Plus, Send } from "lucide-react";
 import type { TripDetail, TripPayment, TripStatus } from "@/lib/crm-types";
 import { frDay } from "@/lib/quote";
-import { count, daysTo, METHODS, money, todoText, TRIP_STATUS, tripDates, type TodoAction } from "@/lib/trip";
+import { count, daysTo, METHODS, money, stepMessage, todoText, TRIP_STATUS, tripDates, type TodoAction } from "@/lib/trip";
 import { markRefund } from "@/app/admin/(crm)/crm/dossiers/actions";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { TOUCH } from "@/components/admin/editor/touch";
@@ -14,6 +14,7 @@ import { ListLink } from "@/components/admin/list-link";
 import { Reach } from "@/components/admin/ds/reach";
 import { Button } from "@/components/admin/ui/button";
 import { cn } from "@/lib/utils";
+import { DraftNote, useComposer } from "../compose/compose";
 import { Timeline } from "../timeline";
 import { TripDialogs, type TripDialog } from "./dialogs";
 import { Travelers } from "./travelers";
@@ -96,7 +97,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
 }
 
 /** A sold trip: who leaves, what is paid, and the one thing to do next. */
-export function TripPage({ initial, signature }: { initial: TripDetail; signature: string }) {
+export function TripPage({ initial }: { initial: TripDetail }) {
   const api = useTrip(initial);
   const { trip, apply, say } = api;
   const [open, setOpen] = useState<number | null>(null);
@@ -106,7 +107,15 @@ export function TripPage({ initial, signature }: { initial: TripDetail; signatur
   const focusBack = useRef<HTMLElement | null>(null);
 
   const { contact: c, cancel } = trip;
+  const { api: compose, element: composer } = useComposer({
+    contactId: c.id,
+    name: c.name,
+    about: useMemo(() => ({ trip_file_id: trip.id }), [trip.id]),
+    enabled: !!trip.can_write,
+    onTrip: (t) => apply(async () => ({ trip: t })),
+  });
   const step = todoText(trip);
+  const message = stepMessage(trip);
   const quiet = trip.todo.tone === "quiet";
   const over = trip.status === "termine";
 
@@ -146,8 +155,13 @@ export function TripPage({ initial, signature }: { initial: TripDetail; signatur
     refund: () => refund(true),
   };
   const button = (className?: string) => step.action && (
-    <Button variant={quiet ? "outline" : "accent"} disabled={refunding} className={className} onClick={act[step.action.key]}>{step.action.label}</Button>
+    <Button variant={quiet || message ? "outline" : "accent"} disabled={refunding} className={className} onClick={act[step.action.key]}>{step.action.label}</Button>
   );
+  const write = (className?: string) => message && (
+    <Button variant={message.waiting ? "outline" : "accent"} className={className} onClick={() => compose.write(undefined, message.template)}><Send aria-hidden />{message.label}</Button>
+  );
+  // One button within reach of the thumb: the message, or once it is sent, the payment it asked for.
+  const writeFirst = message && !(message.waiting && step.action);
 
   const facts: [string, React.ReactNode][] = [
     ["Départ", trip.departure_on ? frDay(trip.departure_on) : "À préciser"],
@@ -183,14 +197,18 @@ export function TripPage({ initial, signature }: { initial: TripDetail; signatur
             <div ref={next} tabIndex={-1} role="group" aria-label="Prochaine étape" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-line p-4 outline-none sm:px-5">
               <div className="min-w-0 flex-1 basis-72" aria-live="polite">
                 <p className="eyebrow">Prochaine étape</p>
-                <p className={cn("mt-1 text-[17px] leading-snug font-semibold", trip.todo.tone === "late" && "text-destructive")}>{step.title}</p>
-                {step.detail && <p className="mt-0.5 text-sm text-muted-foreground">{step.detail}</p>}
+                <p className={cn("mt-1 text-[17px] leading-snug font-semibold", trip.todo.tone === "late" && "text-destructive")}>{message?.title ?? step.title}</p>
+                {(message?.title ? message.detail : step.detail) && <p className="mt-0.5 text-sm text-muted-foreground">{message?.title ? message.detail : step.detail}</p>}
+                {message?.waiting && <p className="mt-0.5 text-sm text-muted-foreground">{message.detail}</p>}
               </div>
-              {button("max-lg:hidden")}
+              <div className="flex flex-wrap gap-2 max-lg:w-full max-lg:[&>*]:flex-1">
+                {write(writeFirst ? "max-lg:hidden" : "")}
+                {button(writeFirst ? "" : "max-lg:hidden")}
+              </div>
             </div>
           </section>
 
-          <Travelers api={api} open={open} onOpen={setOpen} onAsk={() => show({ kind: "ask" })} onRemove={(traveler) => show({ kind: "remove", traveler })} />
+          <Travelers api={api} open={open} onOpen={setOpen} onAsk={trip.can_write ? () => compose.write(undefined, "voyageurs") : undefined} onRemove={(traveler) => show({ kind: "remove", traveler })} />
           <Payments trip={trip} onPay={(payment) => show({ kind: "pay", payment })} onUndoRefund={() => refund(false)} />
         </div>
 
@@ -198,7 +216,9 @@ export function TripPage({ initial, signature }: { initial: TripDetail; signatur
           <section className={cn(CARD, "p-4 sm:p-5")}>
             <h2 className={TITLE}>{c.name}</h2>
             <p className="mt-1 text-sm break-words text-muted-foreground tabular-nums">{c.phone}{c.phone && c.email && <br />}{c.email}</p>
-            <Reach labels className="mt-3 [&>a]:flex-auto [&>a]:px-2" name={c.name} phone={c.phone} whatsapp={c.whatsapp} email={c.email} />
+            <Reach labels className="mt-3 [&>*]:flex-auto [&>*]:px-2" name={c.name} phone={c.phone} whatsapp={c.whatsapp} email={c.email}
+              write={trip.can_write && <Button variant="outline" onClick={() => compose.write(undefined, "libre")}><Mail aria-hidden />Écrire</Button>} />
+            <DraftNote api={compose} className="mt-3" />
             <Link href={`/admin/crm/prospects/${c.id}`} className={cn(TEXT_LINK, "mt-2 inline-flex min-h-9 items-center text-sm max-lg:min-h-11")}>Voir la fiche client</Link>
           </section>
 
@@ -231,13 +251,14 @@ export function TripPage({ initial, signature }: { initial: TripDetail; signatur
       </div>
 
       {/* A traveler's form has its own way forward: two buttons at the bottom would compete. */}
-      {step.action && open === null && (
+      {(step.action || message) && open === null && (
         <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-5 border-t border-line bg-card px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:hidden">
-          {button("w-full")}
+          {writeFirst ? write("w-full") : button("w-full")}
         </div>
       )}
 
-      <TripDialogs api={api} dialog={dialog} onClose={() => setDialog(null)} onDone={saved} signature={signature} finalFocus={focusBack} />
+      <TripDialogs api={api} dialog={dialog} onClose={() => setDialog(null)} onDone={saved} finalFocus={focusBack} />
+      {composer}
     </div>
   );
 }

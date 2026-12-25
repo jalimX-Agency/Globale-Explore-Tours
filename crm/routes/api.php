@@ -3,7 +3,10 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\EmailTemplateController;
 use App\Http\Controllers\Api\IntakeController;
+use App\Http\Controllers\Api\MessageController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
@@ -18,6 +21,8 @@ Route::middleware(['throttle:600,1', 'intake.key'])->prefix('intake')->group(fun
     Route::post('/requests', [IntakeController::class, 'request']);
     Route::post('/messages', [IntakeController::class, 'message']);
     Route::post('/missing', [IntakeController::class, 'missing']);
+    Route::post('/acknowledged', [IntakeController::class, 'acknowledged']);
+    Route::post('/morning', [NotificationController::class, 'morning']);
 });
 
 Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
@@ -33,6 +38,8 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/contacts/bulk', [ContactController::class, 'bulk']);
     Route::get('/contacts/deletion', [ContactController::class, 'deletion']);
     Route::post('/contacts/{contact}/exchanges', [ContactController::class, 'exchange']);
+    Route::get('/contacts/{contact}/compose', [MessageController::class, 'compose']);
+    Route::post('/contacts/{contact}/messages', [MessageController::class, 'store']);
     Route::get('/contacts/{contact}', [ContactController::class, 'show']);
     Route::patch('/contacts/{contact}', [ContactController::class, 'update']);
     Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);
@@ -79,6 +86,13 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/messages/{message}', [SiteMessageController::class, 'update']);
     Route::delete('/messages/{message}', [SiteMessageController::class, 'destroy']);
     Route::post('/messages/{message}/request', [SiteMessageController::class, 'convert']);
+
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::post('/notifications/read', [NotificationController::class, 'read']);
+    Route::put('/notifications/choices', [NotificationController::class, 'choices']);
+
+    Route::get('/email-templates', [EmailTemplateController::class, 'index']);
+    Route::put('/email-templates/{key}', [EmailTemplateController::class, 'update']);
 
     Route::get('/tasks', [TaskController::class, 'index']);
     Route::post('/tasks', [TaskController::class, 'store']);

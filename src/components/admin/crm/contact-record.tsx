@@ -11,6 +11,7 @@ import { CopyButton } from "@/components/admin/ds/copy-button";
 import { SubmitButton } from "@/components/admin/ds/submit-button";
 import { cn } from "@/lib/utils";
 import { changeStage, createRequest } from "@/app/admin/(crm)/crm/actions";
+import { ComposeProvider, RecordDraftNote, WriteButton } from "./compose/compose";
 import { ContactEditor } from "./contact-editor";
 import { DestinationInput } from "./destination-input";
 import { Label } from "./inline-editor";
@@ -51,7 +52,7 @@ function MoveButton({ contactId, requestId, stage, children, ...props }: { conta
   );
 }
 
-function RequestPanel({ contactId, r, trip }: { contactId: number; r: TravelRequest; trip?: TripSummary }) {
+function RequestPanel({ contactId, r, trip, archived }: { contactId: number; r: TravelRequest; trip?: TripSummary; archived: boolean }) {
   const order = STAGES.map((s) => s.value as string);
   const next = r.allowed_next.find((s) => s.value !== "perdu" && order.indexOf(s.value) > order.indexOf(r.stage));
   const quotes = r.quotes ?? [];
@@ -110,7 +111,8 @@ function RequestPanel({ contactId, r, trip }: { contactId: number; r: TravelRequ
         {r.stage !== "perdu" && <StageTrack stage={r.stage} />}
       </div>
 
-      {(quotes.length > 0 || !closed) && <QuoteBlock requestId={r.id} quotes={quotes} open={!closed} lost={r.stage === "perdu"} hasTrip={!!trip} />}
+      {(quotes.length > 0 || !closed) && <QuoteBlock requestId={r.id} quotes={quotes} open={!closed} lost={r.stage === "perdu"} hasTrip={!!trip}
+        due={!!r.next_follow_up_at && daysUntil(r.next_follow_up_at) <= 0} last={r.last_message} canWrite={r.last_message !== undefined && !archived} />}
       {trip && <TripBlock trip={trip} />}
 
       {r.allowed_next.length > 0 && (
@@ -143,7 +145,7 @@ function RequestPanel({ contactId, r, trip }: { contactId: number; r: TravelRequ
 }
 
 /** A finished request takes one line until it is opened. The day its quote is accepted, it stays open to show what comes next. */
-function ClosedRequest({ contactId, r, trip }: { contactId: number; r: TravelRequest; trip?: TripSummary }) {
+function ClosedRequest({ contactId, r, trip, archived }: { contactId: number; r: TravelRequest; trip?: TripSummary; archived: boolean }) {
   const accepted = r.quotes?.[0]?.status === "accepte" ? r.quotes[0].closed_at : null;
   return (
     <details className="group rounded-xl border border-line bg-card" open={!!accepted && daysUntil(accepted) === 0}>
@@ -154,7 +156,7 @@ function ClosedRequest({ contactId, r, trip }: { contactId: number; r: TravelReq
           <ChevronDown className="size-4 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
         </span>
       </summary>
-      <div className="border-t border-line p-2 sm:p-3"><RequestPanel contactId={contactId} r={r} trip={trip} /></div>
+      <div className="border-t border-line p-2 sm:p-3"><RequestPanel contactId={contactId} r={r} trip={trip} archived={archived} /></div>
     </details>
   );
 }
@@ -186,6 +188,7 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
   ].filter((d) => d.value) as { key: string; label: string; value: string; copy?: boolean }[];
 
   return (
+    <ComposeProvider contactId={c.id} name={[c.first_name, c.last_name].filter(Boolean).join(" ")} enabled={!c.archived}>
     <div className="space-y-5">
       <AdminBreadcrumb items={[{ label: "CRM", href: "/admin/crm" }, { label: "Prospects & clients", href: "/admin/crm/prospects" }, { label: name }]} />
 
@@ -201,7 +204,8 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:justify-end">
-          <Reach labels className="w-full [&>a]:flex-1 [&>a]:px-2 sm:w-auto sm:[&>a]:flex-none sm:[&>a]:px-4" name={name} phone={c.phone} whatsapp={c.whatsapp} email={c.email} />
+          <Reach labels className="w-full [&>*]:flex-1 [&>*]:px-2 sm:w-auto sm:[&>*]:flex-none sm:[&>*]:px-4" name={name} phone={c.phone} whatsapp={c.whatsapp} email={c.email}
+            write={!c.archived && <WriteButton template="libre" className="max-lg:min-h-11" />} />
           {!c.archived && <RecordQuoteButton client={{ id: c.id, name, reach: c.email ?? c.phone }} trips={trips} className="max-sm:w-full" />}
         </div>
       </header>
@@ -212,6 +216,8 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
           <RecordActions id={c.id} name={name} archived={c.archived} />
         </div>
       )}
+
+      {!c.archived && <RecordDraftNote className="rounded-xl border border-line bg-card px-4 py-2.5" />}
 
       {erreur && <div role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{erreur}</div>}
 
@@ -230,9 +236,9 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
           {c.requests.length === 0 && files.length === 0 && (
             <p className="rounded-xl border border-dashed border-line-strong bg-card px-5 py-8 text-center text-sm text-muted-foreground">Aucun voyage en discussion. « Préparer un devis » demande la destination et ajoute le voyage ici ; sans devis, ajoutez sa demande ci-dessous.</p>
           )}
-          {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} trip={tripOf(r)} />)}
+          {c.requests.filter((r) => !isClosed(r)).map((r) => <RequestPanel key={r.id} contactId={c.id} r={r} trip={tripOf(r)} archived={c.archived} />)}
           {alone.map((t) => <TripPanel key={t.id} trip={t} />)}
-          {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} trip={tripOf(r)} />)}
+          {c.requests.filter(isClosed).map((r) => <ClosedRequest key={r.id} contactId={c.id} r={r} trip={tripOf(r)} archived={c.archived} />)}
 
           <details className="group rounded-xl border border-dashed border-line-strong bg-card" open={c.requests.length === 0 && files.length === 0}>
             <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-3.5 text-sm font-medium">
@@ -280,5 +286,6 @@ export function ContactRecord({ c, erreur, isAdmin }: { c: ContactDetail; erreur
         </div>
       </div>
     </div>
+    </ComposeProvider>
   );
 }

@@ -17,6 +17,7 @@ class TaskController extends Controller
             'status' => $t->status,
             'overdue_days' => $t->status === 'a_faire' && $t->due_at?->isPast() ? (int) $t->due_at->diffInDays(now()) : 0, // RG10
             'owner_id' => $t->owner_id,
+            'target' => $t->link(),
         ];
     }
 
@@ -27,7 +28,7 @@ class TaskController extends Controller
         $owner = $user->isAdmin() && $request->filled('owner_id') ? (int) $request->query('owner_id') : $user->id;
 
         return Task::query()->where('owner_id', $owner)->where('status', $request->query('status', 'a_faire'))
-            ->orderBy('due_at')->limit(200)->get()->map(fn ($t) => self::payload($t))->values();
+            ->with('taskable')->orderBy('due_at')->limit(200)->get()->map(fn ($t) => self::payload($t))->values();
     }
 
     public function store(Request $request)

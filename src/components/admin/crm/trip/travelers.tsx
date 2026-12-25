@@ -198,7 +198,8 @@ export function Travelers({ api, open, onOpen, onAsk, onRemove }: {
   /** The traveler whose form is unfolded, held by the page: "Compléter" opens it too. */
   open: number | null;
   onOpen: (id: number | null) => void;
-  onAsk: () => void;
+  /** Missing when this client cannot be written to. */
+  onAsk?: () => void;
   onRemove: (t: TripTraveler) => void;
 }) {
   const { trip, apply, say } = api;
@@ -247,7 +248,7 @@ export function Travelers({ api, open, onOpen, onAsk, onRemove }: {
           <h2 id="voyageurs" tabIndex={-1} className="font-display text-[17px] leading-tight font-medium outline-none">Voyageurs</h2>
           <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">{trip.travelers_done} sur {count(trip.travelers_count, "complet")}</p>
         </div>
-        {!over && lacking && <Button variant="outline" onClick={onAsk}>Demander au client</Button>}
+        {!over && lacking && onAsk && <Button variant="outline" onClick={onAsk}>Demander au client</Button>}
       </div>
       <ul ref={list}>
         {trip.travelers.map((t, i) => {
