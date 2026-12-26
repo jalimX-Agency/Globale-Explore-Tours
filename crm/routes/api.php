@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BankAccountController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\EmailTemplateController;
@@ -93,6 +94,10 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::get('/email-templates', [EmailTemplateController::class, 'index']);
     Route::put('/email-templates/{key}', [EmailTemplateController::class, 'update']);
+
+    Route::get('/bank-account', [BankAccountController::class, 'show']);
+    Route::put('/bank-account', [BankAccountController::class, 'update']);
+    Route::post('/bank-account/told/{contact}', [BankAccountController::class, 'told']);
 
     Route::get('/tasks', [TaskController::class, 'index']);
     Route::post('/tasks', [TaskController::class, 'store']);

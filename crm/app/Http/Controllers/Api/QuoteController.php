@@ -12,8 +12,10 @@ use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\QuoteLine;
 use App\Models\TravelRequest;
+use App\Services\BankAccount;
 use App\Services\EmailTemplates;
 use App\Services\QuotePdf;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -60,7 +62,7 @@ class QuoteController extends Controller
             'client_details' => $draft ? $contact->printedDetails() : $q->client_address,
             'contact' => ['id' => $contact->id, 'civility' => $contact->civility, 'last_name' => $contact->last_name, 'name' => $contact->fullName(), 'email' => $contact->email, 'phone' => $contact->phone, 'address' => $contact->address, 'country' => $contact->country, 'language' => $contact->language],
             'request' => ['id' => $request->id, 'stage' => $request->stage->value, 'open' => $request->stage->isActive(), 'goes_with_draft' => $draft && $request->goesWithDraft()],
-            'has_bank_details' => filled(config('agency.iban')),
+            'has_bank_details' => BankAccount::current() !== null,
             'filename' => QuotePdf::filename($q),
             // Le texte proposé pour l'envoyer, dans la langue du client.
             'mail' => $draft ? EmailTemplates::filled(['devis' => EmailTemplates::quoteValues($q)])['devis'][$contact->language] ?? null : null,
@@ -276,7 +278,7 @@ class QuoteController extends Controller
             }
 
             return [$quote, true];
-        }), 50, fn ($e) => $e instanceof \Illuminate\Database\UniqueConstraintViolationException);
+        }), 50, fn ($e) => $e instanceof UniqueConstraintViolationException);
 
         if ($created) {
             self::log('quote.created', $quote);

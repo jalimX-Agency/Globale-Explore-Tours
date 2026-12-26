@@ -142,7 +142,7 @@ export function ExperienceTypeForm({
       title={experienceTypeId ? values.heroTitle || "Modifier la page" : "Nouvelle page"}
       badge={experienceTypeId && <Badge variant="outline">{typeBadgeLabel(values)}</Badge>}
       crumbs={[
-        { label: "Site web public", href: "/admin/site" },
+        { label: "Réglages", href: "/admin/reglages" },
         { label: "Expériences", href: "/admin/experiences" },
         ...(currentParent
           ? [{ label: currentParent.heroTitle || currentParent.slug, href: `/admin/experiences/${currentParent.id}` }]

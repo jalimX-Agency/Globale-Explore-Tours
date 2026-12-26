@@ -386,3 +386,26 @@ export type EmailTemplate = {
 };
 
 export type EmailTemplateList = { data: EmailTemplate[]; variables: string[]; review_link: string | null };
+
+export type BankAccount = { iban: string; bic: string | null; holder: string; bank: string | null; updated_at: string | null; updated_by: string | null };
+
+/** A client who received a previous account and still has to pay. */
+export type OldAccountHolder = {
+  contact_id: number;
+  name: string;
+  quote_id: number | null;
+  trip_file_id: number | null;
+  kind: "quote" | "deposit" | "balance";
+  amount_cents: number;
+  date: string | null;
+  told_at: string | null;
+};
+
+/** crm/app/Http/Controllers/Api/BankAccountController.php */
+export type BankSettings = {
+  account: BankAccount | null;
+  default_holder: string;
+  holders_of_old: OldAccountHolder[];
+  /** Payment emails whose edited text no longer shows the account. */
+  templates_without: { key: string; name: string }[];
+};

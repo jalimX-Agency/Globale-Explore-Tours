@@ -13,6 +13,7 @@ use App\Models\Quote;
 use App\Models\Task;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
+use App\Services\BankAccount;
 use App\Services\EmailTemplates;
 use App\Services\Notices;
 use Illuminate\Http\Request;
@@ -57,6 +58,10 @@ class MessageController extends Controller
             $trip !== null => collect(self::fitting($trip))->mapWithKeys(fn ($k) => [$k => EmailTemplates::tripValues($trip, $k)])->all(),
             default => [],
         };
+        // Ce client a encore l'ancien compte et doit payer.
+        if (($quote || $trip) && BankAccount::holdersOfOld($contact->id)->contains('told_at', null)) {
+            $values['compte'] = $quote ? EmailTemplates::quoteValues($quote) : EmailTemplates::tripValues($trip, 'compte');
+        }
         $sent = Exchange::query()->whereMorphedTo('exchangeable', $contact)->whereNotNull('template')
             ->when($trip, fn ($q) => $q->where('trip_file_id', $trip->id))->when($quote ?? $asked, fn ($q) => $q->where('travel_request_id', $quote?->travel_request_id ?? $asked->id))
             ->oldest('id')->get()->keyBy('template');

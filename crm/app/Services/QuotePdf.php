@@ -37,6 +37,7 @@ final class QuotePdf
         $pdf->loadHtml(view('quote-pdf', [
             'quote' => $quote,
             'agency' => config('agency'),
+            'account' => BankAccount::current(),
             'logo' => 'data:image/jpeg;base64,'.base64_encode(file_get_contents(resource_path('quote/logo.jpg'))),
             'client' => $draft ? $contact->fullName() : $quote->client_name,
             'details' => $draft ? $contact->printedDetails() : $quote->client_address,

@@ -75,6 +75,7 @@ export async function sendMessage(contactId: number, about: About, out: Outgoing
     };
   }
   revalidatePath("/admin/crm", "layout");
+  revalidatePath("/admin/reglages/banque"); // its list of clients to tell
   return { ok: true, trip };
 }
 

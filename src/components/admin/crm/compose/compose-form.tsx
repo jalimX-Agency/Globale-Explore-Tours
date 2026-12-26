@@ -172,7 +172,7 @@ function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, bu
     const text = v.message + (email ? v.subject : "");
     const hole = NAMES.find((n) => text.includes(`[${n}]`));
     const inSubject = hole && !v.message.includes(`[${hole}]`);
-    const todo = hole && `Remplacez [${hole}] avant d'envoyer, ou enlevez-le.`;
+    const todo = hole === "compte bancaire" ? "Le compte bancaire n'est pas renseigné (Réglages). Remplacez [compte bancaire] avant d'envoyer, ou enlevez-le." : hole && `Remplacez [${hole}] avant d'envoyer, ou enlevez-le.`;
     const next = {
       subject: email && !v.subject.trim() ? "Écrivez un objet." : inSubject ? todo : undefined,
       message: !v.message.trim() || v.message.trim() === HELLO[v.language](contact.first_name).trim() ? "Écrivez un message." : todo && !inSubject ? todo : undefined,

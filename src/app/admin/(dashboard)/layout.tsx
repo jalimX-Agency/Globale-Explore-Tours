@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { teamMailbox } from "@/lib/client-email";
-import { inboxCounts, loadNotices } from "@/lib/crm-admin";
+import { inboxCounts, loadNotices, roleLabel } from "@/lib/crm-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/admin/ui/sonner";
 
@@ -25,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         userEmail={session.user?.email ?? ""}
         defaultCollapsed={defaultCollapsed}
         canCrm={hasCrmAccess(session)}
+        roleLabel={roleLabel(session)}
         notices={hasCrmAccess(session) ? loadNotices() : undefined}
         mailbox={teamMailbox(session.user?.email)}
         inbox={hasCrmAccess(session) ? inboxCounts() : undefined}

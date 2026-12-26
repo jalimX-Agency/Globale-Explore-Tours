@@ -82,7 +82,7 @@ export function TourForm({
         form={form}
         title={tourId ? values.name || "Modifier le voyage" : "Nouveau voyage"}
         crumbs={[
-          { label: "Site web public", href: "/admin/site" },
+          { label: "Réglages", href: "/admin/reglages" },
           { label: "Voyages", href: "/admin/tours" },
           { label: destination.name, href: `/admin/destinations/${destination.id}` },
           { label: tourId ? values.name || "Modifier" : "Nouveau voyage" },

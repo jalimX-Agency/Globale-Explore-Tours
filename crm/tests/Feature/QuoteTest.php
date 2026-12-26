@@ -7,6 +7,7 @@ use App\Enums\Role;
 use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Quote;
+use App\Models\SiteMessage;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
@@ -249,7 +250,7 @@ class QuoteTest extends TestCase
 
         $res = $this->get("/api/quotes/$id/pdf")->assertOk()->assertHeader('content-type', 'application/pdf');
         $this->assertStringStartsWith('%PDF', $res->getContent());
-        $html = view('quote-pdf', ['quote' => Quote::find($id), 'agency' => config('agency'), 'logo' => '', 'client' => '', 'details' => '', 'program' => [], 'main' => null, 'extras' => collect(), 'schedule' => null, 'vat' => []])->render();
+        $html = view('quote-pdf', ['quote' => Quote::find($id), 'agency' => config('agency'), 'account' => null, 'logo' => '', 'client' => '', 'details' => '', 'program' => [], 'main' => null, 'extras' => collect(), 'schedule' => null, 'vat' => []])->render();
         $this->assertStringNotContainsString('<script>x', $html);
     }
 
@@ -414,7 +415,7 @@ class QuoteTest extends TestCase
         $form = $make(['external_uid' => 'site:1', 'destination' => 'Maroc']);
         $noted = $make(['notes' => "Message du site : Bonjour\n\nUn séjour ?"]);
         $linked = $make(['notes' => 'réécrit par l\'équipe']);
-        \App\Models\SiteMessage::create(['name' => 'A', 'email' => 'a@example.test', 'message' => 'x', 'received_at' => now(), 'contact_id' => $c->id, 'travel_request_id' => $linked]);
+        SiteMessage::create(['name' => 'A', 'email' => 'a@example.test', 'message' => 'x', 'received_at' => now(), 'contact_id' => $c->id, 'travel_request_id' => $linked]);
         $ours = $make(['destination' => 'Japon']);
 
         $migration = require database_path('migrations/2026_12_23_000001_tell_site_requests_from_ours.php');

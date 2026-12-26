@@ -6,23 +6,19 @@ import { Suspense, use, useState } from "react";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
+  ArrowLeft,
+  Landmark,
   LayoutDashboard,
-  MapPin,
-  Globe2,
   LogOut,
-  Newspaper,
-  Quote,
+  SlidersHorizontal,
   CalendarCheck,
   Mail,
-  Compass,
-  Route,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
   Columns3,
   FileText,
   Luggage,
-  ChevronDown,
   Menu,
   X,
   PenLine,
@@ -30,21 +26,12 @@ import {
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
 import { NoticeBell } from "@/components/admin/notices/notice-bell";
+import { SITE_NAV_ITEMS } from "@/components/admin/settings/nav";
 import { Button } from "@/components/admin/ui/button";
 
 const SIDEBAR_COLLAPSED_COOKIE = "admin-sidebar-collapsed";
 
 // Monochrome icons: colour in the sidebar is reserved for the active marker (brand red).
-const CONTENT_NAV_ITEMS = [
-  { href: "/admin/site", label: "Aperçu du site", icon: LayoutDashboard, exact: true },
-  { href: "/admin/regions", label: "Régions", icon: Globe2, exact: false },
-  { href: "/admin/destinations", label: "Destinations", icon: MapPin, exact: false },
-  { href: "/admin/tours", label: "Voyages", icon: Route, exact: false },
-  { href: "/admin/experiences", label: "Expériences", icon: Compass, exact: false },
-  { href: "/admin/blog", label: "Blog", icon: Newspaper, exact: false },
-  { href: "/admin/testimonials", label: "Témoignages", icon: Quote, exact: false },
-];
-
 const CRM_NAV_ITEMS = [
   { href: "/admin/crm", label: "Vue d'ensemble", icon: LayoutDashboard, exact: true },
   { href: "/admin/crm/pipeline", label: "Pipeline", icon: Columns3, exact: false },
@@ -59,8 +46,14 @@ const SITE_INBOX_ITEMS: NavItem[] = [
   { href: "/admin/crm/messages", label: "Messages", icon: Mail, exact: false, count: "messages" },
 ];
 
-// The administrators' own settings.
-const SETTINGS_ITEMS: NavItem[] = [{ href: "/admin/crm/modeles", label: "Modèles d'emails", icon: PenLine, exact: false }];
+// Settings have their own menu: from any of their pages, the others stay one click away.
+const SETTINGS_HOME: NavItem = { href: "/admin/reglages", label: "Réglages", icon: SlidersHorizontal, exact: true };
+const BACK_TO_CRM: NavItem = { href: "/admin/crm", label: "Retour au CRM", icon: ArrowLeft, exact: true };
+const AGENCY_ITEMS: NavItem[] = [
+  { href: "/admin/reglages/banque", label: "Compte bancaire", icon: Landmark, exact: false },
+  { href: "/admin/crm/modeles", label: "Modèles d'emails", icon: PenLine, exact: false },
+];
+const inSettings = (pathname: string) => [SETTINGS_HOME, ...AGENCY_ITEMS, ...SITE_NAV_ITEMS].some((i) => pathname.startsWith(i.href));
 
 type NavItem = {
   href: string;
@@ -119,44 +112,11 @@ function NavLink({ item, pathname, collapsed, inbox }: { item: NavItem; pathname
   );
 }
 
-const SITE_ROUTES = CONTENT_NAV_ITEMS;
-
-function SiteGroup({ collapsed, pathname, alwaysOpen }: { collapsed: boolean; pathname: string; alwaysOpen: boolean }) {
-  const onSitePage = SITE_ROUTES.some((i) => (i.exact ? pathname === i.href : pathname.startsWith(i.href)));
-  const [manual, setManual] = useState<boolean | null>(null);
-  const open = alwaysOpen || (manual ?? onSitePage);
-  const siteItem: NavItem = {
-    href: "/admin/site",
-    label: "Site web public",
-    icon: Globe2,
-    exact: false,
-  };
-
-  // Icon-only sidebar: one entry that leads to the website overview.
-  if (collapsed) {
-    return <NavLink item={siteItem} pathname={onSitePage ? "/admin/site" : pathname} collapsed />;
-  }
-
+function NavGroup({ title, items, pathname, collapsed, inbox }: { title: string; items: NavItem[]; pathname: string; collapsed: boolean; inbox?: Promise<InboxCounts | null> }) {
   return (
     <div className="space-y-0.5">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="site-nav-group"
-        disabled={alwaysOpen}
-        onClick={() => setManual(!open)}
-        className="flex h-7 w-full items-center max-lg:h-11 gap-1.5 rounded-md px-2.5 text-[11px] font-medium tracking-wider text-white/40 uppercase hover:text-white/70 disabled:cursor-default disabled:hover:text-white/40"
-      >
-        <span className="flex-1 text-left">Site web public</span>
-        {!alwaysOpen && <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden />}
-      </button>
-      {open && (
-        <div id="site-nav-group" className="space-y-0.5">
-          {CONTENT_NAV_ITEMS.map((item) => (
-            <NavLink key={item.href} item={item} pathname={pathname} collapsed={false} />
-          ))}
-        </div>
-      )}
+      {!collapsed && <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">{title}</div>}
+      {items.map((item) => <NavLink key={item.href} item={item} pathname={pathname} collapsed={collapsed} inbox={inbox} />)}
     </div>
   );
 }
@@ -197,6 +157,8 @@ export function AdminShell({
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const drawer = openedOn === pathname;
   const compact = collapsed && !drawer;
+  // Without the CRM, the website is all there is.
+  const settings = canSite && (!canCrm || inSettings(pathname));
 
   function toggleCollapsed() {
     setCollapsed((prev) => {
@@ -262,30 +224,25 @@ export function AdminShell({
         </div>
 
         {compact && notices && <div className="hidden justify-center pt-3 lg:flex">{bell()}</div>}
-        <nav className="flex-1 space-y-5 overflow-y-auto p-3" aria-label="Navigation principale">
-          {canCrm && (
-            <div className="space-y-0.5">
-              {!compact && (
-                <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">CRM</div>
+        <nav className="flex flex-1 flex-col gap-5 overflow-y-auto p-3" aria-label={settings ? "Menu des réglages" : "Navigation principale"}>
+          {settings ? (
+            <>
+              <div className="space-y-0.5">
+                {canCrm && <NavLink item={BACK_TO_CRM} pathname={pathname} collapsed={compact} />}
+                <NavLink item={SETTINGS_HOME} pathname={pathname} collapsed={compact} />
+              </div>
+              {canCrm && <NavGroup title="Agence" items={AGENCY_ITEMS} pathname={pathname} collapsed={compact} />}
+              <NavGroup title="Site web public" items={SITE_NAV_ITEMS} pathname={pathname} collapsed={compact} />
+            </>
+          ) : (
+            <>
+              <NavGroup title="CRM" items={[...CRM_NAV_ITEMS, ...(canSite ? SITE_INBOX_ITEMS : [])]} pathname={pathname} collapsed={compact} inbox={inbox} />
+              {canSite && (
+                <div className="mt-auto border-t border-white/10 pt-3">
+                  <NavLink item={SETTINGS_HOME} pathname={pathname} collapsed={compact} />
+                </div>
               )}
-              {[...CRM_NAV_ITEMS, ...(canSite ? SITE_INBOX_ITEMS : [])].map((item) => (
-                <NavLink key={item.href} item={item} pathname={pathname} collapsed={compact} inbox={inbox} />
-              ))}
-            </div>
-          )}
-          {canCrm && canSite && (
-            <div className="space-y-0.5">
-              {!compact && <div className="px-2.5 pb-1 text-[11px] font-medium tracking-wider text-white/40 uppercase">Réglages</div>}
-              {SETTINGS_ITEMS.map((item) => <NavLink key={item.href} item={item} pathname={pathname} collapsed={compact} />)}
-            </div>
-          )}
-          {canSite && (
-            <SiteGroup
-              collapsed={compact}
-              pathname={pathname}
-              // Standalone website admins (no CRM) keep the console open; with the CRM as the home screen it folds away.
-              alwaysOpen={!canCrm}
-            />
+            </>
           )}
         </nav>
 

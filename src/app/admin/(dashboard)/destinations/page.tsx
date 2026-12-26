@@ -23,7 +23,7 @@ export default async function DestinationsListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Destinations" }]} />
+      <AdminBreadcrumb items={[{ label: "Réglages", href: "/admin/reglages" }, { label: "Destinations" }]} />
       <PageHeader
         title="Destinations"
         description={`${destinations.length} destinations au catalogue`}

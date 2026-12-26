@@ -27,7 +27,7 @@ export default async function ExperiencesListPage() {
 
   return (
     <div className="space-y-6">
-      <AdminBreadcrumb items={[{ label: "Site web public", href: "/admin/site" }, { label: "Expériences" }]} />
+      <AdminBreadcrumb items={[{ label: "Réglages", href: "/admin/reglages" }, { label: "Expériences" }]} />
       <PageHeader
         title="Expériences"
         description={`${experienceTypes.length} expériences`}

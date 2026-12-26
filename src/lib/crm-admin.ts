@@ -1,6 +1,6 @@
 // Server-only: the guard and the loading shared by the two website inboxes.
 import { redirect, unstable_rethrow } from "next/navigation";
-import { getServerSession } from "next-auth";
+import { getServerSession, type Session } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { crmFetch } from "@/lib/crm";
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
@@ -34,3 +34,12 @@ export async function settle<T>(work: Promise<T>): Promise<{ data: T; error?: ne
     return { error: e instanceof Error ? e.message : "erreur inconnue" };
   }
 }
+
+const ROLE_LABELS: Record<string, string> = {
+  direction: "Direction",
+  tech_admin: "Administrateur technique",
+  apporteur: "Apporteur d'affaires",
+};
+
+/** Who the person is, under their address in the menu. */
+export const roleLabel = (session: Session) => ROLE_LABELS[(session.user as { crmRole?: string }).crmRole ?? ""] ?? "Administrateur";

@@ -21,7 +21,7 @@ export default async function BlogPlanningPage() {
   return (
     <div className="space-y-6">
       <AdminBreadcrumb
-        items={[{ label: "Site web public", href: "/admin/site" }, { label: "Blog", href: "/admin/blog" }, { label: "Planning" }]}
+        items={[{ label: "Réglages", href: "/admin/reglages" }, { label: "Blog", href: "/admin/blog" }, { label: "Planning" }]}
       />
       <PageHeader
         title="Planning du blog"

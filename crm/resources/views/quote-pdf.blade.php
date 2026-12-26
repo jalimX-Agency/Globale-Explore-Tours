@@ -104,7 +104,10 @@
             @elseif ($schedule)
                 Montant total à régler dès maintenant : {{ $eur($schedule['deposit_cents']) }}<br>
             @endif
-            @if ($agency['iban'])IBAN : {{ $agency['iban'] }}@if ($agency['bic']) - BIC : {{ $agency['bic'] }}@endif @endif
+            @if ($account)
+                @if ($account['holder'] !== $agency['name'])Titulaire : {{ $account['holder'] }}<br>@endif
+                IBAN : {{ \App\Services\BankAccount::spaced($account['iban']) }}@if ($account['bic']) - BIC : {{ $account['bic'] }}@endif
+            @endif
         </td>
         <td style="width: 38%">Bon pour accord - Date et signature client :</td>
     </tr>

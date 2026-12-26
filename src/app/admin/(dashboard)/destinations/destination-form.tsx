@@ -87,7 +87,7 @@ export function DestinationForm({
       form={form}
       title={destinationId ? values.name || "Modifier la destination" : "Nouvelle destination"}
       crumbs={[
-        { label: "Site web public", href: "/admin/site" },
+        { label: "Réglages", href: "/admin/reglages" },
         { label: "Destinations", href: "/admin/destinations" },
         { label: destinationId ? values.name || "Modifier" : "Nouvelle destination" },
       ]}

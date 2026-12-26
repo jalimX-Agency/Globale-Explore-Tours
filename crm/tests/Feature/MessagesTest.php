@@ -218,7 +218,7 @@ class MessagesTest extends TestCase
     public function test_templates_are_edited_checked_and_put_back(): void
     {
         $this->actAs();
-        $all = $this->getJson('/api/email-templates')->assertOk()->assertJsonCount(8, 'data')->json('data');
+        $all = $this->getJson('/api/email-templates')->assertOk()->assertJsonCount(9, 'data')->json('data');
         $merci = collect($all)->firstWhere('key', 'merci');
         $texts = $merci['texts'];
         $texts['fr']['body'] = 'Merci {prénom} : {lien avis}';

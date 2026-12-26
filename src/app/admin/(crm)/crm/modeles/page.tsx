@@ -5,6 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { authOptions, isCrmOnly } from "@/lib/auth";
 import { crmFetch } from "@/lib/crm";
 import { frDate, type EmailTemplateList } from "@/lib/crm-types";
+import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { Chip } from "@/components/admin/ds/chip";
 import { PageHeader } from "@/components/admin/page-header";
 
@@ -15,6 +16,7 @@ export default async function TemplatesPage() {
 
   return (
     <div className="max-w-3xl space-y-5">
+      <AdminBreadcrumb items={[{ label: "Réglages", href: "/admin/reglages" }, { label: "Modèles d'emails" }]} />
       <PageHeader title="Modèles d'emails" description="Un seul email part tout seul : l'accusé de réception. Les autres attendent toujours que vous cliquiez sur Envoyer." />
       {groups.map((g) => (
         <section key={g} aria-labelledby={`g-${g}`}>

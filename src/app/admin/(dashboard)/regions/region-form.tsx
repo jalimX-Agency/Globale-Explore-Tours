@@ -40,7 +40,7 @@ export function RegionForm({
       form={form}
       title={displayName}
       crumbs={[
-        { label: "Site web public", href: "/admin/site" },
+        { label: "Réglages", href: "/admin/reglages" },
         { label: "Régions", href: "/admin/regions" },
         { label: displayName },
       ]}

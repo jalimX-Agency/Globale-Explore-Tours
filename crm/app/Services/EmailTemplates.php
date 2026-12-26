@@ -14,7 +14,10 @@ final class EmailTemplates
 {
     public const LANGUAGES = ['fr', 'en', 'es'];
 
-    public const VARIABLES = ['prénom', 'voyage', 'départ', 'retour', 'montant', 'date limite', 'référence', 'ce qui manque', 'lien avis'];
+    public const VARIABLES = ['prénom', 'voyage', 'départ', 'retour', 'montant', 'date limite', 'référence', 'compte bancaire', 'ce qui manque', 'lien avis'];
+
+    /** Ceux qui demandent un paiement : le client doit y lire où payer. */
+    public const PAYMENT = ['acompte', 'solde', 'compte'];
 
     public const REVIEW_LINK = 'lien_avis';
 
@@ -27,6 +30,7 @@ final class EmailTemplates
         'voyageurs' => ['Informations des voyageurs', 'Quand il manque un nom, une date ou un passeport', 'Pendant le voyage'],
         'confirme' => ['Voyage confirmé', 'Quand l\'acompte et les voyageurs sont complets', 'Pendant le voyage'],
         'solde' => ['Rappel du solde', 'Quand le solde approche ou est en retard', 'Pendant le voyage'],
+        'compte' => ['Nouveau compte bancaire', 'Quand votre compte change et qu\'un client doit encore payer', 'Pendant le voyage'],
         'merci' => ['Merci et avis', 'Une semaine après le retour', 'Après le voyage'],
     ];
 
@@ -47,9 +51,9 @@ final class EmailTemplates
             'es' => ['Su viaje: {voyage}', "Hola {prénom}:\n\n¿Ha podido ver nuestro presupuesto para {voyage}? Es válido hasta el {date limite}.\n\nSi algo no le conviene (fechas, hoteles, precio), díganoslo y lo adaptamos."],
         ],
         'acompte' => [
-            'fr' => ['Votre acompte pour {voyage}', "Bonjour {prénom},\n\nMerci pour votre confiance. Pour réserver votre voyage ({voyage}, départ le {départ}), merci de régler l'acompte de {montant} par virement, avec la référence {référence}.\n\nLes coordonnées bancaires sont sur votre devis."],
-            'en' => ['Your deposit for {voyage}', "Hello {prénom},\n\nThank you for your trust. To book your trip ({voyage}, departure on {départ}), please pay the deposit of {montant} by bank transfer, with the reference {référence}.\n\nThe bank details are on your quote."],
-            'es' => ['Su anticipo para {voyage}', "Hola {prénom}:\n\nGracias por su confianza. Para reservar su viaje ({voyage}, salida el {départ}), le rogamos que pague el anticipo de {montant} por transferencia, con la referencia {référence}.\n\nLos datos bancarios están en su presupuesto."],
+            'fr' => ['Votre acompte pour {voyage}', "Bonjour {prénom},\n\nMerci pour votre confiance. Pour réserver votre voyage ({voyage}, départ le {départ}), merci de régler l'acompte de {montant} par virement, avec la référence {référence}, sur ce compte :\n\n{compte bancaire}"],
+            'en' => ['Your deposit for {voyage}', "Hello {prénom},\n\nThank you for your trust. To book your trip ({voyage}, departure on {départ}), please pay the deposit of {montant} by bank transfer, with the reference {référence}, to this account:\n\n{compte bancaire}"],
+            'es' => ['Su anticipo para {voyage}', "Hola {prénom}:\n\nGracias por su confianza. Para reservar su viaje ({voyage}, salida el {départ}), le rogamos que pague el anticipo de {montant} por transferencia, con la referencia {référence}, a esta cuenta:\n\n{compte bancaire}"],
         ],
         'voyageurs' => [
             'fr' => ['Il nous manque quelques informations', "Bonjour {prénom},\n\nPour préparer votre voyage ({voyage}), il nous manque :\n{ce qui manque}"],
@@ -62,9 +66,14 @@ final class EmailTemplates
             'es' => ['Su viaje está confirmado', "Hola {prénom}:\n\nSu viaje está confirmado: {voyage}, del {départ} al {retour}.\n\nEl saldo debe pagarse antes del {date limite}."],
         ],
         'solde' => [
-            'fr' => ['Solde de votre voyage : {voyage}', "Bonjour {prénom},\n\nVotre départ approche : le {départ}. Il reste {montant} à régler pour votre voyage ({voyage}). Date prévue : le {date limite}.\n\nMerci de faire le virement avec la référence {référence}. S'il est déjà parti, ne tenez pas compte de ce message."],
-            'en' => ['Balance for your trip: {voyage}', "Hello {prénom},\n\nYour departure is coming up on {départ}. There is {montant} left to pay for your trip ({voyage}). Due date: {date limite}.\n\nPlease use the reference {référence} for the transfer. If it has already been sent, please ignore this message."],
-            'es' => ['Saldo de su viaje: {voyage}', "Hola {prénom}:\n\nSu salida se acerca: el {départ}. Quedan {montant} por pagar de su viaje ({voyage}). Fecha prevista: {date limite}.\n\nIndique la referencia {référence} en la transferencia. Si ya la ha hecho, ignore este mensaje."],
+            'fr' => ['Solde de votre voyage : {voyage}', "Bonjour {prénom},\n\nVotre départ approche : le {départ}. Il reste {montant} à régler pour votre voyage ({voyage}). Date prévue : le {date limite}.\n\nMerci de faire le virement avec la référence {référence}, sur ce compte :\n\n{compte bancaire}\n\nS'il est déjà parti, ne tenez pas compte de ce message."],
+            'en' => ['Balance for your trip: {voyage}', "Hello {prénom},\n\nYour departure is coming up on {départ}. There is {montant} left to pay for your trip ({voyage}). Due date: {date limite}.\n\nPlease make the transfer with the reference {référence}, to this account:\n\n{compte bancaire}\n\nIf it has already been sent, please ignore this message."],
+            'es' => ['Saldo de su viaje: {voyage}', "Hola {prénom}:\n\nSu salida se acerca: el {départ}. Quedan {montant} por pagar de su viaje ({voyage}). Fecha prevista: {date limite}.\n\nHaga la transferencia con la referencia {référence}, a esta cuenta:\n\n{compte bancaire}\n\nSi ya la ha hecho, ignore este mensaje."],
+        ],
+        'compte' => [
+            'fr' => ['Notre compte bancaire a changé', "Bonjour {prénom},\n\nNotre compte bancaire a changé. Pour votre voyage ({voyage}), merci de faire vos prochains virements sur ce compte, avec la référence {référence} :\n\n{compte bancaire}\n\nN'utilisez plus l'ancien compte. Si un virement est déjà parti, dites-le-nous.\n\nPour vérifier ce changement avant de payer, appelez-nous au numéro indiqué sur notre site."],
+            'en' => ['Our bank account has changed', "Hello {prénom},\n\nOur bank account has changed. For your trip ({voyage}), please make your next transfers to this account, with the reference {référence}:\n\n{compte bancaire}\n\nPlease stop using the previous account. If a transfer has already been sent, let us know.\n\nTo check this change before paying, call us on the number shown on our website."],
+            'es' => ['Nuestra cuenta bancaria ha cambiado', "Hola {prénom}:\n\nNuestra cuenta bancaria ha cambiado. Para su viaje ({voyage}), haga sus próximas transferencias a esta cuenta, con la referencia {référence}:\n\n{compte bancaire}\n\nNo utilice más la cuenta anterior. Si ya ha enviado una transferencia, díganoslo.\n\nPara comprobar este cambio antes de pagar, llámenos al número que aparece en nuestro sitio web."],
         ],
         'merci' => [
             'fr' => ['Merci d\'avoir voyagé avec nous', "Bonjour {prénom},\n\nNous espérons que votre voyage ({voyage}) s'est bien passé.\n\nVotre avis aide d'autres voyageurs à nous trouver : {lien avis}"],
@@ -109,6 +118,13 @@ final class EmailTemplates
 
             return [$l => ['subject' => $subject, 'body' => $body]];
         })->all();
+    }
+
+    /** Les emails de paiement dont le texte modifié n'affiche plus le compte, dans une langue au moins. @return list<array{key: string, name: string}> */
+    public static function withoutAccount(): array
+    {
+        return EmailTemplate::query()->whereIn('key', self::PAYMENT)->get()->reject(fn ($t) => str_contains($t->body, '{compte bancaire}'))
+            ->pluck('key')->unique()->map(fn ($key) => ['key' => $key, 'name' => self::ALL[$key][0]])->values()->all();
     }
 
     /** @return string[] ce qui est écrit entre accolades et n'existe pas */
@@ -183,6 +199,7 @@ final class EmailTemplates
     public static function quoteValues(Quote $q): callable
     {
         $c = $q->travelRequest->contact;
+        $account = BankAccount::current();
 
         return fn (string $l) => [
             'prénom' => self::firstName($c),
@@ -192,6 +209,7 @@ final class EmailTemplates
             'montant' => Wording::money($q->total_cents, $l),
             'date limite' => Wording::date($q->validUntil(), $l),
             'référence' => $q->reference,
+            'compte bancaire' => BankAccount::forClient($account, $l),
         ];
     }
 
@@ -200,6 +218,7 @@ final class EmailTemplates
     {
         $schedule = $f->schedule();
         $rest = $f->balanceCents();
+        $account = BankAccount::current();
         $amount = $template === 'acompte' ? max(0, $schedule['deposit_cents'] - $f->paid_cents) : $rest;
 
         return fn (string $l) => [
@@ -211,6 +230,7 @@ final class EmailTemplates
             // Tout est payé : la phrase sur le solde n'a plus lieu d'être.
             'date limite' => $template === 'confirme' && $rest === 0 ? false : Wording::date($schedule['balance_due_on'] ?? today(), $l),
             'référence' => $f->reference,
+            'compte bancaire' => BankAccount::forClient($account, $l),
             'ce qui manque' => self::missingFromTravelers($f, $l),
             'lien avis' => $template === 'merci' ? Setting::read(self::REVIEW_LINK) : null,
         ];

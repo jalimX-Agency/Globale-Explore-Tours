@@ -79,7 +79,7 @@ export function BlogForm({
       form={form}
       title={postId ? values.title || "Modifier l'article" : "Nouvel article"}
       crumbs={[
-        { label: "Site web public", href: "/admin/site" },
+        { label: "Réglages", href: "/admin/reglages" },
         { label: "Blog", href: "/admin/blog" },
         { label: postId ? values.title || "Modifier" : "Nouvel article" },
       ]}

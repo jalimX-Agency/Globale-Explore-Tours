@@ -13,7 +13,7 @@ return [
     'rcs' => 'Valenciennes',
     'terms_url' => 'https://www.globaleexploretours.com/fr/conditions-de-reservation',
 
-    // Coordonnées bancaires : dans les variables de Railway, jamais dans le code. Vides, la ligne n'est pas imprimée.
+    // Le compte bancaire se saisit dans le CRM (Réglages) ; ces variables ne servent que tant qu'il n'y est pas.
     'iban' => env('QUOTE_IBAN'),
     'bic' => env('QUOTE_BIC'),
 ];
