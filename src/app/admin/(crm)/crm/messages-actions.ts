@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { clientSender, sendClientEmail, SHARED_MAILBOX, teamMailbox } from "@/lib/client-email";
-import { crmFetch, CrmApiError } from "@/lib/crm";
+import { crmFetch, crmFile, CrmApiError } from "@/lib/crm";
 import type { ComposeContext, EmailChoices, EmailTemplate, EmailTemplateList, Lang, NoticeList, TemplateText, TripDetail } from "@/lib/crm-types";
+import { fileName, MAX_EMAIL_BYTES } from "@/lib/documents";
 import { fillSample } from "@/lib/message-sample";
 
 /** What the message is about; neither: the CRM looks for the quote or the trip under way. */
@@ -36,6 +37,8 @@ export type Outgoing = {
   subject: string;
   message: string;
   remind_on: string | null;
+  /** The documents of the trip that go with it. */
+  document_ids?: number[];
 };
 
 export type SendResult = { ok: true; trip?: TripDetail; error?: never } | { ok?: never; trip?: never; error: string };
@@ -49,10 +52,16 @@ export async function sendMessage(contactId: number, about: About, out: Outgoing
   try {
     if (out.channel === "email") {
       // The address comes from the CRM, which also checks that this person may write to this client.
-      const { contact } = await crmFetch<ComposeContext>(`/contacts/${contactId}/compose`, { query: about });
+      const { contact, documents = [] } = await crmFetch<ComposeContext>(`/contacts/${contactId}/compose`, { query: about });
       if (!contact.email) return { error: "Ce client n'a pas d'adresse email." };
-      const key = `message-${out.uid}-${createHash("sha256").update(JSON.stringify([contact.email, subject, message])).digest("hex").slice(0, 32)}`;
-      if (await sendClientEmail({ from, to: contact.email, subject, message, language: out.language, key })) {
+      // Taken from the CRM's own list: a passport or an internal paper is never on it.
+      const wanted = out.document_ids ?? [];
+      const joined = documents.filter((d) => wanted.includes(d.id));
+      if (joined.length < wanted.length) return { error: "Un document joint n'existe plus. Fermez ce message et rouvrez-le." };
+      if (joined.reduce((sum, d) => sum + d.size, 0) > MAX_EMAIL_BYTES) return { error: "Les pièces jointes sont trop lourdes pour un email. Retirez-en une." };
+      const files = await Promise.all(joined.map(async (d) => ({ filename: fileName(d), content: await crmFile(`/trip-files/${about.trip_file_id}/documents/${d.id}/file`) })));
+      const key = `message-${out.uid}-${createHash("sha256").update(JSON.stringify([contact.email, subject, message, ...wanted])).digest("hex").slice(0, 32)}`;
+      if (await sendClientEmail({ from, to: contact.email, subject, message, language: out.language, key, files })) {
         return { error: "L'email n'est pas parti : le service d'envoi ne répond pas. Votre texte est gardé. Réessayez, ou passez par WhatsApp." };
       }
     }

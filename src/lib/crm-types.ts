@@ -251,7 +251,7 @@ export type TripStatus = "en_attente" | "confirme" | "solde" | "termine" | "annu
 
 /** The one next thing to do on a trip file (crm/app/Models/TripFile.php, todo()). Worded in lib/trip.ts. */
 export type TripTodo = {
-  code: "deposit" | "balance_late" | "travelers" | "passport" | "balance" | "ready" | "past" | "unpaid" | "finished" | "refund" | "cancelled";
+  code: "deposit" | "balance_late" | "travelers" | "passport" | "balance" | "documents_missing" | "documents" | "ready" | "past" | "unpaid" | "finished" | "refund" | "cancelled";
   tone: "late" | "warn" | "quiet";
   /** Travelers to complete, and passports that expire too soon. */
   missing: number;
@@ -261,6 +261,9 @@ export type TripTodo = {
   date?: string;
   traveler_id?: number;
   name?: string;
+  /** Documents not sent yet, and whether the client already has others. */
+  count?: number;
+  some_sent?: boolean;
 };
 
 export type TripSummary = {
@@ -299,6 +302,23 @@ export type TripTraveler = {
   passport_short: boolean;
 };
 
+export type DocumentType = "billet" | "voucher" | "assurance" | "programme" | "passeport" | "contrat" | "preuve" | "facture" | "autre";
+
+export type TripDocument = {
+  id: number;
+  type: DocumentType;
+  name: string;
+  ext: "pdf" | "jpg" | "png" | "webp";
+  size: number;
+  traveler_id: number | null;
+  added_at: string;
+  added_by: string | null;
+  sent_at: string | null;
+  /** The file was replaced after the client received it. */
+  client_has_old: boolean;
+  can_delete: boolean;
+};
+
 export type PaymentMethod = "virement" | "carte" | "especes" | "cheque";
 
 export type PaymentValues = { amount_cents: number; received_on: string; method: PaymentMethod; note: string | null };
@@ -327,6 +347,10 @@ export type TripDetail = RecordTrip & {
   contact: { id: number; name: string; first_name: string | null; last_name: string; email: string | null; phone: string | null; whatsapp: string | null };
   travelers: TripTraveler[];
   payments: TripPayment[];
+  /** Missing while an older CRM is still deployed. */
+  documents?: TripDocument[];
+  /** False until the private storage is connected. */
+  documents_ready?: boolean;
   cancel: { by: "client" | "agence"; reason: string; on: string | null; refund_cents: number; refunded_on: string | null } | null;
   /** What the terms of sale keep if the client cancels today; no percent when it is a flat fee. */
   terms: { days: number | null; percent: number | null; fee_cents: number };
@@ -367,6 +391,8 @@ export type ComposeContext = {
   request_id?: number | null;
   subject: string | null;
   best: string | null;
+  /** What can be attached: only what is meant for the client. */
+  documents?: TripDocument[];
   templates: { key: string; name: string; texts: Record<Lang, { subject: string; message: string }>; sent_at: string | null }[];
   reminders: { options: { value: string; label: string }[]; default: string | null; optional: boolean };
 };

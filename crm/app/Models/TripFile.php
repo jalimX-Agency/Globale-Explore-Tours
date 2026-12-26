@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TripFileStatus;
 use App\Models\Concerns\VisibleToApporteur;
 use App\Services\CommissionCalculator;
+use App\Services\DocumentStore;
 use App\Services\Notices;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -22,6 +23,9 @@ class TripFile extends Model
 
     /** RG14 : les données de passeport s'effacent ce nombre de mois après le retour. */
     public const PASSPORT_MONTHS = 6;
+
+    /** À l'approche du départ, les documents de voyage deviennent la prochaine étape. */
+    public const DOCUMENTS_DAYS = 30;
 
     protected $attributes = [
         'status' => 'en_attente',
@@ -48,7 +52,10 @@ class TripFile extends Model
 
     protected static function booted(): void
     {
-        static::deleting(fn (TripFile $f) => Task::query()->whereMorphedTo('taskable', $f)->delete());
+        static::deleting(function (TripFile $f) {
+            Task::query()->whereMorphedTo('taskable', $f)->delete();
+            Document::erase(Document::query()->where('trip_file_id', $f->id));
+        });
     }
 
     public function contact(): BelongsTo
@@ -84,6 +91,12 @@ class TripFile extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(TripPayment::class)->orderBy('received_on')->orderBy('id');
+    }
+
+    /** Les documents rangés ; les plus anciens d'abord. */
+    public function documents(): HasMany
+    {
+        return $this->hasMany(Document::class)->whereNotNull('saved_at')->orderBy('id');
     }
 
     public function messages(): HasMany
@@ -127,7 +140,7 @@ class TripFile extends Model
             ActivityLog::record('trip.status', $this, ['status' => $before->value], ['status' => $this->status->value]);
         }
         // Le client a payé ou complété : le rappel de le relancer n'a plus d'objet.
-        if (in_array($this->todo()['code'], ['balance', 'ready', 'finished', 'cancelled', 'refund'], true)) {
+        if (in_array($this->todo()['code'], ['balance', 'ready', 'documents', 'documents_missing', 'finished', 'cancelled', 'refund'], true)) {
             Task::query()->whereMorphedTo('taskable', $this)->where('origin', 'automatique')->where('status', 'a_faire')->delete();
         }
     }
@@ -189,13 +202,27 @@ class TripFile extends Model
         if ($missing) {
             return $make('travelers', 'warn');
         }
+        // Avant le passeport à renouveler : lui peut durer jusqu'au départ, et cacherait les documents.
+        if (! $rest && DocumentStore::ready() && $this->departure_on?->betweenIncluded(today(), today()->addDays(self::DOCUMENTS_DAYS))) {
+            $documents = $this->documents->filter(fn (Document $d) => $d->isForClient());
+            if ($documents->isEmpty()) {
+                return $make('documents_missing', 'warn');
+            }
+            if ($left = $documents->whereNull('sent_at')->count()) {
+                return $make('documents', 'warn', ['count' => $left, 'some_sent' => $left < $documents->count()]);
+            }
+        }
         if ($expiring->isNotEmpty()) {
             $t = $expiring->first();
 
             return $make('passport', 'warn', ['traveler_id' => $t->id, 'name' => $t->name(), 'date' => $t->passport_expires_on->toDateString()]);
         }
 
-        return $rest ? $make('balance', 'quiet', ['amount_cents' => $rest, 'date' => $due]) : $make('ready', 'quiet');
+        if ($rest) {
+            return $make('balance', 'quiet', ['amount_cents' => $rest, 'date' => $due]);
+        }
+
+        return $make('ready', 'quiet');
     }
 
     /** Les dossiers où il peut rester quelque chose à faire : le reste n'a pas besoin d'être chargé pour le savoir. */
@@ -303,10 +330,13 @@ class TripFile extends Model
         }
 
         $old = static::query()->whereDate('return_on', '<', today()->subMonths(self::PASSPORT_MONTHS))
-            ->whereHas('travelers', fn ($t) => $t->whereNotNull('passport_number')->orWhereNotNull('passport_expires_on'))->get();
+            ->where(fn ($q) => $q->whereHas('travelers', fn ($t) => $t->whereNotNull('passport_number')->orWhereNotNull('passport_expires_on'))
+                ->orWhereHas('documents', fn ($d) => $d->where('type', Document::PASSPORT)))->get();
         foreach ($old as $file) {
             Traveler::query()->where('trip_file_id', $file->id)->update(['passport_number' => null, 'passport_expires_on' => null]);
+            Document::erase(Document::query()->where('trip_file_id', $file->id)->where('type', Document::PASSPORT));
             ActivityLog::record('trip.passports_purged', $file);
         }
+        Document::sweep();
     }
 }

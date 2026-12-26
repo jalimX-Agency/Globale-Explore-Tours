@@ -6,7 +6,8 @@ import { Trash2 } from "lucide-react";
 import { type PaymentMethod, type TripDetail, type TripPayment, type TripTraveler } from "@/lib/crm-types";
 import { frDay, today } from "@/lib/quote";
 import { count, METHODS, money, travelerName } from "@/lib/trip";
-import { addTraveler, cancelTrip, deletePayment, removeTraveler, resumeTrip, savePayment, saveTrip, type TripResult } from "@/app/admin/(crm)/crm/dossiers/actions";
+import { addTraveler, cancelTrip, deletePayment, removeTraveler, resumeTrip, savePayment, saveTrip } from "@/app/admin/(crm)/crm/dossiers/actions";
+import type { TripResult } from "@/app/admin/(crm)/crm/dossiers/change";
 import { TOUCH } from "@/components/admin/editor/touch";
 import { Button } from "@/components/admin/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/admin/ui/dialog";
@@ -281,7 +282,7 @@ function RemoveForm({ api, traveler, onClose, busy, submit, error }: FormProps &
   return (
     <form onSubmit={(e) => { e.preventDefault(); submit(() => removeTraveler(trip.id, traveler.id), (res) => say("Voyageur retiré.", res, () => addTraveler(trip.id, res.trip.restore))); }} className="contents">
       <DialogTitle className="pr-10">Retirer ce voyageur ?</DialogTitle>
-      <DialogDescription>{name} ne partira plus. Ses informations sont effacées.</DialogDescription>
+      <DialogDescription>{name} ne partira plus. Ses informations sont effacées{trip.documents?.some((d) => d.type === "passeport" && d.traveler_id === traveler.id) ? ", la copie de son passeport aussi" : ""}.</DialogDescription>
       <p className={HINT}>Le prix ne change pas tout seul : corrigez-le dans « Voyage » si besoin.</p>
       <Problem>{error}</Problem>
       <Footer busy={busy} onClose={onClose} label="Retirer" variant="destructive" />

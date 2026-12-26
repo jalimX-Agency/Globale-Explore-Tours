@@ -31,13 +31,19 @@ export const daysTo = (day: string) => Math.round((Date.parse(`${day}T00:00:00Z`
 export const tripDates = (t: Pick<TripSummary, "departure_on" | "return_on">) =>
   t.departure_on && t.return_on ? `${frDay(t.departure_on)} au ${frDay(t.return_on)}` : "Dates à préciser";
 
-export type TodoAction = "pay" | "fill" | "passport" | "refund";
+export type TodoAction = "pay" | "fill" | "passport" | "refund" | "add_documents" | "send_documents";
+
+function departure(t: TripSummary) {
+  const days = daysTo(t.departure_on!);
+  return days === 0 ? "Départ aujourd'hui." : `Départ dans ${count(days, "jour")}.`;
+}
 
 /** The next step in words, and the button that does it. */
 export function todoText(t: TripSummary): { title: string; detail: string; action?: { key: TodoAction; label: string } } {
   const d = t.todo;
   const amount = money(d.amount_cents ?? 0);
   const pay = { key: "pay", label: "Noter un paiement" } as const;
+  const toRenew = d.expiring ? `Et ${count(d.expiring, "passeport")} à renouveler.` : "";
   const toComplete = d.missing ? `Et ${count(d.missing, "voyageur")} à compléter.` : "";
   switch (d.code) {
     case "refund":
@@ -59,7 +65,7 @@ export function todoText(t: TripSummary): { title: string; detail: string; actio
     case "balance_late":
       return {
         title: `Solde en retard : ${amount}`,
-        detail: [`Attendu le ${frDay(d.date!)}, il y a ${count(-daysTo(d.date!), "jour")}.`, toComplete, d.expiring ? `Et ${count(d.expiring, "passeport")} à renouveler.` : ""].filter(Boolean).join(" "),
+        detail: [`Attendu le ${frDay(d.date!)}, il y a ${count(-daysTo(d.date!), "jour")}.`, toComplete, toRenew].filter(Boolean).join(" "),
         action: pay,
       };
     case "travelers":
@@ -76,6 +82,16 @@ export function todoText(t: TripSummary): { title: string; detail: string; actio
       };
     case "balance":
       return { title: `Solde de ${amount}${d.date ? ` avant le ${frDay(d.date)}` : ""}`, detail: "Rien à faire pour le moment.", action: pay };
+    case "documents_missing":
+      return { title: "Ajouter les billets et les vouchers", detail: [departure(t), "Tout est payé.", toRenew].filter(Boolean).join(" "), action: { key: "add_documents", label: "Ajouter des documents" } };
+    case "documents": {
+      const n = d.count ?? 1;
+      return {
+        title: !d.some_sent ? "Envoyer les documents de voyage" : n > 1 ? "Envoyer les nouveaux documents" : "Envoyer le nouveau document",
+        detail: [departure(t), n > 1 ? `${n} documents prêts, pas encore envoyés.` : "1 document prêt, pas encore envoyé.", toRenew].filter(Boolean).join(" "),
+        action: { key: "send_documents", label: "Envoyer au client" },
+      };
+    }
     case "ready": {
       const days = t.departure_on ? daysTo(t.departure_on) : 0;
       return days >= 0

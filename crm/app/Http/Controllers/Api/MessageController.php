@@ -8,6 +8,7 @@ use App\Enums\TripFileStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Contact;
+use App\Models\Document;
 use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\Task;
@@ -71,6 +72,7 @@ class MessageController extends Controller
             'quote_id' => $quote?->id,
             'trip_file_id' => $trip?->id,
             'request_id' => $asked?->id,
+            'documents' => $trip ? $trip->documents->load('author:id,name')->filter(fn (Document $d) => $d->isForClient())->map(fn (Document $d) => DocumentController::shape($d))->values() : [],
             'subject' => $quote?->destination ?? $trip?->circuit ?? $asked?->destination,
             'best' => array_key_first($values),
             'templates' => collect(EmailTemplates::filled($values))->map(fn ($texts, $key) => [
@@ -94,12 +96,14 @@ class MessageController extends Controller
             'acompte' => $todo['code'] === 'deposit' && ! $todo['all_now'],
             'solde' => $f->balanceCents() > 0 && ($todo['code'] !== 'deposit' || $todo['all_now']),
             'voyageurs' => EmailTemplates::missingFromTravelers($f) !== '',
+            'documents' => $f->documents->contains(fn (Document $d) => $d->isForClient()),
             'confirme' => in_array($f->status, [TripFileStatus::Confirmed, TripFileStatus::Paid], true),
         ]);
         $best = match ($todo['code']) {
             'deposit' => $todo['all_now'] ? 'solde' : 'acompte',
             'travelers', 'passport' => 'voyageurs',
-            'ready' => 'confirme',
+            'documents' => 'documents',
+            'ready', 'documents_missing' => 'confirme',
             default => 'solde',
         };
 
@@ -150,10 +154,13 @@ class MessageController extends Controller
             'subject' => ['nullable', 'string', 'max:255'],
             'message' => ['required', 'string', 'max:6000'],
             'remind_on' => ['nullable', 'date_format:Y-m-d', 'after:today'],
+            'document_ids' => ['array', 'max:50'],
+            'document_ids.*' => ['integer'],
         ]);
         [$quote, $trip, $asked] = self::about($request, $contact);
+        $attached = $trip?->documents()->whereIn('type', Document::FOR_CLIENT)->whereKey($data['document_ids'] ?? [])->get() ?? collect();
 
-        DB::transaction(function () use ($data, $contact, $quote, $trip, $asked, $request) {
+        DB::transaction(function () use ($data, $contact, $quote, $trip, $asked, $request, $attached) {
             $known = Exchange::query()->where('uid', $data['uid'])->exists();
             if ($known) {
                 return;
@@ -162,11 +169,13 @@ class MessageController extends Controller
             Exchange::create([
                 'uid' => $data['uid'], 'channel' => $data['channel'], 'template' => $data['template'],
                 'subject' => self::SENT[$data['channel']].' : '.Exchange::templateName($data['template']),
-                'body' => ($data['channel'] === 'email' && filled($data['subject'] ?? null) ? "Objet : {$data['subject']}\n\n" : '').$data['message'],
+                'body' => ($data['channel'] === 'email' && filled($data['subject'] ?? null) ? "Objet : {$data['subject']}\n\n" : '').$data['message']
+                    .($attached->isEmpty() ? '' : "\n\nPièces jointes : ".$attached->pluck('name')->implode(', ')),
                 'occurred_at' => now(), 'user_id' => $request->user()->id,
                 'exchangeable_type' => $contact->getMorphClass(), 'exchangeable_id' => $contact->id,
                 'travel_request_id' => $quote?->travel_request_id ?? $asked?->id ?? $open?->id, 'trip_file_id' => $trip?->id,
             ]);
+            $attached->each->update(['sent_at' => now(), 'client_has_old' => false]);
             $contact->forceFill(['last_activity_at' => now()])->save();
             $open?->touched(RequestStage::ToContact);
             self::remind($contact, $open, $trip, $data['remind_on'] ?? null, $data['template'], $request->user()->id);

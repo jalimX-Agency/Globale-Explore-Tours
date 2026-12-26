@@ -12,11 +12,11 @@ import { Dialog, DialogContent } from "@/components/admin/ui/dialog";
 import { cn } from "@/lib/utils";
 import { aboutOf, ComposeForm, draftPrefix, type Waiting } from "./compose-form";
 
-type Open = { about: About; template?: string };
+type Open = { about: About; template?: string; documents?: number[] };
 
 export type ComposeApi = {
-  /** Opens the window. Without a template, the one the CRM advises. */
-  write: (about?: About, template?: string) => void;
+  /** Opens the window. Without a template, the one the CRM advises. `documents`: what goes with it. */
+  write: (about?: About, template?: string, documents?: number[]) => void;
   /** What a message left unfinished is about. */
   draft: About | null;
   dropDraft: () => void;
@@ -51,9 +51,9 @@ export function useComposer({ contactId, name, about = NONE, enabled = true, onT
   const open = enabled ? (local ?? asked(link, about)) : null;
 
   const api: ComposeApi = {
-    write: (to = about, template) => {
+    write: (to = about, template, documents) => {
       back.current = document.activeElement as HTMLElement | null;
-      setLocal({ about: to, template });
+      setLocal({ about: to, template, documents });
     },
     draft: draftKey ? aboutOf(draftKey) : null,
     dropDraft: () => {
@@ -121,6 +121,7 @@ export function useComposer({ contactId, name, about = NONE, enabled = true, onT
               contactId={contactId}
               about={open.about}
               template={open.template}
+              documents={open.documents}
               busyRef={busy}
               onClose={close}
               onSent={sent}

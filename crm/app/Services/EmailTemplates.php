@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Document;
 use App\Models\EmailTemplate;
 use App\Models\Quote;
 use App\Models\Setting;
@@ -29,6 +30,7 @@ final class EmailTemplates
         'acompte' => ['Demande d\'acompte', 'Quand le devis est accepté', 'Pendant le voyage'],
         'voyageurs' => ['Informations des voyageurs', 'Quand il manque un nom, une date ou un passeport', 'Pendant le voyage'],
         'confirme' => ['Voyage confirmé', 'Quand l\'acompte et les voyageurs sont complets', 'Pendant le voyage'],
+        'documents' => ['Documents de voyage', 'Avant le départ, avec les billets et les vouchers joints', 'Pendant le voyage'],
         'solde' => ['Rappel du solde', 'Quand le solde approche ou est en retard', 'Pendant le voyage'],
         'compte' => ['Nouveau compte bancaire', 'Quand votre compte change et qu\'un client doit encore payer', 'Pendant le voyage'],
         'merci' => ['Merci et avis', 'Une semaine après le retour', 'Après le voyage'],
@@ -70,6 +72,11 @@ final class EmailTemplates
             'en' => ['Balance for your trip: {voyage}', "Hello {prénom},\n\nYour departure is coming up on {départ}. There is {montant} left to pay for your trip ({voyage}). Due date: {date limite}.\n\nPlease make the transfer with the reference {référence}, to this account:\n\n{compte bancaire}\n\nIf it has already been sent, please ignore this message."],
             'es' => ['Saldo de su viaje: {voyage}', "Hola {prénom}:\n\nSu salida se acerca: el {départ}. Quedan {montant} por pagar de su viaje ({voyage}). Fecha prevista: {date limite}.\n\nHaga la transferencia con la referencia {référence}, a esta cuenta:\n\n{compte bancaire}\n\nSi ya la ha hecho, ignore este mensaje."],
         ],
+        'documents' => [
+            'fr' => ['Vos documents de voyage : {voyage}', "Bonjour {prénom},\n\nVotre départ approche. Vous trouverez en pièces jointes vos documents pour {voyage}, du {départ} au {retour}.\n\nGardez-les sur votre téléphone et imprimez les billets. Vérifiez aussi que les noms sont écrits comme sur vos passeports.\n\nUne question ? Répondez simplement à ce message."],
+            'en' => ['Your travel documents: {voyage}', "Hello {prénom},\n\nYour departure is coming up. Please find attached your documents for {voyage}, from {départ} to {retour}.\n\nKeep them on your phone and print the tickets. Please also check that the names are written as on your passports.\n\nAny questions? Simply reply to this message."],
+            'es' => ['Sus documentos de viaje: {voyage}', "Hola {prénom}:\n\nSu salida se acerca. Adjuntamos sus documentos para {voyage}, del {départ} al {retour}.\n\nGuárdelos en su teléfono e imprima los billetes. Compruebe también que los nombres estén escritos como en sus pasaportes.\n\n¿Alguna pregunta? Responda simplemente a este mensaje."],
+        ],
         'compte' => [
             'fr' => ['Notre compte bancaire a changé', "Bonjour {prénom},\n\nNotre compte bancaire a changé. Pour votre voyage ({voyage}), merci de faire vos prochains virements sur ce compte, avec la référence {référence} :\n\n{compte bancaire}\n\nN'utilisez plus l'ancien compte. Si un virement est déjà parti, dites-le-nous.\n\nPour vérifier ce changement avant de payer, appelez-nous au numéro indiqué sur notre site."],
             'en' => ['Our bank account has changed', "Hello {prénom},\n\nOur bank account has changed. For your trip ({voyage}), please make your next transfers to this account, with the reference {référence}:\n\n{compte bancaire}\n\nPlease stop using the previous account. If a transfer has already been sent, let us know.\n\nTo check this change before paying, call us on the number shown on our website."],
@@ -86,9 +93,9 @@ final class EmailTemplates
     private const SOME_TRIP = ['fr' => 'votre prochain voyage', 'en' => 'your next trip', 'es' => 'su próximo viaje'];
 
     private const NEEDS = [
-        'fr' => ['Voyageur', 'nom et prénom comme sur le passeport', 'date de naissance', 'date d\'expiration du passeport', 'un passeport renouvelé (l\'actuel expire le %s)', ' : '],
-        'en' => ['Traveller', 'full name as on the passport', 'date of birth', 'passport expiry date', 'a renewed passport (the current one expires on %s)', ': '],
-        'es' => ['Viajero', 'nombre completo como en el pasaporte', 'fecha de nacimiento', 'fecha de caducidad del pasaporte', 'un pasaporte renovado (el actual caduca el %s)', ': '],
+        'fr' => ['Voyageur', 'nom et prénom comme sur le passeport', 'date de naissance', 'une photo de la page d\'identité du passeport', 'un passeport renouvelé (l\'actuel expire le %s)', ' : '],
+        'en' => ['Traveller', 'full name as on the passport', 'date of birth', 'a photo of the passport identity page', 'a renewed passport (the current one expires on %s)', ': '],
+        'es' => ['Viajero', 'nombre completo como en el pasaporte', 'fecha de nacimiento', 'una foto de la página de identidad del pasaporte', 'un pasaporte renovado (el actual caduca el %s)', ': '],
     ];
 
     /** Tous les modèles, avec leur texte actuel et celui d'origine. */
@@ -239,15 +246,17 @@ final class EmailTemplates
     /** Ce qu'il faut demander, voyageur par voyageur. Vide quand tout est là. */
     public static function missingFromTravelers(TripFile $f, string $language = 'fr'): string
     {
-        [$who, $name, $birth, $expiry, $renew, $colon] = self::NEEDS[$language];
+        [$who, $name, $birth, $photo, $renew, $colon] = self::NEEDS[$language];
+        $received = $f->documents->where('type', Document::PASSPORT)->pluck('traveler_id');
 
-        return $f->travelers->values()->map(function ($t, int $i) use ($f, $language, $who, $name, $birth, $expiry, $renew, $colon) {
+        return $f->travelers->values()->map(function ($t, int $i) use ($f, $language, $who, $name, $birth, $photo, $renew, $colon, $received) {
             $needs = array_filter([
                 blank($t->first_name) || blank($t->last_name) ? $name : null,
                 $t->birth_date ? null : $birth,
                 match (true) {
-                    $t->passport_expires_on === null => $expiry,
                     $t->passportExpiresSoon($f->return_on) => sprintf($renew, Wording::date($t->passport_expires_on, $language)),
+                    // La date se lit sur la copie ; si on la connaît déjà, la photo n'est plus utile.
+                    $t->passport_expires_on === null && ! $received->contains($t->id) => $photo,
                     default => null,
                 },
             ]);

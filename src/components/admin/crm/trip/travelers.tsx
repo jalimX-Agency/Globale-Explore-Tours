@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { Check, ChevronDown, Eye, Plus, Trash2 } from "lucide-react";
 import type { TripTraveler } from "@/lib/crm-types";
+import { passportMissing } from "@/lib/documents";
 import { frDay, today } from "@/lib/quote";
 import { count, travelerName } from "@/lib/trip";
 import { addTraveler, revealPassport, saveTraveler, type TravelerField } from "@/app/admin/(crm)/crm/dossiers/actions";
@@ -16,7 +17,7 @@ import { FAILED, type TripApi } from "./use-trip";
 
 const DATES: TravelerField[] = ["birth_date", "passport_expires_on"];
 
-type Draft = Partial<Record<TravelerField, string | null>>;
+export type TravelerDraft = Partial<Record<TravelerField, string | null>>;
 
 function AutoField({ name, label, className, errors, onTyping, onLeaving, ...props }: {
   name: TravelerField;
@@ -44,27 +45,29 @@ function AutoField({ name, label, className, errors, onTyping, onLeaving, ...pro
 }
 
 /** One traveler's form. There is no save button: each field is kept as soon as the person pauses or leaves it. */
-function TravelerForm({ api, traveler: t, drafts, onDraft, readOnly, more, onNext, onDone, onRemove }: {
+export function TravelerForm({ api, traveler: t, drafts, onDraft, readOnly, panel, more, onNext, onDone, onRemove }: {
   api: TripApi;
   traveler: TripTraveler;
   /** What was typed and has not reached the CRM yet: a form closed and opened again must still show it. */
-  drafts: Draft;
+  drafts: TravelerDraft;
   onDraft: (field: TravelerField, value: string | null | undefined) => void;
   readOnly: boolean;
+  /** Beside the copy of the passport: only what is written on it, in its order. */
+  panel?: boolean;
   /** Another traveler still has to be completed. */
-  more: boolean;
-  onNext: () => void;
-  onDone: () => void;
+  more?: boolean;
+  onNext?: () => void;
+  onDone?: () => void;
   onRemove?: () => void;
 }) {
   const { trip, apply, say } = api;
   const form = useRef<HTMLFormElement>(null);
   const timers = useRef<Partial<Record<TravelerField, ReturnType<typeof setTimeout>>>>({});
-  const [saved] = useState<Draft>({
+  const [saved] = useState<TravelerDraft>({
     first_name: t.first_name, last_name: t.last_name, birth_date: t.birth_date, nationality: t.nationality,
     passport_expires_on: t.passport_expires_on, special_needs: t.special_needs,
   });
-  const [initial] = useState<Draft>({ ...saved, ...drafts });
+  const [initial] = useState<TravelerDraft>({ ...saved, ...drafts });
   const kept = useRef({ ...saved });
   const alive = useRef(true);
   const [errors, setErrors] = useState<Partial<Record<TravelerField, string>>>({});
@@ -135,17 +138,17 @@ function TravelerForm({ api, traveler: t, drafts, onDraft, readOnly, more, onNex
       aria-label={`Informations de ${travelerName(t) || "ce voyageur"}`}
       // Enter keeps the field that is being typed in; it never leaves the traveler.
       onSubmit={(e) => { e.preventDefault(); const el = document.activeElement as HTMLInputElement; if (el?.name) save(el.name as TravelerField, el.value, true); }}
-      className="space-y-4 border-t border-line bg-background p-4 sm:p-5"
+      className={cn("space-y-4", !panel && "border-t border-line bg-background p-4 sm:p-5")}
     >
       {!readOnly && (
         <p className="flex min-h-5 flex-wrap items-center justify-between gap-x-3 text-[13px] text-muted-foreground">
-          Écrivez le nom comme sur le passeport. Tout s&apos;enregistre au fur et à mesure.
+          {!panel && "Écrivez le nom comme sur le passeport. "}Tout s&apos;enregistre au fur et à mesure.
           <span role="status" className={cn("inline-flex items-center gap-1", state === "saved" && "text-foreground")}>
             {state === "saving" ? "Enregistrement…" : state === "saved" ? <><Check aria-hidden className="size-3.5 text-money" />Enregistré</> : ""}
           </span>
         </p>
       )}
-      <div className="grid grid-cols-2 items-start gap-x-3.5 gap-y-3 sm:grid-cols-6">
+      <div className={cn("grid grid-cols-2 items-start gap-x-3.5 gap-y-3", panel ? "[&>*]:col-span-1!" : "sm:grid-cols-6")}>
         <AutoField {...common} name="first_name" label="Prénom" className="sm:col-span-3" defaultValue={initial.first_name ?? ""} />
         <AutoField {...common} name="last_name" label="Nom" className="sm:col-span-3" defaultValue={initial.last_name ?? ""} />
         <AutoField {...common} name="birth_date" label="Date de naissance" className="max-sm:col-span-2 sm:col-span-2" defaultValue={initial.birth_date ?? ""} type="date" min="1900-01-01" max={today()} />
@@ -166,14 +169,14 @@ function TravelerForm({ api, traveler: t, drafts, onDraft, readOnly, more, onNex
             </div>
           ) : <AutoField {...common} name="passport_number" label="Numéro de passeport" defaultValue={number ?? ""} maxLength={30} placeholder="Facultatif pour confirmer" spellCheck={false} />}
         </div>
-        <AutoField {...common} name="special_needs" label="Besoins particuliers" className="col-span-2 sm:col-span-3" defaultValue={initial.special_needs ?? ""} maxLength={1000} placeholder="Allergie, mobilité, régime" />
+        {!panel && <AutoField {...common} name="special_needs" label="Besoins particuliers" className="col-span-2 sm:col-span-3" defaultValue={initial.special_needs ?? ""} maxLength={1000} placeholder="Allergie, mobilité, régime" />}
       </div>
       {t.passport_short && trip.status !== "termine" && (
         <p className="rounded-lg bg-[var(--color-status-warning-soft)] px-3 py-2 text-[13px] font-medium text-[var(--color-status-warning-text)]">
           Ce passeport expire moins de 6 mois après le retour ({frDay(trip.return_on!)}). Beaucoup de pays le refusent : prévenez le client.
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-2 max-sm:flex-col-reverse max-sm:*:w-full">
+      {!panel && <div className="flex flex-wrap items-center justify-between gap-2 max-sm:flex-col-reverse max-sm:*:w-full">
         {onRemove ? (
           <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={onRemove}>
             <Trash2 aria-hidden />
@@ -181,20 +184,22 @@ function TravelerForm({ api, traveler: t, drafts, onDraft, readOnly, more, onNex
           </Button>
         ) : <span />}
         <Button onClick={more ? onNext : onDone}>{more ? "Voyageur suivant" : readOnly ? "Fermer" : "Terminé"}</Button>
-      </div>
+      </div>}
     </form>
   );
 }
 
-function summary(t: TripTraveler, over: boolean) {
+function summary(t: TripTraveler, over: boolean, received: boolean) {
   if (!t.complete) return <span className={cn(!over && "font-semibold text-[var(--color-status-warning-text)]")}>À compléter</span>;
   if (over) return null;
   if (t.passport_short) return <span className="font-semibold text-[var(--color-status-warning-text)]">Passeport trop court</span>;
-  return t.passport_expires_on ? "Complet" : "Passeport à venir";
+  return t.passport_expires_on ? "Complet" : received ? "Passeport à recopier" : "Passeport à venir";
 }
 
-export function Travelers({ api, open, onOpen, onAsk, onRemove }: {
+export function Travelers({ api, version, open, onOpen, onAsk, onRemove }: {
   api: TripApi;
+  /** Changes when a record was filled in somewhere else on the page. */
+  version: number;
   /** The traveler whose form is unfolded, held by the page: "Compléter" opens it too. */
   open: number | null;
   onOpen: (id: number | null) => void;
@@ -206,10 +211,11 @@ export function Travelers({ api, open, onOpen, onAsk, onRemove }: {
   const list = useRef<HTMLUListElement>(null);
   const shown = useRef(open);
   const [adding, setAdding] = useState(false);
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
+  const [drafts, setDrafts] = useState<Record<number, TravelerDraft>>({});
   const cancelled = trip.status === "annule";
   const over = cancelled || trip.status === "termine";
-  const lacking = trip.travelers.some((t) => !t.complete || !t.passport_expires_on || t.passport_short);
+  const passports = trip.travelers.filter((t) => t.passport_expires_on).length;
+  const lacking = trip.travelers.some((t) => !t.complete || t.passport_short || passportMissing(t, trip.documents ?? []));
 
   // Opening a traveler brings the form into view and starts in the first field left to fill.
   useEffect(() => {
@@ -246,7 +252,7 @@ export function Travelers({ api, open, onOpen, onAsk, onRemove }: {
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
         <div>
           <h2 id="voyageurs" tabIndex={-1} className="font-display text-[17px] leading-tight font-medium outline-none">Voyageurs</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">{trip.travelers_done} sur {count(trip.travelers_count, "complet")}</p>
+          <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">{trip.travelers_done} sur {count(trip.travelers_count, "complet")}{!over && ` · ${count(passports, "passeport")} sur ${trip.travelers_count}`}</p>
         </div>
         {!over && lacking && onAsk && <Button variant="outline" onClick={onAsk}>Demander au client</Button>}
       </div>
@@ -270,11 +276,12 @@ export function Travelers({ api, open, onOpen, onAsk, onRemove }: {
                     {t.birth_date ? `Né(e) le ${frDay(t.birth_date)}` : "Date de naissance manquante"}{t.special_needs ? ` · ${t.special_needs}` : ""}
                   </span>
                 </span>
-                <span className="text-right text-[13px] text-muted-foreground max-sm:max-w-24">{summary(t, over)}</span>
+                <span className="text-right text-[13px] text-muted-foreground max-sm:max-w-24">{summary(t, over, !passportMissing(t, trip.documents ?? []))}</span>
                 <ChevronDown aria-hidden className={cn("size-4 text-muted-foreground transition-transform motion-reduce:transition-none", isOpen && "rotate-180")} />
               </button>
               {isOpen && (
                 <TravelerForm
+                  key={version}
                   api={api}
                   traveler={t}
                   drafts={drafts[t.id] ?? {}}

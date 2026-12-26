@@ -131,7 +131,7 @@ export async function sendQuote(id: number, mail: { to: string; subject: string;
   }
 
   const key = `devis-${id}-${createHash("sha256").update(JSON.stringify([quote, mail])).digest("hex")}`;
-  const problem = await sendClientEmail({ ...mail, from, language: quote.contact.language ?? "fr", pdf: { filename: quote.filename, content: pdf }, key });
+  const problem = await sendClientEmail({ ...mail, from, language: quote.contact.language ?? "fr", files: [{ filename: quote.filename, content: pdf }], key });
   if (problem === "unconfigured") return { error: "L'envoi d'emails n'est pas configuré. Téléchargez le PDF, puis choisissez « Déjà envoyé autrement »." };
   if (problem) return { error: "L'email n'est pas parti. Le devis reste en brouillon : vérifiez l'adresse et réessayez." };
 

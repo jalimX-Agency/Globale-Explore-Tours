@@ -60,6 +60,25 @@ return [
             'report' => false,
         ],
 
+        // Les documents des clients : un espace PRIVÉ, jamais celui des photos du site. Le disque local ne sert qu'en développement.
+        'documents' => env('DOCUMENTS_BUCKET') ? [
+            'driver' => 's3',
+            'key' => env('DOCUMENTS_KEY'),
+            'secret' => env('DOCUMENTS_SECRET'),
+            'region' => 'auto',
+            'bucket' => env('DOCUMENTS_BUCKET'),
+            'endpoint' => env('DOCUMENTS_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
+            'throw' => true,
+        ] : [
+            'driver' => 'local',
+            'root' => storage_path('app/private/documents'),
+            'serve' => false,
+            'throw' => true,
+        ],
+
     ],
 
     /*

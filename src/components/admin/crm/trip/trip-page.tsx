@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Mail, Pencil, Plus, Send } from "lucide-react";
 import type { TripDetail, TripPayment, TripStatus } from "@/lib/crm-types";
+import { groupOf } from "@/lib/documents";
 import { frDay } from "@/lib/quote";
 import { count, daysTo, METHODS, money, stepMessage, todoText, TRIP_STATUS, tripDates, type TodoAction } from "@/lib/trip";
 import { markRefund } from "@/app/admin/(crm)/crm/dossiers/actions";
@@ -16,8 +17,10 @@ import { Reach } from "@/components/admin/ds/reach";
 import { Button } from "@/components/admin/ui/button";
 import { cn } from "@/lib/utils";
 import { DraftNote, useComposer } from "../compose/compose";
+import { useSelection } from "../selection";
 import { Timeline } from "../timeline";
 import { TripDialogs, type TripDialog } from "./dialogs";
+import { Documents } from "./documents";
 import { Travelers } from "./travelers";
 import { TripChip } from "./trip-block";
 import { useTrip } from "./use-trip";
@@ -98,7 +101,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
 }
 
 /** A sold trip: who leaves, what is paid, and the one thing to do next. */
-export function TripPage({ initial }: { initial: TripDetail }) {
+export function TripPage({ initial, admin }: { initial: TripDetail; admin: boolean }) {
   const api = useTrip(initial);
   const { trip, apply, say } = api;
   const [open, setOpen] = useState<number | null>(null);
@@ -113,6 +116,9 @@ export function TripPage({ initial }: { initial: TripDetail }) {
   }
   const [refunding, setRefunding] = useState(false);
   const next = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const [filled, setFilled] = useState(0);
+  const selection = useSelection(trip.documents ?? []);
   const focusBack = useRef<HTMLElement | null>(null);
 
   const { contact: c, cancel } = trip;
@@ -162,6 +168,8 @@ export function TripPage({ initial }: { initial: TripDetail }) {
     fill: () => setOpen(trip.travelers.find((t) => !t.complete)?.id ?? null),
     passport: () => setOpen(trip.todo.traveler_id ?? null),
     refund: () => refund(true),
+    add_documents: () => picker.current?.click(),
+    send_documents: () => compose.write(undefined, "documents", (trip.documents ?? []).filter((d) => groupOf(d) === "client" && !d.sent_at).map((d) => d.id)),
   };
   const button = (className?: string) => step.action && (
     <Button variant={quiet || message ? "outline" : "accent"} disabled={refunding} className={className} onClick={act[step.action.key]}>{step.action.label}</Button>
@@ -217,8 +225,13 @@ export function TripPage({ initial }: { initial: TripDetail }) {
             </div>
           </section>
 
-          <Travelers api={api} open={open} onOpen={setOpen} onAsk={trip.can_write ? () => compose.write(undefined, "voyageurs") : undefined} onRemove={(traveler) => show({ kind: "remove", traveler })} />
+          <Travelers api={api} version={filled} open={open} onOpen={setOpen} onAsk={trip.can_write ? () => compose.write(undefined, "voyageurs") : undefined} onRemove={(traveler) => show({ kind: "remove", traveler })} />
           <Payments trip={trip} onPay={(payment) => show({ kind: "pay", payment })} onUndoRefund={() => refund(false)} />
+          {trip.documents && (
+            <Documents api={api} admin={admin} selection={selection} picker={picker} onViewed={() => setFilled((n) => n + 1)}
+              onAsk={trip.can_write ? () => compose.write(undefined, "voyageurs") : undefined}
+              onSend={trip.can_write ? (ids) => compose.write(undefined, "documents", ids) : undefined} />
+          )}
         </div>
 
         <div className="min-w-0 space-y-4">
@@ -251,7 +264,7 @@ export function TripPage({ initial }: { initial: TripDetail }) {
             <Timeline entries={trip.history} />
           </section>
 
-          {over && <p className="text-[13px] text-muted-foreground">Les numéros de passeport sont effacés 6 mois après le retour.</p>}
+          {over && <p className="text-[13px] text-muted-foreground">Les numéros et les copies de passeport s&apos;effacent 6 mois après le retour.</p>}
           {cancel && !(cancel.refunded_on && cancel.refund_cents > 0) && <Button variant="ghost" onClick={() => show({ kind: "resume" })}>Reprendre ce voyage</Button>}
           {!cancel && !over && (
             <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => show({ kind: "cancel" })}>Annuler le voyage</Button>
@@ -260,7 +273,7 @@ export function TripPage({ initial }: { initial: TripDetail }) {
       </div>
 
       {/* A traveler's form has its own way forward: two buttons at the bottom would compete. */}
-      {(step.action || message) && open === null && (
+      {(step.action || message) && open === null && selection.chosen.length === 0 && (
         <div className="sticky bottom-0 z-20 -mx-4 mt-6 -mb-5 border-t border-line bg-card px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6 lg:hidden">
           {writeFirst ? write("w-full") : button("w-full")}
         </div>

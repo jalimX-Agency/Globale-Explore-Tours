@@ -87,7 +87,7 @@ class MessagesTest extends TestCase
         $r = $this->compose($c, ['trip_file_id' => $f->id])->assertJson(['best' => 'acompte', 'reminders' => ['default' => '2026-12-27', 'optional' => true]]);
         $this->assertSame(['acompte', 'voyageurs'], array_column($r->json('templates'), 'key'));
         $this->assertStringContainsString('the deposit of €990 by', $r->json('templates.0.texts.en.message'));
-        $this->assertStringContainsString("- Voyageur 2 : nom et prénom comme sur le passeport, date de naissance, date d'expiration du passeport", $r->json('templates.1.texts.fr.message'));
+        $this->assertStringContainsString("- Voyageur 2 : nom et prénom comme sur le passeport, date de naissance, une photo de la page d'identité du passeport", $r->json('templates.1.texts.fr.message'));
 
         $f->payments()->create(['amount_cents' => 99050, 'received_on' => '2026-12-24', 'method' => 'virement']);
         $this->complete($f->fresh());
@@ -218,7 +218,7 @@ class MessagesTest extends TestCase
     public function test_templates_are_edited_checked_and_put_back(): void
     {
         $this->actAs();
-        $all = $this->getJson('/api/email-templates')->assertOk()->assertJsonCount(9, 'data')->json('data');
+        $all = $this->getJson('/api/email-templates')->assertOk()->assertJsonCount(10, 'data')->json('data');
         $merci = collect($all)->firstWhere('key', 'merci');
         $texts = $merci['texts'];
         $texts['fr']['body'] = 'Merci {prénom} : {lien avis}';

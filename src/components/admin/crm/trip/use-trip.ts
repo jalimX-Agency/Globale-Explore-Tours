@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { toast } from "sonner";
 import type { TripDetail } from "@/lib/crm-types";
-import type { TripResult } from "@/app/admin/(crm)/crm/dossiers/actions";
+import type { TripResult } from "@/app/admin/(crm)/crm/dossiers/change";
 import { TRIP_STATUS } from "@/lib/trip";
 
 export const FAILED = "Le CRM n'a pas répondu. Réessayez.";

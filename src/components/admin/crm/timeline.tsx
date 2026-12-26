@@ -40,7 +40,7 @@ export function Timeline({ entries }: { entries: Entry[] }) {
             ) : <p className={cn(!h.quiet && "font-medium")}>{titleOf(h)}</p>}
             {h.note && <p className="my-1 break-words whitespace-pre-line">{h.note}</p>}
             <p className="text-xs text-muted-foreground tabular-nums">
-              {h.about && `${h.about} · `}{h.at ? new Date(h.at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Casablanca" }) : ""}{h.by ? ` · ${h.by}` : ""}
+              {h.about && `${h.about} · `}{h.at ? new Date(h.at).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Paris" }) : ""}{h.by ? ` · ${h.by}` : ""}
             </p>
           </div>
         </li>

@@ -50,7 +50,7 @@ export function messageHtml(message: string): string {
 
 /** Null once the email is accepted. `key` stops the same email leaving twice. */
 export async function sendClientEmail(mail: {
-  from: string; to: string; subject: string; message: string; language: Lang; key: string; pdf?: { filename: string; content: ArrayBuffer };
+  from: string; to: string; subject: string; message: string; language: Lang; key: string; files?: { filename: string; content: ArrayBuffer }[];
 }): Promise<"unconfigured" | "refused" | null> {
   if (!process.env.RESEND_API_KEY) return "unconfigured";
   const { error } = await new Resend(process.env.RESEND_API_KEY).emails.send(
@@ -60,7 +60,7 @@ export async function sendClientEmail(mail: {
       subject: mail.subject,
       text: mail.message,
       html: renderEmailShell({ previewText: escapeHtml(mail.subject), bodyHtml: messageHtml(mail.message), language: mail.language }),
-      ...(mail.pdf ? { attachments: [{ filename: mail.pdf.filename, content: Buffer.from(mail.pdf.content).toString("base64") }] } : {}),
+      ...(mail.files?.length ? { attachments: mail.files.map((f) => ({ filename: f.filename, content: Buffer.from(f.content).toString("base64") })) } : {}),
     },
     { idempotencyKey: mail.key },
   );

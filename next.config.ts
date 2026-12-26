@@ -129,7 +129,7 @@ const nextConfig: NextConfig = {
         (isProd ? "" : " ws:"),
       // The Contact page's location map is Google's free no-API-key embed iframe; GTM's
       // <noscript> fallback is a hidden iframe too.
-      "frame-src https://www.google.com https://www.googletagmanager.com",
+      "frame-src 'self' https://www.google.com https://www.googletagmanager.com",
       "frame-ancestors 'self'",
       "base-uri 'self'",
       "form-action 'self'",

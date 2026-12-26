@@ -2,10 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { unstable_rethrow } from "next/navigation";
-import { Check, Copy, MessageCircle, Send } from "lucide-react";
+import { toast } from "sonner";
+import { Check, Copy, MessageCircle, Send, X } from "lucide-react";
 import { daysUntil, frDate, whatsappNumber, type Lang, type TripDetail } from "@/lib/crm-types";
+import { fileHref, MAX_EMAIL_BYTES, sizeText } from "@/lib/documents";
 import { sampleValues } from "@/lib/message-sample";
 import { keep, recall } from "@/lib/session-store";
+import { count } from "@/lib/trip";
+import { download } from "@/lib/upload";
 import { openCompose, sendMessage, type About, type Compose, type Outgoing } from "@/app/admin/(crm)/crm/messages-actions";
 import { Segmented } from "@/components/admin/editor/list";
 import { Button } from "@/components/admin/ui/button";
@@ -34,7 +38,7 @@ const LINK = "cursor-pointer font-semibold text-foreground underline underline-o
 const NAMES = Object.keys(sampleValues("fr", null));
 
 type Text = { template: string; language: Lang; subject: string; message: string };
-export type Draft = Text & { uid: string; remind: string; touched: boolean; old: Text | null };
+export type Draft = Text & { uid: string; remind: string; /** The documents attached. */ docs?: number[]; touched: boolean; old: Text | null };
 
 /** One draft per client and per quote or trip. */
 export const draftPrefix = (contactId: number) => `message:${contactId}|`;
@@ -58,16 +62,28 @@ function written(c: Compose, template: string, language: Lang): Text {
   return t ? { template, language, ...t.texts[language] } : { template: FREE, language, subject: "", message: HELLO[language](c.contact.first_name) };
 }
 
-function start(c: Compose, wanted?: string): Draft {
+/** By default, the travel documents the client has not received; all of them when they have everything. */
+function attached(c: Compose, template: string): number[] {
+  if (template !== "documents") return [];
+  const all = c.documents ?? [];
+  const left = all.filter((d) => !d.sent_at);
+  return (left.length ? left : all).map((d) => d.id);
+}
+
+/** Travel documents ask for no answer. */
+const reminder = (c: Compose, template: string) => (template === "documents" && c.reminders.optional ? "" : c.reminders.default ?? "");
+
+function start(c: Compose, wanted?: string, documents?: number[]): Draft {
   const draft = readDraft(draftKey(c));
-  const remind = c.reminders.default ?? "";
+  const remind = reminder(c, wanted ?? c.best ?? FREE);
   // A date chosen last week is no longer one of today's choices.
-  if (draft && (!wanted || draft.template === wanted)) return { ...draft, remind: draft.remind === "" || c.reminders.options.some((o) => o.value === draft.remind) ? draft.remind : remind };
+  if (draft && (!wanted || draft.template === wanted)) return { ...draft, docs: documents ?? (draft.docs ?? []).filter((id) => c.documents?.some((d) => d.id === id)), remind: draft.remind === "" || c.reminders.options.some((o) => o.value === draft.remind) ? draft.remind : remind };
   const { template, language, subject, message } = draft ?? {};
   return {
     uid: crypto.randomUUID(),
     ...written(c, wanted ?? c.best ?? FREE, c.contact.language),
     remind,
+    docs: documents ?? attached(c, wanted ?? c.best ?? FREE),
     touched: false,
     old: draft ? ({ template, language, subject, message } as Text) : null,
   };
@@ -79,6 +95,7 @@ type Props = {
   contactId: number;
   about: About;
   template?: string;
+  documents?: number[];
   onClose: () => void;
   onSent: (trip?: TripDetail) => void;
   onWhatsapp: (w: Waiting) => void;
@@ -122,9 +139,9 @@ export function ComposeForm({ name, ...props }: Props & { name: string }) {
   );
 }
 
-function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, busyRef }: Props & { c: Compose }) {
-  const [v, setV] = useState(() => start(c, template));
-  const [wrong, setWrong] = useState<{ subject?: string; message?: string }>({});
+function Writer({ c, contactId, about, template, documents, onClose, onSent, onWhatsapp, busyRef }: Props & { c: Compose }) {
+  const [v, setV] = useState(() => start(c, template, documents));
+  const [wrong, setWrong] = useState<{ subject?: string; message?: string; docs?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -139,6 +156,9 @@ function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, bu
   const sent = c.templates.find((t) => t.key === v.template)?.sent_at;
   const signature = c.signatures[v.language];
   const others = c.templates.filter((t) => t.key !== c.best);
+  const files = c.documents ?? [];
+  const joined = files.filter((d) => v.docs?.includes(d.id));
+  const weight = joined.reduce((sum, d) => sum + d.size, 0);
 
   // On a computer the text is ready to edit; on a phone the keyboard would hide what is about to be sent.
   useEffect(() => {
@@ -162,10 +182,16 @@ function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, bu
     if (wrong[field]) setWrong({ ...wrong, [field]: undefined });
   }
 
+  function attach(list: typeof files) {
+    put({ ...v, docs: list.map((d) => d.id), touched: true });
+    if (wrong.docs) setWrong({ ...wrong, docs: undefined });
+    document.getElementById("message-files")?.focus();
+  }
+
   function swap(to: string, language: Lang) {
     const { template: from, language: was, subject, message } = v;
     setWrong({});
-    put({ ...v, ...written(c, to, language), touched: false, old: v.touched ? { template: from, language: was, subject, message } : v.old });
+    put({ ...v, ...written(c, to, language), docs: to === from ? v.docs : attached(c, to), remind: to === from ? v.remind : reminder(c, to), touched: false, old: v.touched ? { template: from, language: was, subject, message } : v.old });
   }
 
   function check(email: boolean) {
@@ -175,14 +201,19 @@ function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, bu
     const todo = hole === "compte bancaire" ? "Le compte bancaire n'est pas renseigné (Réglages). Remplacez [compte bancaire] avant d'envoyer, ou enlevez-le." : hole && `Remplacez [${hole}] avant d'envoyer, ou enlevez-le.`;
     const next = {
       subject: email && !v.subject.trim() ? "Écrivez un objet." : inSubject ? todo : undefined,
+      docs: v.template === "documents" && !joined.length ? "Aucun document joint." : email && weight > MAX_EMAIL_BYTES ? `Trop lourd pour un email (${sizeText(weight)}). Retirez-en un, ou passez par WhatsApp.` : undefined,
       message: !v.message.trim() || v.message.trim() === HELLO[v.language](contact.first_name).trim() ? "Écrivez un message." : todo && !inSubject ? todo : undefined,
     };
     setWrong(next);
+    if (next.docs && !next.subject && !next.message) {
+      document.getElementById("message-files")?.focus();
+      return null;
+    }
     if (next.subject || next.message) {
       document.getElementById(next.subject ? "message-subject" : "message-text")?.focus();
       return null;
     }
-    return { uid: v.uid, template: v.template, language: v.language, subject: v.subject, message: v.message, remind_on: thanks ? null : v.remind || null };
+    return { uid: v.uid, template: v.template, language: v.language, subject: v.subject, message: v.message, remind_on: thanks ? null : v.remind || null, document_ids: joined.map((d) => d.id) };
   }
 
   async function send(e: React.FormEvent) {
@@ -214,6 +245,7 @@ function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, bu
     const out = check(false);
     if (!out) return;
     window.open(`https://wa.me/${wa}?text=${encodeURIComponent(`${v.message.trim()}\n\n${signature}`)}`, "_blank", "noopener");
+    if (joined.length) download(joined.map((d) => fileHref(c.trip_file_id!, d))).catch(() => toast.error("Un fichier n'a pas pu être téléchargé. Ouvrez-le depuis le dossier."));
     keep(key, JSON.stringify({ ...v, touched: true }));
     onWhatsapp({ about: subjectOf, out: { ...out, channel: "whatsapp" }, draft: key });
   }
@@ -261,6 +293,29 @@ function Writer({ c, contactId, about, template, onClose, onSent, onWhatsapp, bu
           </p>
         )}
 
+        {files.length > 0 && (
+          <div role="group" aria-labelledby="message-files" className="grid gap-1.5">
+            <p id="message-files" tabIndex={-1} className="text-[13px] font-medium outline-none">{joined.length ? `${count(joined.length, "pièce")} jointe${joined.length > 1 ? "s" : ""} · ${sizeText(weight)}` : "Pièces jointes"}</p>
+            {joined.length > 0 && (
+              <ul className="divide-y divide-line rounded-md border border-line">
+                {joined.map((d) => (
+                  <li key={d.id} className="flex items-center gap-3 py-1 pr-1 pl-3">
+                    <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                    <span className="text-[13px] text-muted-foreground uppercase tabular-nums">{d.ext}</span>
+                    <Button type="button" size="icon-sm" variant="ghost" className="max-lg:min-w-11" disabled={busy} aria-label={`Ne pas joindre ${d.name}`} onClick={() => attach(joined.filter((x) => x !== d))}><X aria-hidden /></Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {wrong.docs && <p role="alert" className="text-[13px] text-destructive">{wrong.docs}</p>}
+            {joined.length < files.length && (
+              <p className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                {files.filter((d) => !joined.includes(d)).map((d) => <button key={d.id} type="button" disabled={busy} className={LINK} onClick={() => attach([...joined, d])}>Joindre {d.name}</button>)}
+              </p>
+            )}
+            {joined.length > 0 && wa && <p className={INFO}>WhatsApp : les fichiers se téléchargent et la conversation s&apos;ouvre, vous les joignez vous-même.</p>}
+          </div>
+        )}
         {contact.email && (
           <Label text="Objet">
             <Input id="message-subject" value={v.subject} maxLength={200} onChange={(e) => edit("subject", e.target.value)} {...invalid("subject")} />

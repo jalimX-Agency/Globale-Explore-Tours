@@ -7,13 +7,17 @@ use App\Enums\TripFileStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Contact;
+use App\Models\Document;
 use App\Models\Exchange;
 use App\Models\Task;
 use App\Models\Traveler;
 use App\Models\TripFile;
 use App\Models\TripPayment;
 use App\Models\User;
+use App\Services\DocumentStore;
 use App\Services\ReferenceGenerator;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Crypt;
@@ -53,7 +57,7 @@ class TripFileController extends Controller
         ];
     }
 
-    private static function payload(TripFile $f): array
+    public static function payload(TripFile $f): array
     {
         $f->loadMissing(['contact', 'quote', 'owner', 'travelers', 'payments']);
         $c = $f->contact;
@@ -66,6 +70,8 @@ class TripFileController extends Controller
             'contact' => $c->only(['id', 'first_name', 'last_name', 'email', 'phone', 'whatsapp']) + ['name' => $c->fullName()],
             'travelers' => $f->travelers->map(fn (Traveler $t) => self::traveler($t, $f))->values(),
             'payments' => $f->payments->map(fn (TripPayment $p) => self::payment($p))->values(),
+            'documents' => $f->documents()->visibleTo(auth()->user())->with('author:id,name')->get()->map(fn (Document $d) => DocumentController::shape($d))->values(),
+            'documents_ready' => DocumentStore::ready(),
             'cancel' => $f->status !== TripFileStatus::Cancelled ? null : [
                 'by' => $f->cancelled_by, 'reason' => $f->cancel_reason, 'on' => $f->cancelled_on?->toDateString(),
                 'refund_cents' => $f->refund_cents, 'refunded_on' => $f->refunded_on?->toDateString(),
@@ -103,7 +109,7 @@ class TripFileController extends Controller
         $base = fn () => TripFile::query()->visibleTo($user)->when($term !== '', fn ($q) => $q->search($term));
         $running = [TripFileStatus::Pending, TripFileStatus::Confirmed, TripFileStatus::Paid];
         // Ce qui est à faire dépend des dates et des voyageurs : la même règle que la fiche, jamais une copie en SQL.
-        $toDo = $base()->mayNeedWork()->with(['travelers:id,trip_file_id,first_name,last_name,birth_date,passport_expires_on', 'quote:id,sent_at'])->get()
+        $toDo = $base()->mayNeedWork()->with(['travelers:id,trip_file_id,first_name,last_name,birth_date,passport_expires_on', 'quote:id,sent_at', 'documents:id,trip_file_id,type,sent_at'])->get()
             ->filter(fn (TripFile $f) => $f->todo()['tone'] !== 'quiet')->modelKeys();
         $filters = [
             'encours' => fn ($q) => $q->whereIn('status', $running),
@@ -116,7 +122,7 @@ class TripFileController extends Controller
         $key = isset($filters[$key]) ? $key : 'encours';
 
         // Le prochain départ d'abord ; pour ce qui est passé, le plus récent.
-        $page = $filters[$key]($base())->with(['contact', 'owner', 'quote', 'travelers'])
+        $page = $filters[$key]($base())->with(['contact', 'owner', 'quote', 'travelers', 'documents'])
             ->orderBy('departure_on', in_array($key, ['encours', 'traiter'], true) ? 'asc' : 'desc')->orderBy('id')->paginate(50);
 
         return [
@@ -187,7 +193,7 @@ class TripFileController extends Controller
                 DB::rollBack();
                 throw $e;
             }
-        }, 50, fn ($e) => $e instanceof \Illuminate\Database\UniqueConstraintViolationException);
+        }, 50, fn ($e) => $e instanceof UniqueConstraintViolationException);
     }
 
     private static function tripRules(): array
@@ -266,18 +272,23 @@ class TripFileController extends Controller
         if ($data['restore'] ?? null) {
             try {
                 $back = json_decode(Crypt::decryptString($data['restore']), true);
-            } catch (\Illuminate\Contracts\Encryption\DecryptException) {
+            } catch (DecryptException) {
                 $back = null;
             }
             abort_unless(($back['trip_file_id'] ?? null) === $tripFile->id, 422, 'Ce voyageur ne peut plus être remis.');
             $fields = $back;
         }
+        $copies = $fields['documents'] ?? [];
+        unset($fields['documents']);
 
-        return $this->change($tripFile, function (TripFile $f) use ($fields) {
+        return $this->change($tripFile, function (TripFile $f) use ($fields, $copies) {
             if ($f->travelers()->count() >= 200) {
                 throw new \DomainException('Un dossier compte 200 voyageurs au plus.');
             }
             $t = $f->travelers()->create($fields);
+            $his = fn () => Document::withTrashed()->where('trip_file_id', $f->id)->whereKey($copies);
+            $his()->update(['traveler_id' => $t->id]);
+            $his()->where('type', Document::PASSPORT)->update(['deleted_at' => null]);
             ActivityLog::record($fields ? 'traveler.restored' : 'traveler.added', $f, null, ['traveler_id' => $t->id, 'name' => $t->name()]);
         });
     }
@@ -309,16 +320,18 @@ class TripFileController extends Controller
     public function removeTraveler(TripFile $tripFile, Traveler $traveler)
     {
         abort_unless($traveler->trip_file_id === $tripFile->id, 404);
+        $copies = $tripFile->documents()->where('traveler_id', $traveler->id)->pluck('id')->all();
         // Chiffré, passeport compris : seul le serveur saura le relire si la personne clique « Défaire ».
         $undo = Crypt::encryptString(json_encode([
-            'trip_file_id' => $tripFile->id, 'birth_date' => $traveler->birth_date?->toDateString(),
+            'documents' => $copies, 'trip_file_id' => $tripFile->id, 'birth_date' => $traveler->birth_date?->toDateString(),
             'passport_expires_on' => $traveler->passport_expires_on?->toDateString(), 'passport_number' => $traveler->passport_number,
         ] + $traveler->only(['contact_id', 'first_name', 'last_name', 'nationality', 'special_needs', 'is_main'])));
 
-        return $this->change($tripFile, function (TripFile $f) use ($traveler) {
+        return $this->change($tripFile, function (TripFile $f) use ($traveler, $copies) {
             if ($f->travelers()->count() < 2) {
                 throw new \DomainException('Un voyage garde au moins un voyageur. S\'il n\'a plus lieu, annulez-le.');
             }
+            $f->documents()->whereKey($copies)->where('type', Document::PASSPORT)->get()->each->delete(); // son passeport part avec lui
             $traveler->delete();
             ActivityLog::record('traveler.removed', $f, null, ['name' => $traveler->name()]);
         }, ['restore' => $undo]);
@@ -487,7 +500,7 @@ class TripFileController extends Controller
             'trip.resumed' => 'Voyage repris',
             'trip.refunded' => 'Remboursement fait : '.self::euros($a['refund_cents']),
             'trip.refund_undone' => 'Remboursement remis à faire',
-            'trip.passports_purged' => 'Numéros de passeport effacés',
+            'trip.passports_purged' => 'Passeports effacés, 6 mois après le retour',
             'payment.added' => 'Paiement reçu : '.self::euros($a['amount_cents']),
             'payment.updated' => $b['amount_cents'] === $a['amount_cents'] ? 'Paiement corrigé : '.self::euros($a['amount_cents']) : 'Paiement corrigé : '.self::euros($b['amount_cents']).' → '.self::euros($a['amount_cents']),
             'payment.deleted' => 'Paiement supprimé : '.self::euros($b['amount_cents']),
@@ -495,6 +508,11 @@ class TripFileController extends Controller
             'traveler.restored' => 'Voyageur remis : '.$who,
             'traveler.removed' => 'Voyageur retiré : '.$who,
             'traveler.passport_viewed' => 'Passeport affiché : '.$who,
+            'document.added' => isset($a['count']) ? $a['count'].' documents ajoutés' : 'Document ajouté : '.$who,
+            'document.removed' => isset($a['count']) ? $a['count'].' documents supprimés' : 'Document supprimé : '.$who,
+            'document.restored' => isset($a['count']) ? $a['count'].' documents remis' : 'Document remis : '.$who,
+            'document.replaced' => 'Fichier remplacé : '.$who,
+            'document.passport_viewed' => 'Copie du passeport ouverte : '.$who,
             default => null,
         };
     }
@@ -502,7 +520,8 @@ class TripFileController extends Controller
     private static function history(TripFile $f): Collection
     {
         $logs = ActivityLog::query()->where('subject_type', $f->getMorphClass())->where('subject_id', $f->id)
-            ->where('action', '!=', 'traveler.updated')->latest('id')->limit(30)->get();
+            ->where('action', '!=', 'traveler.updated')->latest('id')->limit(30)->get()
+            ->reject(fn (ActivityLog $l) => ($l->after['type'] ?? null) === Document::SUPPLIER_INVOICE && ! auth()->user()?->isAdmin());
         $messages = $f->messages()->latest('id')->limit(30)->get();
         $names = User::query()->whereIn('id', $logs->toBase()->merge($messages)->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 

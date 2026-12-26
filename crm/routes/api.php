@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BankAccountController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\EmailTemplateController;
 use App\Http\Controllers\Api\IntakeController;
 use App\Http\Controllers\Api\MessageController;
@@ -81,6 +82,12 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/trip-files/{tripFile}/travelers/{traveler}', [TripFileController::class, 'updateTraveler']);
     Route::delete('/trip-files/{tripFile}/travelers/{traveler}', [TripFileController::class, 'removeTraveler']);
     Route::post('/trip-files/{tripFile}/travelers/{traveler}/passport', [TripFileController::class, 'passport']);
+
+    Route::post('/trip-files/{tripFile}/uploads/{uid}/{part}', [DocumentController::class, 'part'])->whereNumber('part');
+    Route::post('/trip-files/{tripFile}/documents', [DocumentController::class, 'store']);
+    Route::post('/trip-files/{tripFile}/documents/change', [DocumentController::class, 'change']);
+    Route::patch('/trip-files/{tripFile}/documents/{document}', [DocumentController::class, 'update']);
+    Route::get('/trip-files/{tripFile}/documents/{document}/file', [DocumentController::class, 'file']);
 
     Route::get('/messages', [SiteMessageController::class, 'index']);
     Route::post('/messages/bulk', [SiteMessageController::class, 'bulk']);
