@@ -18,7 +18,7 @@ export async function checkRateLimit(action: string, limit: number, windowMs: nu
   return true;
 }
 
-async function getClientIp(): Promise<string> {
+export async function getClientIp(): Promise<string> {
   const hdrs = await headers();
   const forwardedFor = hdrs.get("x-forwarded-for");
   if (forwardedFor) return forwardedFor.split(",")[0].trim();

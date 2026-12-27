@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
   CalendarCheck,
   Mail,
+  Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
   Users,
@@ -44,6 +45,7 @@ const CRM_NAV_ITEMS = [
 const SITE_INBOX_ITEMS: NavItem[] = [
   { href: "/admin/crm/demandes", label: "Demandes", icon: CalendarCheck, exact: false, count: "requests" },
   { href: "/admin/crm/messages", label: "Messages", icon: Mail, exact: false, count: "messages" },
+  { href: "/admin/crm/abonnes", label: "Abonnés", icon: Newspaper, exact: false },
 ];
 
 // Settings have their own menu: from any of their pages, the others stay one click away.

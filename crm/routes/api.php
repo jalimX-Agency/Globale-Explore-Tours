@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\EmailTemplateController;
 use App\Http\Controllers\Api\IntakeController;
 use App\Http\Controllers\Api\MessageController;
+use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\SiteMessageController;
@@ -25,6 +26,11 @@ Route::middleware(['throttle:600,1', 'intake.key'])->prefix('intake')->group(fun
     Route::post('/missing', [IntakeController::class, 'missing']);
     Route::post('/acknowledged', [IntakeController::class, 'acknowledged']);
     Route::post('/morning', [NotificationController::class, 'morning']);
+    Route::post('/newsletter', [NewsletterController::class, 'subscribe']);
+    Route::post('/newsletter/sent', [NewsletterController::class, 'sent']);
+    Route::post('/newsletter/find', [NewsletterController::class, 'find']);
+    Route::post('/newsletter/confirm', [NewsletterController::class, 'confirm']);
+    Route::post('/newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe']);
 });
 
 Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
@@ -94,6 +100,10 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/messages/{message}', [SiteMessageController::class, 'update']);
     Route::delete('/messages/{message}', [SiteMessageController::class, 'destroy']);
     Route::post('/messages/{message}/request', [SiteMessageController::class, 'convert']);
+
+    Route::get('/newsletter', [NewsletterController::class, 'index']);
+    Route::get('/newsletter/export', [NewsletterController::class, 'export']);
+    Route::post('/newsletter/delete', [NewsletterController::class, 'destroy']);
 
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::post('/notifications/read', [NotificationController::class, 'read']);

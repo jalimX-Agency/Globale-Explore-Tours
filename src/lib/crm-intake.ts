@@ -12,25 +12,36 @@ export const QUEUE_PREFIX = "q_";
 export type IntakeKind = "requests" | "messages";
 type Payload = Record<string, unknown> & { uid: string };
 
-async function intake<T>(path: string, body: unknown, timeout = 5000): Promise<T | null> {
+/** The CRM's answer, whatever its status; null when it gave none. */
+export async function askCrm(path: string, body: unknown, timeout = 5000): Promise<Response | null> {
   const base = process.env.CRM_API_URL;
   const key = process.env.CRM_INTAKE_KEY;
   if (!base || !key) return null;
   try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/api/intake/${path}`, {
+    return await fetch(`${base.replace(/\/$/, "")}/api/intake/${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", "x-intake-key": key },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeout),
       cache: "no-store",
     });
-    if (!res.ok) {
-      console.error(`CRM intake ${path}: HTTP ${res.status}`);
-      return null;
-    }
-    return (await res.json()) as T;
   } catch (error) {
     console.error(`CRM intake ${path} unreachable`, error);
+    return null;
+  }
+}
+
+async function intake<T>(path: string, body: unknown, timeout?: number): Promise<T | null> {
+  const res = await askCrm(path, body, timeout);
+  if (!res) return null;
+  if (!res.ok) {
+    console.error(`CRM intake ${path}: HTTP ${res.status}`);
+    return null;
+  }
+  try {
+    return (await res.json()) as T;
+  } catch (error) {
+    console.error(`CRM intake ${path}: unreadable answer`, error);
     return null;
   }
 }

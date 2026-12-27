@@ -46,10 +46,10 @@ export function WaitingNotice({ waiting }: { waiting: { bookings: number; messag
   );
 }
 
-export function CrmUnavailable() {
+export function CrmUnavailable({ kept = "Rien n'est perdu : les envois du site sont conservés en attendant." }: { kept?: string }) {
   return (
     <p role="alert" className="rounded-lg border border-line bg-sunken px-4 py-3 text-sm">
-      Le CRM ne répond pas. Rien n&apos;est perdu : les envois du site sont conservés en attendant. Rechargez la page dans un moment.
+      Le CRM ne répond pas. {kept} Rechargez la page dans un moment.
     </p>
   );
 }

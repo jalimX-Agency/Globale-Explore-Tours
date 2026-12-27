@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\NewsletterSubscriber;
 use App\Models\TripFile;
 use App\Models\User;
 use App\Services\Notices;
@@ -54,6 +55,7 @@ class NotificationController extends Controller
     public function morning()
     {
         rescue(fn () => TripFile::upkeep());
+        rescue(fn () => NewsletterSubscriber::tidy());
 
         return ['date' => today()->toDateString(), 'people' => User::query()->where('active', true)->with('apporteur')->get()
             ->map(fn (User $u) => [

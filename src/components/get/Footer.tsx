@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Image from "next/image";
 import { MessageCircle } from "lucide-react";
 import { useLanguage } from "@/lib/i18n/context";
 import { LocaleLink } from "@/components/get/LocaleLink";
+import { NewsletterForm } from "@/components/get/NewsletterForm";
 
 type Language = "fr" | "en" | "es";
 type FooterLink = { labelKey?: string; label?: Record<Language, string>; href: string };
@@ -60,17 +61,9 @@ export function Footer({
   experienceTypes?: ExperienceTypeLite[];
 }) {
   const { t, language } = useLanguage();
-  const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
 
   const whoLinks = useMemo(() => experienceTypes.filter((e) => e.kind === "who"), [experienceTypes]);
   const whatLinks = useMemo(() => experienceTypes.filter((e) => e.kind === "what"), [experienceTypes]);
-
-  function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    // Wired to the newsletter provider once available — for now just acknowledges the signup.
-    setSent(true);
-  }
 
   return (
     <footer className="bg-[var(--brand-ink)] text-white">
@@ -197,23 +190,7 @@ export function Footer({
 
         <div className="mt-14 border-t border-white/10 pt-10">
           <p className="label-eyebrow text-white/40">{t("footer.newsletter")}</p>
-          {sent ? (
-            <p className="font-body mt-3 text-sm text-white/75">Merci — à bientôt dans votre boîte mail.</p>
-          ) : (
-            <form onSubmit={onSubmit} className="mt-3 flex max-w-md gap-2">
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="votremail@exemple.com"
-                className="font-body flex-1 border-b border-white/30 bg-transparent px-1 py-2 text-sm text-white placeholder:text-white/40 focus:border-white focus:outline-none"
-              />
-              <button type="submit" className="btn-outline text-white hover:border-white">
-                {t("footer.newsletterCta")}
-              </button>
-            </form>
-          )}
+          <NewsletterForm />
         </div>
 
         <div className="mt-10 flex flex-col gap-2 border-t border-white/10 pt-6 text-xs text-white/40 sm:flex-row sm:items-center sm:justify-between">

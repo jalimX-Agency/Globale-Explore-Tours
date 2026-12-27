@@ -19,3 +19,8 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Le site envoie à `POST /api/intake/{requests,messages}` avec l'en-tête `X-Intake-Key` (`CRM_INTAKE_KEY`, même valeur des deux côtés).
 - Si l'envoi échoue, le site garde la ligne dans Neon avec un identifiant `q_…`, la renvoie plus tard puis la supprime (`src/lib/crm-intake.ts`).
 - `intake_receipts` mémorise chaque envoi reçu : un renvoi ne crée pas de doublon et ne recrée pas ce qui a été supprimé.
+
+## Newsletter (pied de page du site)
+- `newsletter_subscribers` : une adresse ne compte qu'une fois confirmée depuis la boîte mail. Un abonné n'est ni une demande ni un prospect.
+- Le CRM décide et compte les essais ; le site envoie l'email (`src/lib/newsletter.ts`). CRM injoignable : le visiteur voit une erreur et réessaie, rien n'attend dans Neon.
+- Le CRM n'envoie pas de newsletter : l'export CSV donne les adresses confirmées, avec le lien de désinscription de chacune.

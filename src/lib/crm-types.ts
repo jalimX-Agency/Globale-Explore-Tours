@@ -246,6 +246,21 @@ export type SiteMessage = {
 
 export type SiteMessageList = { data: SiteMessage[]; meta: { total: number; unread: number } };
 
+/** An address left at the foot of the website. It counts once confirmed from the mailbox itself. */
+export type Subscriber = {
+  id: number;
+  email: string;
+  language: "fr" | "en" | "es";
+  status: "confirmed" | "pending" | "unsubscribed";
+  asked_at: string;
+  confirmed_at: string | null;
+  unsubscribed_at: string | null;
+  /** The client who has this same address. */
+  contact: { id: number; name: string } | null;
+};
+
+export type SubscriberList = { data: Subscriber[]; meta: { total: number } };
+
 /** Deduced by the CRM from the travelers, the payments and the dates; nobody picks it. */
 export type TripStatus = "en_attente" | "confirme" | "solde" | "termine" | "annule";
 

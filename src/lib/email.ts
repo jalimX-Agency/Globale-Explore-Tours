@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { clientSender, messageHtml, teamMailbox } from "./client-email";
+import { newsletterUrl } from "./newsletter-link";
 import { renderEmailShell, emailHeading, emailParagraph, emailEyebrow, emailButton, emailDetailRow, emailDetailTable, escapeHtml } from "./email-templates";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -218,4 +219,83 @@ export async function sendContactConfirmation(data: { name: string; email: strin
     subject: t.subject,
     html: renderEmailShell({ previewText: t.body, bodyHtml: body, language: lang }),
   });
+}
+
+const NEWSLETTER_COPY: Record<Lang, Record<"pending" | "confirmed", { subject: string; heading: string; body: string; cta: string; note: string }>> = {
+  fr: {
+    pending: {
+      subject: "Confirmez votre inscription",
+      heading: "Encore un clic",
+      body: "Vous avez demandé à recevoir nos meilleures adresses de voyage. Il reste une étape : confirmer que cette adresse est bien la vôtre.",
+      cta: "Confirmer mon inscription",
+      note: "Vous n'avez rien demandé ? Ignorez cet email : sans confirmation, votre adresse est effacée après 30 jours.",
+    },
+    confirmed: {
+      subject: "Votre adresse est déjà inscrite",
+      heading: "Déjà sur la liste",
+      body: "Quelqu'un, sans doute vous, vient de demander à recevoir nos meilleures adresses de voyage. Votre adresse est déjà inscrite : vous n'avez rien à faire.",
+      cta: "Trouver mon voyage",
+      note: "Vous ne voulez plus les recevoir ?",
+    },
+  },
+  en: {
+    pending: {
+      subject: "Confirm your sign-up",
+      heading: "One more click",
+      body: "You asked to receive our best travel addresses. One step is left: confirming that this address is yours.",
+      cta: "Confirm my sign-up",
+      note: "Didn't ask for this? Ignore this email: without confirmation, your address is erased after 30 days.",
+    },
+    confirmed: {
+      subject: "You are already signed up",
+      heading: "Already on the list",
+      body: "Someone, probably you, just asked to receive our best travel addresses. Your address is already on the list, so there is nothing to do.",
+      cta: "Find my trip",
+      note: "No longer want to receive them?",
+    },
+  },
+  es: {
+    pending: {
+      subject: "Confirme su suscripción",
+      heading: "Un clic más",
+      body: "Ha pedido recibir nuestras mejores direcciones de viaje. Falta un paso: confirmar que esta dirección es suya.",
+      cta: "Confirmar mi suscripción",
+      note: "¿No ha pedido nada? Ignore este correo: sin confirmación, su dirección se borra a los 30 días.",
+    },
+    confirmed: {
+      subject: "Ya está en la lista",
+      heading: "Ya está en la lista",
+      body: "Alguien, seguramente usted, acaba de pedir nuestras mejores direcciones de viaje. Su dirección ya está en la lista: no tiene que hacer nada.",
+      cta: "Encontrar mi viaje",
+      note: "¿Ya no quiere recibirlas?",
+    },
+  },
+};
+
+const UNSUBSCRIBE: Record<Lang, string> = { fr: "Se désinscrire", en: "Unsubscribe", es: "Darse de baja" };
+
+/** To confirm an address, or to say it already was. False when the email did not leave. */
+export async function sendNewsletterEmail(data: { email: string; language: Lang; confirmed: boolean; token: string }): Promise<boolean> {
+  const { language } = data;
+  const t = NEWSLETTER_COPY[language][data.confirmed ? "confirmed" : "pending"];
+  const leave = `<a href="${newsletterUrl(language, "desinscription", data.token)}" style="color:#5c5c5c;">${UNSUBSCRIBE[language]}</a>`;
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to: data.email,
+    replyTo: ADMIN_EMAIL,
+    subject: t.subject,
+    html: renderEmailShell({
+      previewText: t.body,
+      language,
+      bodyHtml: `
+    ${emailHeading(t.heading)}
+    ${emailParagraph(t.body)}
+    ${emailButton(t.cta, data.confirmed ? `${BASE_URL}/${language}/trouver-mon-voyage` : newsletterUrl(language, "confirmer", data.token))}
+    <div style="height:20px;"></div>
+    ${emailParagraph(data.confirmed ? `${t.note} ${leave}` : t.note)}
+  `,
+    }),
+  });
+  if (error) console.error("Newsletter email refused", error.name, error.message);
+  return !error;
 }
