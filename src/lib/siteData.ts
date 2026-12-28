@@ -229,8 +229,9 @@ export const getPosts = cache(() =>
   )
 );
 
-export const getPost = cache((slug: string) =>
-  cached(["post", slug], [TAGS.post(slug)], () => db.blogPost.findUnique({ where: { slug } }))
+/** One post, or null. The list is checked first, so made-up URLs (bots) don't each cost a query. */
+export const getPost = cache(async (slug: string) =>
+  (await getPosts()).some((p) => p.slug === slug) ? cached(["post", slug], [TAGS.post(slug)], () => db.blogPost.findUnique({ where: { slug } })) : null
 );
 
 /** The guides about a destination, newest first. Own tag: the daily post refreshes only its destination. */

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
-import { getPost, getTours, toCard } from "@/lib/siteData";
+import { getPost, getPosts, getTours, toCard } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { LocaleLink } from "@/components/get/LocaleLink";
 import { Breadcrumb } from "@/components/get/Breadcrumb";
@@ -12,12 +12,11 @@ import { TripsShowcase } from "@/components/get/TripsShowcase";
 
 export const revalidate = 604800; // 7 days: edits revalidate on demand (see src/lib/revalidateSite.ts)
 
-// Without generateStaticParams (even an empty one) Next renders a dynamic route on every
-// request and ignores `revalidate`: each post view hit the database uncached, and a burst of
-// crawler requests timed out into 500s. Returning [] builds no post at deploy time but caches
-// each one on its first visit (ISR); publishing, editing or deleting a post revalidates it.
+// Every post is built at deploy time, like the trips: a post left out costs a database query on its
+// first visit after each deploy, and answers 500 if Neon is suspended. Later posts are cached on
+// their first visit; publishing, editing or deleting one refreshes it.
 export async function generateStaticParams() {
-  return [];
+  return (await getPosts()).map(({ slug }) => ({ slug }));
 }
 
 function pick(locale: Locale, frText: string, enText: string, esText: string) {

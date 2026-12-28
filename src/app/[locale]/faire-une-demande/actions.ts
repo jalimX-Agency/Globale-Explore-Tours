@@ -6,6 +6,7 @@ import { acknowledged, flushToCrm, QUEUE_PREFIX, requestPayload, sendToCrm } fro
 import { db } from "@/lib/db";
 import { sendBookingRequestConfirmation, sendBookingNotificationToAdmin } from "@/lib/email";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { getTours } from "@/lib/siteData";
 import { bookingServerSchema, type BookingServerValues } from "./schema";
 
 export async function submitBooking(raw: BookingServerValues, honeypot: string) {
@@ -20,9 +21,8 @@ export async function submitBooking(raw: BookingServerValues, honeypot: string) 
 
   const values = bookingServerSchema.parse(raw);
 
-  const tour = values.tourId
-    ? await db.tour.findUnique({ where: { id: values.tourId }, select: { id: true, name: true, nameEn: true, nameEs: true } })
-    : null;
+  // From the shared cache, and optional: the request must reach the CRM even with the database down.
+  const tour = values.tourId ? (await getTours().catch(() => [])).find((t) => t.id === values.tourId) : undefined;
   const preferredDate = values.preferredDate ? new Date(values.preferredDate) : null;
   const request = {
     firstName: values.firstName,
