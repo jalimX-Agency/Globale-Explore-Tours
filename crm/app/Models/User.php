@@ -13,11 +13,14 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'role', 'active'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'access_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable;
+
+    /** Durée d'un lien qui permet de choisir son mot de passe. */
+    public const ACCESS_DAYS = 7;
 
     protected $attributes = [
         'role' => 'apporteur',
@@ -29,6 +32,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'access_expires_at' => 'datetime',
             'password' => 'hashed',
             'role' => Role::class,
             'active' => 'boolean',
@@ -39,6 +43,17 @@ class User extends Authenticatable
     public function apporteur(): HasOne
     {
         return $this->hasOne(Apporteur::class);
+    }
+
+    /** Où en est l'accès : invité, lien périmé, déjà connecté, ou compte jamais utilisé. */
+    public function accessState(): string
+    {
+        return match (true) {
+            $this->last_login_at !== null => 'used',
+            $this->access_token === null => 'never',
+            $this->access_expires_at?->isPast() ?? true => 'expired',
+            default => 'invited',
+        };
     }
 
     public function isAdmin(): bool

@@ -12,10 +12,12 @@ final class CommissionCalculator
      */
     public static function forTotal(int $totalCents, ?Apporteur $apporteur): int
     {
-        if ($apporteur === null || ! $apporteur->active || $totalCents <= 0) {
-            return 0;
-        }
+        return self::atRate($totalCents, $apporteur?->active ? $apporteur->commission_rate_bp : 0);
+    }
 
-        return intdiv($totalCents * $apporteur->commission_rate_bp + 5000, 10000);
+    /** Taux en points de base : 1000 = 10 %. */
+    public static function atRate(int $totalCents, int $rateBp): int
+    {
+        return $totalCents <= 0 ? 0 : intdiv($totalCents * $rateBp + 5000, 10000);
     }
 }

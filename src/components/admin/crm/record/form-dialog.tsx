@@ -16,15 +16,16 @@ export type DialogProps = { open: boolean; onClose: () => void; finalFocus: () =
  * A form in a window: Escape, the cross and "Annuler" ask before losing what was typed, Ctrl+Enter saves,
  * the first wrong field gets the focus, and an error keeps everything in place.
  */
-export function FormDialog({ open, onClose, finalFocus, title, submit, dirty, check, save, onSaved, children }: DialogProps & {
+export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, dirty, check, save, onSaved, children }: DialogProps & {
   title: string;
   submit: string;
   /** Something would be lost by closing. */
   dirty: boolean;
   /** Shows what is wrong; true when it can be sent. */
   check?: () => boolean;
-  save: () => Promise<FormState>;
-  onSaved: () => void;
+  save: () => Promise<R>;
+  /** Gets what `save` answered: state set during the save would still be the old one here. */
+  onSaved: (res: R) => void;
   children: React.ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -52,7 +53,7 @@ export function FormDialog({ open, onClose, finalFocus, title, submit, dirty, ch
       try {
         const res = await save();
         // In a transition, the window closes at the moment the page behind it is up to date.
-        if (res.ok) startTransition(onSaved);
+        if (res.ok) startTransition(() => onSaved(res));
         else setError(res.error ?? "L'enregistrement n'a pas abouti. Rien n'est perdu, réessayez.");
       } catch (err) {
         unstable_rethrow(err); // a redirect to the login page is not a failure

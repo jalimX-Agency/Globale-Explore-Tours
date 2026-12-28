@@ -11,7 +11,7 @@ import { useRecord } from "./context";
 import { noteKey } from "./note-dialog";
 
 /** Written by the CRM itself: useful to check something, never to know the client. */
-const QUIET = new Set(["request.stage", "request.updated", "contact.updated", "contact.created", "contact.archived", "contact.restored"]);
+const QUIET = new Set(["request.stage", "request.updated", "contact.updated", "contact.created", "contact.archived", "contact.restored", "contact.attributed"]);
 export const isQuiet = (h: HistoryEntry) => QUIET.has(h.action) && h.to !== "Perdu" && h.from !== "Perdu";
 
 const FIRST = 8;

@@ -4,6 +4,7 @@ import { Search, X } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import type { TripList } from "@/lib/crm-types";
+import { OnlyFrom } from "@/components/admin/crm/apporteur/brought-by";
 import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
@@ -21,8 +22,8 @@ const EMPTY: Record<string, [string, string]> = {
   tous: ["Aucun dossier pour l'instant.", "Un dossier se crée tout seul quand un client accepte son devis."],
 };
 
-const listHref = (filter: string, q?: string, page = 1) => {
-  const s = new URLSearchParams({ ...(filter !== "encours" ? { filter } : {}), ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
+const listHref = (filter: string, q?: string, page = 1, apporteur?: number) => {
+  const s = new URLSearchParams({ ...(apporteur ? { apporteur: String(apporteur) } : {}), ...(filter !== "encours" || (q && apporteur) ? { filter } : {}), ...(q ? { q } : {}), ...(page > 1 ? { page: String(page) } : {}) });
   return `/admin/crm/dossiers${s.size ? `?${s}` : ""}`;
 };
 
@@ -36,14 +37,14 @@ async function load(query: Record<string, string | number | undefined>): Promise
   }
 }
 
-export default async function DossiersPage({ searchParams }: { searchParams: Promise<{ filter?: string; q?: string; page?: string }> }) {
-  const { filter: asked, q: typed, page: wanted } = await searchParams;
+export default async function DossiersPage({ searchParams }: { searchParams: Promise<{ filter?: string; q?: string; page?: string; apporteur?: string }> }) {
+  const { filter: asked, q: typed, page: wanted, apporteur } = await searchParams;
   const q = typed?.trim() || undefined;
   // A search looks everywhere, unless a filter is chosen on top of it.
   const filter = FILTERS.some(([key]) => key === asked) ? asked! : q ? "tous" : "encours";
   const [session, list] = await Promise.all([
     getServerSession(authOptions),
-    load({ filter, q, page: wanted ? Number(wanted) || 1 : undefined }),
+    load({ filter, q, apporteur, page: wanted ? Number(wanted) || 1 : undefined }),
   ]);
   if (!list) {
     return (
@@ -57,7 +58,7 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
   const isAdmin = ["direction", "tech_admin"].includes((session?.user as { crmRole?: string })?.crmRole ?? "");
   const [emptyTitle, emptyText] = q ? ["Aucun dossier ne correspond.", "Essayez un autre nom, une destination ou une référence."] : EMPTY[filter];
   // With a search, "En cours" has to be said: it is no longer what the page opens on.
-  const href = (key: string, page?: number) => (q && key === "encours" ? `/admin/crm/dossiers?${new URLSearchParams({ filter: key, q, ...(page && page > 1 ? { page: String(page) } : {}) })}` : listHref(key, q, page));
+  const href = (key: string, page?: number) => (q && key === "encours" && !meta.apporteur ? `/admin/crm/dossiers?${new URLSearchParams({ filter: key, q, ...(page && page > 1 ? { page: String(page) } : {}) })}` : listHref(key, q, page, meta.apporteur?.id));
 
   return (
     <div className="space-y-4">
@@ -86,6 +87,7 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
           })}
         </nav>
         <form className="relative w-full sm:w-80" role="search">
+          {meta.apporteur && <input type="hidden" name="apporteur" value={meta.apporteur.id} />}
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} aria-hidden />
           <Input key={q ?? ""} name="q" defaultValue={q} maxLength={100} placeholder="Client, voyageur, destination, référence" aria-label="Chercher un dossier (Entrée pour valider)" enterKeyHint="search" className="px-9 max-lg:h-11 max-lg:text-base" />
           {q && (
@@ -96,6 +98,8 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
         </form>
       </div>
 
+      <OnlyFrom person={meta.apporteur} clearHref={listHref(filter, q)} />
+
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
           <p className="font-medium">{emptyTitle}</p>
@@ -105,7 +109,7 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
           )}
         </div>
       ) : (
-        <TripTable key={`${filter}|${q ?? ""}|${meta.page}`} rows={rows} people={meta.people} isAdmin={isAdmin} />
+        <TripTable key={`${filter}|${apporteur ?? ""}|${q ?? ""}|${meta.page}`} rows={rows} people={meta.people} isAdmin={isAdmin} />
       )}
 
       {meta.last_page > 1 && (

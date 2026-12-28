@@ -1,6 +1,9 @@
 import { Resend } from "resend";
 import { clientSender, messageHtml, teamMailbox } from "./client-email";
+import type { Payout } from "./crm-types";
 import { newsletterUrl } from "./newsletter-link";
+import { frDay } from "./quote";
+import { METHODS, money } from "./trip";
 import { renderEmailShell, emailHeading, emailParagraph, emailEyebrow, emailButton, emailDetailRow, emailDetailTable, escapeHtml } from "./email-templates";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -297,5 +300,59 @@ export async function sendNewsletterEmail(data: { email: string; language: Lang;
     }),
   });
   if (error) console.error("Newsletter email refused", error.name, error.message);
+  return !error;
+}
+
+/** The link that lets someone of the team choose their password. False when the email did not leave. */
+export async function sendAccessEmail(data: { email: string; name: string; token: string; first: boolean }): Promise<boolean> {
+  const to = teamMailbox(data.email);
+  if (!to) return false;
+  const body = data.first
+    ? "Votre accès au CRM de Globale Explore Tours est prêt. Il reste à choisir votre mot de passe."
+    : "Voici un lien pour choisir un nouveau mot de passe. L'ancien marche encore tant que vous ne l'avez pas changé.";
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to,
+    replyTo: ADMIN_EMAIL,
+    subject: data.first ? "Votre accès au CRM" : "Choisissez un nouveau mot de passe",
+    html: renderEmailShell({
+      previewText: body,
+      bodyHtml: `
+    ${emailHeading(`Bonjour ${escapeHtml(data.name)}`)}
+    ${emailParagraph(body)}
+    ${emailButton("Choisir mon mot de passe", `${BASE_URL}/admin/acces#${data.token}`)}
+    <div style="height:20px;"></div>
+    ${emailParagraph("Ce lien est personnel, valable 7 jours, et ne sert qu'une fois.")}
+  `,
+    }),
+  });
+  if (error) console.error("Access email refused", error.name, error.message);
+  return !error;
+}
+
+/** Tells an apporteur what was just paid to them. `access`: they can read it in the CRM too. */
+export async function sendCommissionEmail(data: { name: string; email: string; payout: Payout; access: boolean }): Promise<boolean> {
+  const to = teamMailbox(data.email);
+  if (!to) return false;
+  const { payout } = data;
+  const total = money(payout.amount_cents);
+  const how = METHODS.find((m) => m.value === payout.method)!.label.toLowerCase();
+  const rows = payout.trips.map((t) => emailDetailRow(escapeHtml([t.client, t.destination].filter(Boolean).join(", ")), money(t.amount_cents)));
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to,
+    replyTo: ADMIN_EMAIL,
+    subject: `Vos commissions : ${total}`,
+    html: renderEmailShell({
+      previewText: `${total} versés le ${frDay(payout.paid_on)}`,
+      bodyHtml: `
+    ${emailHeading(`Bonjour ${escapeHtml(data.name)}`)}
+    ${emailParagraph(`Nous vous avons versé ${total} le ${frDay(payout.paid_on)} (${how}).`)}
+    ${emailDetailTable(rows.join("") + emailDetailRow("Total", `<strong>${total}</strong>`))}
+    ${data.access ? emailButton("Voir mes commissions", `${BASE_URL}/admin/crm/commissions`) : ""}
+  `,
+    }),
+  });
+  if (error) console.error("Commission email refused", error.name, error.message);
   return !error;
 }

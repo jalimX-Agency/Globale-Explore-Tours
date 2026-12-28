@@ -6,6 +6,7 @@ use App\Enums\RequestStage;
 use App\Enums\TripFileStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Exchange;
@@ -43,6 +44,7 @@ class TripFileController extends Controller
             'travelers_count' => $f->travelers->count(),
             'travelers_done' => $f->travelers->count() - $f->incomplete()->count(),
             'todo' => $f->todo(),
+            'can_pay' => auth()->user()?->isAdmin() ?? false,
         ];
     }
 
@@ -106,7 +108,7 @@ class TripFileController extends Controller
         $user = $request->user();
         $term = trim(mb_substr((string) $request->query('q'), 0, 100));
 
-        $base = fn () => TripFile::query()->visibleTo($user)->when($term !== '', fn ($q) => $q->search($term));
+        $base = fn () => TripFile::query()->visibleTo($user)->when($term !== '', fn ($q) => $q->search($term))->broughtBy($user, $request->query('apporteur'));
         $running = [TripFileStatus::Pending, TripFileStatus::Confirmed, TripFileStatus::Paid];
         // Ce qui est à faire dépend des dates et des voyageurs : la même règle que la fiche, jamais une copie en SQL.
         $toDo = $base()->mayNeedWork()->with(['travelers:id,trip_file_id,first_name,last_name,birth_date,passport_expires_on', 'quote:id,sent_at', 'documents:id,trip_file_id,type,sent_at'])->get()
@@ -134,6 +136,7 @@ class TripFileController extends Controller
                 'page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
                 'counts' => array_map(fn ($f) => $f($base())->count(), $filters),
                 'people' => $user->isAdmin() ? User::query()->where('active', true)->orderBy('name')->get(['id', 'name']) : [],
+                'apporteur' => Apporteur::chosen($user, $request->query('apporteur')),
             ],
         ];
     }
@@ -220,8 +223,15 @@ class TripFileController extends Controller
         });
     }
 
+    /** Un paiement complet rend une commission due : qui la touche ne peut pas le noter. */
+    private function paymentsByAdmins(): void
+    {
+        abort_unless(auth()->user()->isAdmin(), 403, 'Seule la direction note les paiements.');
+    }
+
     public function addPayment(Request $request, TripFile $tripFile)
     {
+        $this->paymentsByAdmins();
         $data = $this->paymentData($request);
 
         return $this->change($tripFile, function (TripFile $f) use ($data) {
@@ -232,6 +242,7 @@ class TripFileController extends Controller
 
     public function updatePayment(Request $request, TripFile $tripFile, TripPayment $payment)
     {
+        $this->paymentsByAdmins();
         abort_unless($payment->trip_file_id === $tripFile->id, 404);
         $data = $this->paymentData($request);
 
@@ -244,6 +255,7 @@ class TripFileController extends Controller
 
     public function deletePayment(TripFile $tripFile, TripPayment $payment)
     {
+        $this->paymentsByAdmins();
         abort_unless($payment->trip_file_id === $tripFile->id, 404);
 
         return $this->change($tripFile, function (TripFile $f) use ($payment) {
@@ -438,7 +450,7 @@ class TripFileController extends Controller
     private static function discard(TripFile $file): bool
     {
         $f = TripFile::lockForUpdate()->findOrFail($file->id);
-        if ($f->payments()->exists() || $f->paid_cents > 0) {
+        if ($f->payments()->exists() || $f->paid_cents > 0 || $f->commissionLines()->exists()) {
             return false;
         }
         ActivityLog::record('trip.deleted', $f, null, ['reference' => $f->reference]);

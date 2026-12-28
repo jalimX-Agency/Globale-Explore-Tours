@@ -52,6 +52,13 @@ class TripFile extends Model
 
     protected static function booted(): void
     {
+        // Le taux se fixe avec l'apporteur, le jour de la vente : changer son taux ou couper son accès ne touche pas ce qui est vendu.
+        static::saving(function (TripFile $f) {
+            if ($f->isDirty('apporteur_id')) {
+                $a = $f->apporteur_id ? Apporteur::find($f->apporteur_id) : null;
+                $f->commission_rate_bp = $a === null ? null : ($a->active ? $a->commission_rate_bp : 0);
+            }
+        });
         static::deleting(function (TripFile $f) {
             Task::query()->whereMorphedTo('taskable', $f)->delete();
             Document::erase(Document::query()->where('trip_file_id', $f->id));
@@ -93,6 +100,12 @@ class TripFile extends Model
         return $this->hasMany(TripPayment::class)->orderBy('received_on')->orderBy('id');
     }
 
+    /** Ce qui a déjà été versé à un apporteur pour ce voyage. */
+    public function commissionLines(): HasMany
+    {
+        return $this->hasMany(CommissionPayoutLine::class);
+    }
+
     /** Les documents rangés ; les plus anciens d'abord. */
     public function documents(): HasMany
     {
@@ -111,7 +124,7 @@ class TripFile extends Model
 
     public function commissionCents(): int
     {
-        return CommissionCalculator::forTotal($this->total_cents, $this->apporteur);
+        return CommissionCalculator::atRate($this->total_cents, $this->commission_rate_bp ?? 0);
     }
 
     /**

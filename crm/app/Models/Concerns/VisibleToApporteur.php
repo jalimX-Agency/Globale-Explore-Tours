@@ -19,4 +19,10 @@ trait VisibleToApporteur
 
         return $query->where($this->getTable().'.apporteur_id', $user->apporteur?->id ?? 0);
     }
+
+    /** Pour un administrateur : seulement ce qu'une personne a apporté. */
+    public function scopeBroughtBy(Builder $query, User $user, mixed $apporteur): Builder
+    {
+        return $user->isAdmin() && ctype_digit((string) $apporteur) ? $query->where($this->getTable().'.apporteur_id', (int) $apporteur) : $query;
+    }
 }

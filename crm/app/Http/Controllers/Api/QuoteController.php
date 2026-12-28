@@ -7,6 +7,7 @@ use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\Quote;
@@ -73,7 +74,7 @@ class QuoteController extends Controller
     {
         $this->authorize('viewAny', Quote::class);
         $base = fn () => Quote::query()->latestVersion()
-            ->whereHas('travelRequest', fn ($r) => $r->visibleTo($request->user())->live());
+            ->whereHas('travelRequest', fn ($r) => $r->visibleTo($request->user())->broughtBy($request->user(), $request->query('apporteur'))->live());
         $filters = [
             'tous' => fn ($q) => $q,
             'brouillon' => fn ($q) => $q->where('status', QuoteStatus::Draft),
@@ -97,6 +98,7 @@ class QuoteController extends Controller
             'meta' => [
                 'page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
                 'counts' => array_map(fn ($f) => $f($base())->count(), $filters),
+                'apporteur' => Apporteur::chosen($request->user(), $request->query('apporteur')),
             ],
         ];
     }

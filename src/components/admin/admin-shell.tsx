@@ -17,8 +17,10 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Users,
+  Wallet,
   Columns3,
   FileText,
+  Handshake,
   Luggage,
   Menu,
   X,
@@ -40,6 +42,9 @@ const CRM_NAV_ITEMS = [
   { href: "/admin/crm/devis", label: "Devis", icon: FileText, exact: false },
   { href: "/admin/crm/dossiers", label: "Dossiers de voyage", icon: Luggage, exact: false },
 ];
+
+const PARTNERS: NavItem = { href: "/admin/crm/apporteurs", label: "Apporteurs", icon: Handshake, exact: false };
+const MY_COMMISSIONS: NavItem = { href: "/admin/crm/commissions", label: "Mes commissions", icon: Wallet, exact: false };
 
 // What visitors send from the website: for the direction, not for apporteurs.
 const SITE_INBOX_ITEMS: NavItem[] = [
@@ -238,7 +243,7 @@ export function AdminShell({
             </>
           ) : (
             <>
-              <NavGroup title="CRM" items={[...CRM_NAV_ITEMS, ...(canSite ? SITE_INBOX_ITEMS : [])]} pathname={pathname} collapsed={compact} inbox={inbox} />
+              <NavGroup title="CRM" items={[...CRM_NAV_ITEMS, ...(canSite ? [PARTNERS, ...SITE_INBOX_ITEMS] : [MY_COMMISSIONS])]} pathname={pathname} collapsed={compact} inbox={inbox} />
               {canSite && (
                 <div className="mt-auto border-t border-white/10 pt-3">
                   <NavLink item={SETTINGS_HOME} pathname={pathname} collapsed={compact} />

@@ -11,6 +11,7 @@ import { Avatar } from "@/components/admin/ds/avatar";
 import { Chip } from "@/components/admin/ds/chip";
 import { Reach } from "@/components/admin/ds/reach";
 import { cn } from "@/lib/utils";
+import { OnlyFrom } from "./apporteur/brought-by";
 import { DeleteDialog, useBulk } from "./delete-contacts";
 import { PostponeMenu, SelectAll, SelectionBar, SelectRow, useSelection } from "./selection";
 
@@ -52,7 +53,9 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
   const selection = useSelection(rows);
   const [confirming, setConfirming] = useState<Row[] | null>(null);
   const { run, pending } = useBulk(selection.clear);
-  const { page, last_page, total, counts } = meta;
+  const { page, last_page, total, counts, apporteur } = meta;
+  // The person whose clients are listed stays chosen from one filter to the next.
+  const href = (p: Parameters<typeof listHref>[0]) => listHref({ apporteur: apporteur?.id, ...p });
   const archived = filter === "archives";
   const group = (r: Row) => (filter === "a_relancer" ? (r.follow?.tone === "problem" ? "En retard" : "Aujourd'hui") : null);
   const [emptyTitle, emptyText] = q
@@ -80,7 +83,7 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
             return (
               <Link
                 key={t.key}
-                href={listHref({ q, filter: t.key })}
+                href={href({ q, filter: t.key })}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "inline-flex h-8 items-center gap-2 rounded-full border border-line px-3 text-[13px] whitespace-nowrap transition-colors",
@@ -95,11 +98,12 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
         </nav>
 
         <form className="flex w-full gap-2 sm:w-auto" role="search">
+          {apporteur && <input type="hidden" name="apporteur" value={apporteur.id} />}
           <div className="relative flex-1 sm:w-72">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.5} aria-hidden />
             <Input name="q" defaultValue={q} placeholder="Nom, email, téléphone, pays" aria-label="Rechercher une fiche (Entrée pour valider)" enterKeyHint="search" className="px-9" />
             {q && (
-              <Link href={listHref({})} aria-label="Effacer la recherche" className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-sunken hover:text-foreground">
+              <Link href={href(apporteur ? { filter: "tous" } : {})} aria-label="Effacer la recherche" className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-sunken hover:text-foreground">
                 <X className="size-3.5" aria-hidden />
               </Link>
             )}
@@ -107,11 +111,13 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
         </form>
       </div>
 
+      <OnlyFrom person={apporteur} clearHref={listHref({ q, filter })} />
+
       {rows.length === 0 ? (
         <div className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
           <p className="font-medium">{emptyTitle}</p>
           <p className="mt-1 mb-4 text-sm text-muted-foreground">{emptyText}</p>
-          <Link href={listHref({ filter: "tous" })} className={buttonVariants({ variant: "outline" })}>Voir toutes les fiches</Link>
+          <Link href={href({ filter: "tous" })} className={buttonVariants({ variant: "outline" })}>Voir toutes les fiches</Link>
         </div>
       ) : (
         <div className="@container overflow-hidden rounded-xl border border-line bg-card">
@@ -165,8 +171,8 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
           <span className="text-muted-foreground tabular-nums">{total} fiche{total > 1 ? "s" : ""}{last_page > 1 ? ` · page ${page} sur ${last_page}` : ""}</span>
           {last_page > 1 && (
             <span className="flex gap-2">
-              {page > 1 && <Link href={listHref({ q, filter, page: page - 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>Précédent</Link>}
-              {page < last_page && <Link href={listHref({ q, filter, page: page + 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>Suivant</Link>}
+              {page > 1 && <Link href={href({ q, filter, page: page - 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>Précédent</Link>}
+              {page < last_page && <Link href={href({ q, filter, page: page + 1 })} className={buttonVariants({ variant: "outline", size: "sm" })}>Suivant</Link>}
             </span>
           )}
         </nav>

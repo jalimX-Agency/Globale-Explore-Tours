@@ -14,7 +14,7 @@ export type Asked =
   | { kind: "remind" | "lost" | "sold" | "edit"; request: TravelRequest }
   | { kind: "accept" | "refuse"; quote: QuoteSummary; name: string }
   | { kind: "version"; quote: QuoteSummary }
-  | { kind: "voyage" | "quote" | "delete" }
+  | { kind: "voyage" | "quote" | "delete" | "attribute" }
   | { kind: "contact"; focus?: ContactKey };
 
 export type RecordApi = {

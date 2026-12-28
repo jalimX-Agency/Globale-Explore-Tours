@@ -42,7 +42,7 @@ function departure(t: TripSummary) {
 export function todoText(t: TripSummary): { title: string; detail: string; action?: { key: TodoAction; label: string } } {
   const d = t.todo;
   const amount = money(d.amount_cents ?? 0);
-  const pay = { key: "pay", label: "Noter un paiement" } as const;
+  const pay = t.can_pay ? ({ key: "pay", label: "Noter un paiement" } as const) : undefined;
   const toRenew = d.expiring ? `Et ${count(d.expiring, "passeport")} à renouveler.` : "";
   const toComplete = d.missing ? `Et ${count(d.missing, "voyageur")} à compléter.` : "";
   switch (d.code) {
@@ -55,7 +55,7 @@ export function todoText(t: TripSummary): { title: string; detail: string; actio
     case "finished":
       return { title: "Rien à faire", detail: "Voyage terminé et réglé." };
     case "past":
-      return { title: "Date passée, aucun paiement", detail: "Notez le paiement reçu, ou annulez le voyage s'il n'a pas eu lieu.", action: pay };
+      return { title: "Date passée, aucun paiement", detail: `${t.can_pay ? "Notez le paiement reçu" : "Si le client a payé, prévenez l'agence"}, ou annulez le voyage s'il n'a pas eu lieu.`, action: pay };
     case "deposit":
       return {
         title: d.all_now ? `Règlement attendu : ${amount}` : t.paid_cents > 0 ? `Il manque ${amount} sur l'acompte` : `Acompte attendu : ${amount}`,

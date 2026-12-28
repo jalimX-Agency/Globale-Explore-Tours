@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
@@ -21,6 +22,7 @@ import { LANGUAGES } from "./fields";
 import { NewQuoteDialog } from "./quote/new-quote";
 import { VersionDialog } from "./quote/quote-parts";
 import { SoldTripDialog } from "./trip/new-trip";
+import { AttributeDialog } from "./record/attribute-dialog";
 import { ContactDialog } from "./record/contact-dialog";
 import { More, RecordContext, type Asked, type RecordApi } from "./record/context";
 import { AcceptDialog, LostDialog, RefuseDialog } from "./record/decision-dialogs";
@@ -290,6 +292,17 @@ function Record({ c, erreur, isAdmin }: Props) {
                     </dd>
                   </div>
                 ))}
+                {c.brought_by && (
+                  <div className="flex min-h-10 items-center justify-between gap-4 py-1 max-lg:min-h-11">
+                    <dt className="shrink-0 text-muted-foreground">Apporteur</dt>
+                    <dd className="flex min-w-0 items-center gap-3 text-right font-medium">
+                      {c.brought_by.now
+                        ? <Link href={`/admin/crm/apporteurs/${c.brought_by.now.id}`} className="min-w-0 break-words underline underline-offset-4">{c.brought_by.now.name}{!c.brought_by.now.active && " (désactivé)"}</Link>
+                        : <span className="font-normal text-muted-foreground">Aucun</span>}
+                      <Button variant="outline" size="sm" className="max-lg:h-11" aria-label={c.brought_by.now ? "Changer d'apporteur" : "Choisir un apporteur"} onClick={() => ask({ kind: "attribute" })}>{c.brought_by.now ? "Changer" : "Choisir"}</Button>
+                    </dd>
+                  </div>
+                )}
               </dl>
             </section>
           </div>
@@ -310,6 +323,7 @@ function Record({ c, erreur, isAdmin }: Props) {
       {asked?.kind === "edit" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} request={asked.request} onSaved={close} />}
       {asked?.kind === "voyage" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} onSaved={done} />}
       {asked?.kind === "contact" && <ContactDialog key={dialog!.n} {...box} c={c} focus={asked.focus} />}
+      {asked?.kind === "attribute" && c.brought_by && <AttributeDialog key={dialog!.n} {...box} contactId={c.id} by={c.brought_by} />}
       {asked?.kind === "lost" && <LostDialog key={dialog!.n} {...box} request={asked.request} onSaved={done} />}
       {asked?.kind === "accept" && <AcceptDialog key={dialog!.n} {...box} quote={asked.quote} name={asked.name} onSaved={done} />}
       {asked?.kind === "refuse" && <RefuseDialog key={dialog!.n} {...box} quote={asked.quote} onSaved={done} />}

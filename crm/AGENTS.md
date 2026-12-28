@@ -24,3 +24,11 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - `newsletter_subscribers` : une adresse ne compte qu'une fois confirmée depuis la boîte mail. Un abonné n'est ni une demande ni un prospect.
 - Le CRM décide et compte les essais ; le site envoie l'email (`src/lib/newsletter.ts`). CRM injoignable : le visiteur voit une erreur et réessaie, rien n'attend dans Neon.
 - Le CRM n'envoie pas de newsletter : l'export CSV donne les adresses confirmées, avec le lien de désinscription de chacune.
+
+## Apporteurs et commissions
+- `app/Services/Commissions.php` est la seule source : une commission est due quand le client a tout payé. Seuls les versements sont stockés ; le reste se déduit des dossiers.
+- Le taux est figé sur le dossier (`trip_files.commission_rate_bp`) quand l'apporteur y est attaché : changer son taux ou le désactiver ne touche pas les voyages déjà vendus.
+- Un voyage annulé ou réattribué après versement ressort en négatif et se déduit du versement suivant. Un dossier avec un versement ne se supprime pas.
+- Seuls les administrateurs notent, corrigent ou suppriment un paiement client (`can_pay`) : il rend une commission due.
+- Le CRM n'envoie pas d'argent : un versement est noté à la main, et refusé si le total affiché n'est plus le bon.
+- Accès : lien valable 7 jours, une seule fois, dont la base ne garde que l'empreinte. Le site envoie l'email et affiche `/admin/acces`.

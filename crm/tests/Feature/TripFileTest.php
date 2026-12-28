@@ -319,7 +319,10 @@ class TripFileTest extends TestCase
         $this->getJson("/api/trip-files/{$other->id}")->assertForbidden();
         $this->pay($other, 100)->assertForbidden();
         $this->postJson("/api/trip-files/{$other->id}/travelers/{$other->travelers()->first()->id}/passport")->assertForbidden();
-        $this->pay($f, 100)->assertOk();
+        $trip = ['destination' => 'Kenya', 'departure_on' => '2027-06-01', 'return_on' => '2027-06-10', 'total_cents' => 300000];
+        $this->putJson("/api/trip-files/{$other->id}", $trip)->assertForbidden();
+        $this->putJson("/api/trip-files/{$f->id}", $trip)->assertOk();
+        $this->pay($f, 100)->assertForbidden(); // réservé à la direction : voir ApporteurTest
         foreach ([['action' => 'delete'], ['action' => 'assign', 'owner_id' => $laura->id]] as $body) {
             $this->postJson('/api/trip-files/bulk', ['ids' => [$f->id]] + $body)->assertForbidden();
         }

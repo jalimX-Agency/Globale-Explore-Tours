@@ -19,7 +19,7 @@ export type ContactRow = {
 };
 
 export type ContactList = Paginated<ContactRow> & {
-  meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number; a_relancer: number; archives: number } };
+  meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number; a_relancer: number; archives: number }; apporteur?: { id: number; name: string } | null; };
 };
 
 /** The languages clients are written to. */
@@ -62,6 +62,8 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   archived: boolean;
   /** Missing while an older CRM is still deployed. */
   trip_files?: RecordTrip[];
+  /** For administrators only. */
+  brought_by?: BroughtBy;
 };
 
 export type Dashboard = {
@@ -212,7 +214,7 @@ export type QuoteDetail = QuoteSummary & {
 
 export type QuoteRow = QuoteSummary & { contact_name: string; destination: string | null; to_follow_up: boolean };
 
-export type QuoteList = Paginated<QuoteRow> & { meta: { counts: Record<string, number> } };
+export type QuoteList = Paginated<QuoteRow> & { meta: { counts: Record<string, number>; apporteur?: { id: number; name: string } | null; } };
 
 /** One open trip of a client, and its quote when there is one. */
 export type QuoteTrip = { request_id: number; destination: string | null; quote: { id: number; status: QuoteStatus } | null };
@@ -295,13 +297,15 @@ export type TripSummary = {
   travelers_count: number;
   travelers_done: number;
   todo: TripTodo;
+  /** Recording what the client paid is for administrators: it makes a commission due. */
+  can_pay?: boolean;
 };
 
 export type Person = { id: number; name: string };
 
 export type TripRow = TripSummary & { contact_name: string; owner: Person | null };
 
-export type TripList = Paginated<TripRow> & { meta: { counts: Record<string, number>; people: Person[] } };
+export type TripList = Paginated<TripRow> & { meta: { counts: Record<string, number>; people: Person[]; apporteur?: { id: number; name: string } | null; } };
 
 export type TripTraveler = {
   id: number;
@@ -449,4 +453,57 @@ export type BankSettings = {
   holders_of_old: OldAccountHolder[];
   /** Payment emails whose edited text no longer shows the account. */
   templates_without: { key: string; name: string }[];
+};
+
+/** Why a commission is due, or what it waits for. */
+export type CommissionWhy = "settled" | "corrected" | "cancelled" | "moved" | "started" | "unpaid";
+
+/** The commission of one trip. Below zero: paid out, then no longer earned. */
+export type CommissionLine = {
+  trip_id: number;
+  can_open: boolean;
+  reference: string;
+  client: string;
+  destination: string | null;
+  amount_cents: number;
+  total_cents: number;
+  rate_bp: number;
+  why: CommissionWhy;
+  date: string | null;
+};
+
+export type PayoutMethod = Exclude<PaymentMethod, "carte">;
+export type Payout = {
+  id: number;
+  method: PayoutMethod;
+  invoice_number: string | null;
+  amount_cents: number;
+  paid_on: string;
+  trips: { client: string; destination: string | null; amount_cents: number }[];
+};
+
+/** `paid_cents`: since January. */
+export type CommissionTotals = { due_cents: number; upcoming_cents: number; paid_cents: number };
+export type Commissions = CommissionTotals & { due: CommissionLine[]; upcoming: CommissionLine[]; payouts: Payout[] };
+
+export type Apporteur = {
+  id: number;
+  name: string;
+  email: string | null;
+  phone: string | null;
+  /** 1000 is 10 %. */
+  commission_rate_bp: number;
+  active: boolean;
+  access: "none" | "never" | "invited" | "expired" | "used";
+  last_login_at: string | null;
+};
+export type ApporteurRow = Apporteur & CommissionTotals & { due: CommissionLine[]; clients: number; quotes_sent: number; quotes_accepted: number };
+export type ApporteurDetail = Apporteur & Commissions & { activity: { clients: number; quotes: number; trips: number; emails: number } };
+
+type Giver = Pick<Apporteur, "id" | "name" | "active" | "commission_rate_bp">;
+/** Who brought a client, and the sold trips whose commission can still change hands. */
+export type BroughtBy = {
+  now: Giver | null;
+  choices: Giver[];
+  trips: { id: number; destination: string | null; departure_on: string | null; total_cents: number; apporteur_id: number | null; apporteur_name: string | null }[];
 };

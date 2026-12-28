@@ -62,7 +62,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
     <section aria-labelledby="paiements" className={CARD}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
         <h2 id="paiements" className={TITLE}>Paiements</h2>
-        {!cancel && <Button variant="outline" onClick={() => onPay()}><Plus aria-hidden />Noter un paiement</Button>}
+        {!cancel && (trip.can_pay ? <Button variant="outline" onClick={() => onPay()}><Plus aria-hidden />Noter un paiement</Button> : <p className="text-[13px] text-muted-foreground">Notés par l&apos;agence</p>)}
       </div>
       <div aria-hidden className="h-1.5 bg-sunken"><div className="h-full bg-money" style={{ width: `${trip.total_cents ? Math.min(100, (trip.paid_cents / trip.total_cents) * 100) : 0}%` }} /></div>
       <dl className="grid grid-cols-3 divide-x divide-line border-t border-line">
@@ -79,7 +79,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
             <span className="text-muted-foreground tabular-nums max-sm:col-start-1 max-sm:row-start-2 max-sm:text-[13px]">{frDay(p.received_on)}</span>
             <span className="min-w-0 break-words max-sm:col-start-1 max-sm:row-start-1">{METHODS.find((m) => m.value === p.method)?.label ?? p.method}{p.note && <span className="text-muted-foreground"> · {p.note}</span>}</span>
             <span className="font-semibold tabular-nums max-sm:row-span-2">{money(p.amount_cents)}</span>
-            {cancel ? <span /> : <Button variant="link" className="max-sm:row-span-2" aria-label={`Corriger le paiement de ${money(p.amount_cents)}`} onClick={() => onPay(p)}>Corriger</Button>}
+            {cancel || !trip.can_pay ? <span /> : <Button variant="link" className="max-sm:row-span-2" aria-label={`Corriger le paiement de ${money(p.amount_cents)}`} onClick={() => onPay(p)}>Corriger</Button>}
           </li>
         ))}
         {cancel?.refunded_on && cancel.refund_cents > 0 && (

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Enums\ContactSource;
 use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
+use App\Enums\TripFileStatus;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\Quote;
@@ -61,7 +63,7 @@ class ContactController extends Controller
                 ->where('next_follow_up_at', '<=', now()->endOfDay())),
         ];
 
-        $all = Contact::query()->visibleTo($request->user())->when($q !== '', fn ($b) => $b->search($q));
+        $all = Contact::query()->visibleTo($request->user())->broughtBy($request->user(), $request->query('apporteur'))->when($q !== '', fn ($b) => $b->search($q));
         $base = (clone $all)->whereNull('archived_at');
         $isAdmin = $request->user()->isAdmin();
         $archives = $filter === 'archives' && $isAdmin;
@@ -104,7 +106,7 @@ class ContactController extends Controller
                     'next_follow_up_at' => $open?->next_follow_up_at?->toIso8601String(),
                 ];
             })->values(),
-            'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts],
+            'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts, 'apporteur' => Apporteur::chosen($request->user(), $request->query('apporteur'))],
         ];
     }
 
@@ -173,7 +175,53 @@ class ContactController extends Controller
             ])->values(),
             'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f) + TripFileController::written($f, $contact->archived_at === null))->values(),
             'history' => self::history($contact),
+        ] + ($request->user()->isAdmin() ? ['brought_by' => self::broughtBy($contact)] : []); // le champ n'existe pas pour un apporteur
+    }
+
+    /** Qui a apporté ce client, qui peut le reprendre, et les voyages vendus dont la commission peut encore changer de main. */
+    private static function broughtBy(Contact $contact): array
+    {
+        $people = Apporteur::query()->orderBy('name')->get();
+        $shape = fn (?Apporteur $a) => $a?->only(['id', 'name', 'active', 'commission_rate_bp']);
+
+        return [
+            'now' => $shape($people->find($contact->apporteur_id)),
+            'choices' => $people->where('active', true)->map($shape)->values(),
+            'trips' => self::movable($contact)->map(fn (TripFile $f) => [
+                'id' => $f->id, 'destination' => $f->circuit, 'departure_on' => $f->departure_on?->toDateString(), 'total_cents' => $f->total_cents,
+                'apporteur_id' => $f->apporteur_id, 'apporteur_name' => $people->find($f->apporteur_id)?->name,
+            ])->values(),
         ];
+    }
+
+    /** Une commission déjà versée reste à qui l'a reçue. */
+    private static function movable(Contact $contact)
+    {
+        return $contact->tripFiles()->whereNot('status', TripFileStatus::Cancelled)->whereDoesntHave('commissionLines')->latest('id')->get();
+    }
+
+    /** L'attribution d'un client (RG5). Ses demandes en cours suivent ; chaque voyage vendu ne suit que si on le demande. */
+    public function attribute(Request $request, Contact $contact)
+    {
+        abort_unless($request->user()->isAdmin(), 403, 'Seule la direction attribue un client.');
+        $data = $request->validate([
+            'apporteur_id' => ['nullable', 'integer', Rule::exists('apporteurs', 'id')->where('active', true)],
+            'trip_ids' => ['array'],
+            'trip_ids.*' => ['integer'],
+        ], ['apporteur_id.exists' => 'Cette personne n\'est plus active : choisissez quelqu\'un d\'autre.']);
+        $to = $data['apporteur_id'] ?? null;
+
+        DB::transaction(function () use ($contact, $data, $to) {
+            $before = $contact->apporteur_id;
+            $contact->update(['apporteur_id' => $to, 'updated_by' => auth()->id()]);
+            $contact->travelRequests()->whereNotIn('stage', [RequestStage::Won->value, RequestStage::Lost->value])->update(['apporteur_id' => $to]);
+            $trips = self::movable($contact)->whereIn('id', $data['trip_ids'] ?? [])->each(fn (TripFile $f) => $f->update(['apporteur_id' => $to]));
+            if ($before !== $to || $trips->isNotEmpty()) {
+                ActivityLog::record('contact.attributed', $contact, ['apporteur_id' => $before], ['apporteur_id' => $to, 'name' => $to ? Apporteur::find($to)->name : null, 'trips' => $trips->modelKeys()]);
+            }
+        });
+
+        return $this->show($request, $contact->fresh());
     }
 
     /**
@@ -237,7 +285,11 @@ class ContactController extends Controller
             'at' => $l->created_at?->toIso8601String(),
             'from' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->before['stage'] ?? '')?->label() : null,
             'to' => $l->action === 'request.stage' ? RequestStage::tryFrom($l->after['stage'] ?? '')?->label() : null,
-            'label' => isset($quoteLabels[$l->action]) ? sprintf($quoteLabels[$l->action], $l->after['name'] ?? '') : TripFileController::label($l),
+            'label' => match (true) {
+                $l->action === 'contact.attributed' => filled($l->after['name'] ?? null) ? 'Client confié à '.$l->after['name'] : 'Client repris par l\'agence',
+                isset($quoteLabels[$l->action]) => sprintf($quoteLabels[$l->action], $l->after['name'] ?? ''),
+                default => TripFileController::label($l),
+            },
             'note' => $l->action === 'trip.cancelled' ? null : ($l->after['reason'] ?? null),
             'about' => $about($l),
         ])->concat($notes)->sortByDesc(fn ($h) => strtotime($h['at'] ?? '') ?: 0)->take(80)->values()->all();
@@ -365,7 +417,7 @@ class ContactController extends Controller
 
     private function hasPayment(Contact $contact): bool
     {
-        return $contact->tripFiles()->where('paid_cents', '>', 0)->exists();
+        return $contact->tripFiles()->where(fn ($q) => $q->where('paid_cents', '>', 0)->orWhereHas('commissionLines'))->exists();
     }
 
     /** Suppression définitive, demandes, devis et dossiers compris. Refusée dès qu'un paiement est enregistré. */

@@ -71,7 +71,7 @@ class DashboardController extends Controller
         if ($user->isAdmin()) {
             $out['revenue_cents'] = (int) TripFile::query()->whereIn('status', ['confirme', 'solde', 'termine'])->sum('total_cents');
         } elseif ($user->apporteur) {
-            $out['my_commission_cents'] = (int) TripFile::query()->visibleTo($user)->with('apporteur')
+            $out['my_commission_cents'] = (int) TripFile::query()->visibleTo($user)
                 ->whereIn('status', ['confirme', 'solde', 'termine'])->get()->sum(fn ($f) => $f->commissionCents());
         }
 

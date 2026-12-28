@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\AccessController;
+use App\Http\Controllers\Api\ApporteurController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BankAccountController;
 use App\Http\Controllers\Api\ContactController;
@@ -31,6 +33,8 @@ Route::middleware(['throttle:600,1', 'intake.key'])->prefix('intake')->group(fun
     Route::post('/newsletter/find', [NewsletterController::class, 'find']);
     Route::post('/newsletter/confirm', [NewsletterController::class, 'confirm']);
     Route::post('/newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe']);
+    Route::post('/access/find', [AccessController::class, 'find']);
+    Route::post('/access', [AccessController::class, 'choose']);
 });
 
 Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
@@ -50,6 +54,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/contacts/{contact}/messages', [MessageController::class, 'store']);
     Route::get('/contacts/{contact}', [ContactController::class, 'show']);
     Route::patch('/contacts/{contact}', [ContactController::class, 'update']);
+    Route::put('/contacts/{contact}/apporteur', [ContactController::class, 'attribute']);
     Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);
 
     Route::get('/requests', [TravelRequestController::class, 'index']);
@@ -100,6 +105,16 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/messages/{message}', [SiteMessageController::class, 'update']);
     Route::delete('/messages/{message}', [SiteMessageController::class, 'destroy']);
     Route::post('/messages/{message}/request', [SiteMessageController::class, 'convert']);
+
+    Route::get('/commissions', [ApporteurController::class, 'mine']);
+    Route::get('/apporteurs', [ApporteurController::class, 'index']);
+    Route::post('/apporteurs', [ApporteurController::class, 'store']);
+    Route::post('/apporteurs/activate', [ApporteurController::class, 'activate']);
+    Route::get('/apporteurs/{apporteur}', [ApporteurController::class, 'show']);
+    Route::put('/apporteurs/{apporteur}', [ApporteurController::class, 'update']);
+    Route::post('/apporteurs/{apporteur}/access', [ApporteurController::class, 'access']);
+    Route::post('/apporteurs/{apporteur}/payouts', [ApporteurController::class, 'pay']);
+    Route::delete('/apporteurs/{apporteur}/payouts/{payout}', [ApporteurController::class, 'unpay']);
 
     Route::get('/newsletter', [NewsletterController::class, 'index']);
     Route::get('/newsletter/export', [NewsletterController::class, 'export']);
