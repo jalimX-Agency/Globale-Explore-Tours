@@ -216,6 +216,10 @@ class TripFileController extends Controller
         return $this->change($tripFile, function (TripFile $f) use ($data) {
             $keep = fn () => ['destination' => $f->circuit, 'departure_on' => $f->departure_on?->toDateString(), 'return_on' => $f->return_on?->toDateString(), 'total_cents' => $f->total_cents];
             $before = $keep();
+            // Baisser le prix au montant déjà reçu rendrait la commission due.
+            if (! auth()->user()->isAdmin() && (int) $data['total_cents'] !== $f->total_cents) {
+                throw new \DomainException('Seule la direction change le prix d\'un voyage vendu. Si le prix affiché n\'est plus le bon, rechargez la page.');
+            }
             $f->update(['circuit' => $data['destination']] + collect($data)->except('destination')->all());
             if ($before !== $keep()) {
                 ActivityLog::record('trip.updated', $f, $before, $keep());

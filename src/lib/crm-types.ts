@@ -297,7 +297,7 @@ export type TripSummary = {
   travelers_count: number;
   travelers_done: number;
   todo: TripTodo;
-  /** Recording what the client paid is for administrators: it makes a commission due. */
+  /** Recording what the client paid, or changing the price once sold, is for administrators: both can make a commission due. */
   can_pay?: boolean;
 };
 

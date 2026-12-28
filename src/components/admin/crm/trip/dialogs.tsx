@@ -166,7 +166,7 @@ function TripForm({ api, onClose, busy, submit, error }: FormProps) {
   const [v, setV] = useState<TripFields>({ destination: trip.destination ?? "", departure_on: trip.departure_on ?? "", return_on: trip.return_on ?? "", total: priceText(trip.total_cents) });
   const [errors, setErrors] = useState<Partial<Record<keyof TripFields, string>>>({});
   const set = (key: keyof TripFields, value: string) => { setV((p) => ({ ...p, [key]: value })); setErrors((p) => ({ ...p, [key]: undefined })); };
-  const total = cents(v.total) ?? 0;
+  const total = trip.can_pay ? (cents(v.total) ?? 0) : trip.total_cents;
 
   function send(e: React.FormEvent) {
     e.preventDefault();
@@ -184,9 +184,11 @@ function TripForm({ api, onClose, busy, submit, error }: FormProps) {
         {(a) => <DestinationInput {...a} value={v.destination} onValueChange={(d) => set("destination", d)} placeholder="Choisir ou écrire" />}
       </Row>
       <DateRows v={v} errors={errors} set={set} />
-      <Row label="Prix total" error={errors.total}>{(a) => <EuroInput {...a} value={v.total} onChange={(e) => set("total", e.target.value)} />}</Row>
-      {total > 0 && total < trip.paid_cents && <p role="status" className={NOTE}>Le client a déjà payé {money(trip.paid_cents)} : {money(trip.paid_cents - total)} de trop.</p>}
-      <p className={HINT}>{trip.quote ? "Le devis accepté ne change pas. " : ""}L&apos;ancien prix et les anciennes dates restent dans l&apos;historique.</p>
+      {trip.can_pay
+        ? <Row label="Prix total" error={errors.total}>{(a) => <EuroInput {...a} value={v.total} onChange={(e) => set("total", e.target.value)} />}</Row>
+        : <p className="text-sm">Prix total : <strong className="tabular-nums">{money(trip.total_cents)}</strong><span className="block text-[13px] text-muted-foreground">Pour le changer, écrivez à l&apos;agence.</span></p>}
+      {trip.can_pay && total > 0 && total < trip.paid_cents && <p role="status" className={NOTE}>Le client a déjà payé {money(trip.paid_cents)} : {money(trip.paid_cents - total)} de trop.</p>}
+      <p className={HINT}>{trip.quote ? "Le devis accepté ne change pas. " : ""}{trip.can_pay ? "L'ancien prix et les anciennes dates restent" : "Les anciennes dates restent"} dans l&apos;historique.</p>
       <Problem>{error}</Problem>
       <Footer busy={busy} onClose={onClose} label="Enregistrer" />
     </form>
