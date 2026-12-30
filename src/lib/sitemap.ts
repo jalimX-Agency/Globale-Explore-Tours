@@ -53,7 +53,9 @@ export async function sitemapEntries(): Promise<MetadataRoute.Sitemap> {
 
   const blogRoutes = blogPosts.flatMap((p) => withLocales(`/blog/${p.slug}`, p.updatedAt, "weekly", 0.75));
 
-  const regionRoutes = regions.flatMap((r) => withLocales(`/destinations/${r.slug}`, r.updatedAt, "weekly", 0.85));
+  // A region with no visible trip has no page of its own (it redirects), so it is not listed.
+  const shownRegions = new Set(destinations.map((d) => d.regionSlug));
+  const regionRoutes = regions.filter((r) => shownRegions.has(r.slug)).flatMap((r) => withLocales(`/destinations/${r.slug}`, r.updatedAt, "weekly", 0.85));
   const destinationRoutes = destinations.flatMap((d) =>
     withLocales(`/destinations/${d.regionSlug}/${d.slug}`, d.updatedAt, "weekly", 0.85)
   );

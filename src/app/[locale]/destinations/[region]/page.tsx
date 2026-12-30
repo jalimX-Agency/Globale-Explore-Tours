@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getDestinations, getRegions, getRegionTours, getVisibleDestinations, toCard } from "@/lib/siteData";
 import { isLocale, DEFAULT_LOCALE, type Locale } from "@/lib/i18n/locales";
 import { fr } from "@/lib/i18n/translations/fr";
@@ -68,7 +68,10 @@ export default async function RegionPage({
       slug, name, nameEn, nameEs, region, regionEn, regionEs, heroImage, featured,
     }));
 
-  if (!regionRow || destinations.length === 0) notFound();
+  if (!regionRow) notFound();
+  // No visible trip in this region for now (all hidden): blog posts and old links still point here,
+  // so it hands over to the trip finder. Temporary, since the region comes back with its trips.
+  if (destinations.length === 0) redirect(`/${locale}/trouver-mon-voyage`);
   const { blocks: blocks, faqs, ...region } = regionRow;
 
   const toursWithHref = (await getRegionTours(regionSlug)).slice(0, 8).map(toCard);
