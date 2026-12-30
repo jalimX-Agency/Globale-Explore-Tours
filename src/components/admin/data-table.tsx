@@ -44,6 +44,8 @@ export function DataTable<T extends { id: string }>({
   pageSizeOptions,
   bulk,
   feminine,
+  onNoMatch,
+  none = "Rien ici pour l'instant.",
 }: {
   data: T[];
   columns: { header: string; cell: (row: T) => React.ReactNode; className?: string }[];
@@ -68,6 +70,10 @@ export function DataTable<T extends { id: string }>({
   bulk?: (chosen: T[], clear: () => void) => React.ReactNode;
   /** The noun is feminine: "3 sélectionnées". */
   feminine?: boolean;
+  /** Offered beside "Tout afficher" when nothing matches what was typed. */
+  onNoMatch?: (query: string) => React.ReactNode;
+  /** What an empty list says when nothing narrows it. */
+  none?: string;
 }) {
   const clickable = rowHref ?? onRowClick;
   const router = useRouter();
@@ -180,10 +186,11 @@ export function DataTable<T extends { id: string }>({
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border border-line bg-card px-4 py-14 text-center text-muted-foreground">
           <Inbox className="size-6" aria-hidden />
-          <p role="status" className="text-sm">{narrowed ? "Aucun résultat avec ces critères." : "Rien ici pour l'instant."}</p>
+          <p role="status" className="text-sm">{narrowed ? "Aucun résultat avec ces critères." : none}</p>
           {narrowed && (
             <Button type="button" variant="outline" className="max-md:h-11" onClick={clearAll}>Tout afficher</Button>
           )}
+          {query.trim() && onNoMatch?.(query.trim())}
         </div>
       ) : (
         <>

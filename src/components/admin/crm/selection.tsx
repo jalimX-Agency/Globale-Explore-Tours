@@ -91,7 +91,7 @@ export const listNames = (names: string[]) =>
   names.slice(0, 3).join(", ") + (names.length > 3 ? ` et ${names.length - 3} autre${names.length > 4 ? "s" : ""}` : "");
 
 /** Says what goes before a selection is deleted. Without `onConfirm`, nothing in it can go. */
-export function ConfirmDelete({ title, action = "Supprimer", children, onClose, onConfirm }: { title: string; /** What the button says. */ action?: string; children: React.ReactNode; onClose: () => void; onConfirm?: () => void }) {
+export function ConfirmDelete({ title, action = "Supprimer", harmless, children, onClose, onConfirm }: { title: string; /** What the button says. */ action?: string; /** Nothing is lost: the button is not red. */ harmless?: boolean; children: React.ReactNode; onClose: () => void; onConfirm?: () => void }) {
   return (
     <AlertDialog open onOpenChange={(open) => !open && onClose()}>
       <AlertDialogContent>
@@ -99,7 +99,7 @@ export function ConfirmDelete({ title, action = "Supprimer", children, onClose, 
         <AlertDialogDescription render={<div />} className="space-y-2">{children}</AlertDialogDescription>
         <div className="flex justify-end gap-2 max-lg:[&_button]:min-h-11">
           <AlertDialogCancel size="sm">{onConfirm ? "Annuler" : "Fermer"}</AlertDialogCancel>
-          {onConfirm && <Button size="sm" variant="destructive" onClick={onConfirm}>{action}</Button>}
+          {onConfirm && <Button size="sm" variant={harmless ? "default" : "destructive"} onClick={onConfirm}>{action}</Button>}
         </div>
       </AlertDialogContent>
     </AlertDialog>

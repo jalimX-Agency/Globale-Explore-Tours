@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\IntakeController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PartnerController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
@@ -94,6 +95,10 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::delete('/trip-files/{tripFile}/travelers/{traveler}', [TripFileController::class, 'removeTraveler']);
     Route::post('/trip-files/{tripFile}/travelers/{traveler}/passport', [TripFileController::class, 'passport']);
 
+    Route::post('/trip-files/{tripFile}/partners', [TripFileController::class, 'addPartner']);
+    Route::put('/trip-files/{tripFile}/partners/{partner}', [TripFileController::class, 'setPartner']);
+    Route::delete('/trip-files/{tripFile}/partners/{partner}', [TripFileController::class, 'removePartner']);
+
     Route::post('/trip-files/{tripFile}/uploads/{uid}/{part}', [DocumentController::class, 'part'])->whereNumber('part');
     Route::post('/trip-files/{tripFile}/documents', [DocumentController::class, 'store']);
     Route::post('/trip-files/{tripFile}/documents/change', [DocumentController::class, 'change']);
@@ -115,6 +120,16 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/apporteurs/{apporteur}/access', [ApporteurController::class, 'access']);
     Route::post('/apporteurs/{apporteur}/payouts', [ApporteurController::class, 'pay']);
     Route::delete('/apporteurs/{apporteur}/payouts/{payout}', [ApporteurController::class, 'unpay']);
+
+    Route::get('/partners', [PartnerController::class, 'index']);
+    Route::post('/partners', [PartnerController::class, 'store']);
+    Route::post('/partners/bulk', [PartnerController::class, 'bulk']);
+    Route::get('/partners/{partner}', [PartnerController::class, 'show']);
+    Route::put('/partners/{partner}', [PartnerController::class, 'update']);
+    Route::get('/partners/{partner}/linkable', [PartnerController::class, 'linkable']);
+    Route::post('/partners/{partner}/contacts', [PartnerController::class, 'addContact']);
+    Route::put('/partners/{partner}/contacts/{contact}', [PartnerController::class, 'updateContact']);
+    Route::delete('/partners/{partner}/contacts/{contact}', [PartnerController::class, 'removeContact']);
 
     Route::get('/newsletter', [NewsletterController::class, 'index']);
     Route::get('/newsletter/export', [NewsletterController::class, 'export']);

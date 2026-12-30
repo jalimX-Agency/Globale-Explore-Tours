@@ -32,3 +32,8 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Seuls les administrateurs notent, corrigent ou suppriment un paiement client (`can_pay`), et changent le prix d'un voyage vendu : les deux peuvent rendre une commission due.
 - Le CRM n'envoie pas d'argent : un versement est noté à la main, et refusé si le total affiché n'est plus le bon.
 - Accès : lien valable 7 jours, une seule fois, dont la base ne garde que l'empreinte. Le site envoie l'email et affiche `/admin/acces`.
+
+## Agences partenaires
+- Réservé aux administrateurs. Un apporteur voit seulement, dans ses dossiers, l'agence qui organise et le numéro d'urgence : jamais les conditions ni l'agence qui a envoyé le client (y compris dans l'historique, clé `private`).
+- Une agence liée à un dossier s'archive, elle ne se supprime pas. Un même nom (accents et majuscules ignorés) ne se crée pas deux fois.
+- Les conditions sont un texte : prix d'achat, marges et paiements aux fournisseurs relèvent de la phase 2.

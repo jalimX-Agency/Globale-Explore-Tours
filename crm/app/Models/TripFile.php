@@ -10,6 +10,7 @@ use App\Services\Notices;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -110,6 +111,11 @@ class TripFile extends Model
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class)->whereNotNull('saved_at')->orderBy('id');
+    }
+
+    public function partners(): BelongsToMany
+    {
+        return $this->belongsToMany(Partner::class)->withPivot('role', 'reference')->withTimestamps()->orderByPivot('id');
     }
 
     public function messages(): HasMany

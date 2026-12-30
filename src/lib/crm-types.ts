@@ -368,6 +368,8 @@ export type TripDetail = RecordTrip & {
   payments: TripPayment[];
   /** Missing while an older CRM is still deployed. */
   documents?: TripDocument[];
+  /** Missing while an older CRM is still deployed. An apporteur gets only those that run the trip. */
+  partners?: TripPartner[];
   /** False until the private storage is connected. */
   documents_ready?: boolean;
   cancel: { by: "client" | "agence"; reason: string; on: string | null; refund_cents: number; refunded_on: string | null } | null;
@@ -375,6 +377,24 @@ export type TripDetail = RecordTrip & {
   terms: { days: number | null; percent: number | null; fee_cents: number };
   history: { id: number | string; label: string; message?: string | null; at: string | null; by: string | null }[];
 };
+
+/** What a partner agency does in a trip: runs it on site, or sent us the client. */
+export type PartnerRole = "organise" | "envoie";
+
+export type TripPartner = { id: number; name: string; country: string | null; role: PartnerRole; reference: string | null; urgent: { name: string; phone: string }[] };
+
+export type PartnerContact = { id: number; name: string; job: string | null; phone: string | null; email: string | null; urgent: boolean };
+
+export type Partner = { id: number; name: string; country: string | null; roles: PartnerRole[]; archived: boolean; contacts: PartnerContact[] };
+
+export type PartnerRow = Partner & { trips: number; running: number };
+
+export type PartnerTrip = {
+  id: number; reference: string; client: string; destination: string | null; status: TripStatus;
+  departure_on: string | null; return_on: string | null; role: PartnerRole; partner_reference: string | null;
+};
+
+export type PartnerDetail = Partner & { conditions: string | null; notes: string | null; running_trips: PartnerTrip[]; past_trips: PartnerTrip[] };
 
 export type NoticeTarget = { type: "trip" | "contact"; id: number; quote?: number } | { type: "messages" };
 

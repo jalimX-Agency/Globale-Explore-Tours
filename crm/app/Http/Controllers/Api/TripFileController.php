@@ -10,6 +10,7 @@ use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Document;
 use App\Models\Exchange;
+use App\Models\Partner;
 use App\Models\Task;
 use App\Models\Traveler;
 use App\Models\TripFile;
@@ -74,6 +75,7 @@ class TripFileController extends Controller
             'payments' => $f->payments->map(fn (TripPayment $p) => self::payment($p))->values(),
             'documents' => $f->documents()->visibleTo(auth()->user())->with('author:id,name')->get()->map(fn (Document $d) => DocumentController::shape($d))->values(),
             'documents_ready' => DocumentStore::ready(),
+            'partners' => self::partners($f),
             'cancel' => $f->status !== TripFileStatus::Cancelled ? null : [
                 'by' => $f->cancelled_by, 'reason' => $f->cancel_reason, 'on' => $f->cancelled_on?->toDateString(),
                 'refund_cents' => $f->refund_cents, 'refunded_on' => $f->refunded_on?->toDateString(),
@@ -82,6 +84,20 @@ class TripFileController extends Controller
             ...self::written($f, $c->archived_at === null),
             'history' => self::history($f),
         ];
+    }
+
+    /** Un apporteur voit qui organise le voyage et qui appeler en urgence ; jamais l'agence qui a envoyé le client. */
+    private static function partners(TripFile $f): Collection
+    {
+        $admin = auth()->user()?->isAdmin() ?? false;
+
+        return $f->partners()->with('contacts')->get()
+            ->filter(fn (Partner $p) => $admin || $p->pivot->role === 'organise')
+            ->map(fn (Partner $p) => $p->only(['id', 'name', 'country']) + [
+                'role' => $p->pivot->role,
+                'reference' => $p->pivot->reference,
+                'urgent' => $p->pivot->role !== 'organise' ? [] : $p->contacts->where('urgent', true)->map(fn ($c) => $c->only(['name', 'phone']))->values(),
+            ])->values();
     }
 
     /** RG12 : le numéro de passeport ne sort pas ici, seulement ses deux derniers caractères. */
@@ -225,6 +241,60 @@ class TripFileController extends Controller
                 ActivityLog::record('trip.updated', $f, $before, $keep());
             }
         });
+    }
+
+    private const PARTNER_RULES = ['role' => ['required', 'in:organise,envoie'], 'reference' => ['nullable', 'string', 'max:60']];
+
+    /** Lier une agence déjà connue, ou corriger ce lien. Aussi après l'annulation : le dossier garde qui l'organisait. */
+    public function setPartner(Request $request, TripFile $tripFile, Partner $partner)
+    {
+        abort_unless($request->user()->isAdmin(), 403, 'Réservé aux administrateurs.');
+        $data = $request->validate(self::PARTNER_RULES);
+
+        return $this->change($tripFile, fn (TripFile $f) => self::link($f, $partner, $data), [], true);
+    }
+
+    /** Une agence qui n'est pas encore dans la liste : créée et liée, ou rien. */
+    public function addPartner(Request $request, TripFile $tripFile)
+    {
+        abort_unless($request->user()->isAdmin(), 403, 'Réservé aux administrateurs.');
+        $data = $request->validate(['name' => ['required', 'string', 'max:255'], 'country' => ['nullable', 'string', 'max:100']] + self::PARTNER_RULES, ['name.required' => 'Écrivez le nom de l\'agence.']);
+        if ($same = Partner::named($data['name'])) {
+            return PartnerController::duplicate($same);
+        }
+
+        return $this->change($tripFile, function (TripFile $f) use ($data) {
+            $p = Partner::create(['name' => trim($data['name']), 'country' => $data['country'] ?? null, Partner::ROLES[$data['role']] => true]);
+            ActivityLog::record('partner.created', $p, null, ['name' => $p->name]);
+            self::link($f, $p, $data);
+        }, [], true);
+    }
+
+    public function removePartner(Request $request, TripFile $tripFile, Partner $partner)
+    {
+        abort_unless($request->user()->isAdmin(), 403, 'Réservé aux administrateurs.');
+
+        return $this->change($tripFile, function (TripFile $f) use ($partner) {
+            $was = $f->partners()->find($partner->id)?->pivot;
+            if ($was) {
+                $f->partners()->detach($partner->id);
+                ActivityLog::record('trip.partner_removed', $f, null, ['name' => $partner->name, 'private' => $was->role === 'envoie']);
+            }
+        }, [], true);
+    }
+
+    private static function link(TripFile $f, Partner $p, array $data): void
+    {
+        $was = $f->partners()->find($p->id)?->pivot;
+        if (! $was && $p->archived_at) {
+            throw new \DomainException($p->name.' est archivée : remettez-la d\'abord dans la liste.');
+        }
+        $f->partners()->syncWithoutDetaching([$p->id => ['role' => $data['role'], 'reference' => $data['reference'] ?? null]]);
+        // Ce qu'elle fait dans un dossier se retrouve dans les filtres de la liste.
+        $p->update([Partner::ROLES[$data['role']] => true]);
+        if ($was?->role !== $data['role']) {
+            ActivityLog::record('trip.partner_linked', $f, null, ['name' => $p->name, 'role' => $data['role'], 'private' => in_array('envoie', [$was?->role, $data['role']], true)]);
+        }
     }
 
     /** Un paiement complet rend une commission due : qui la touche ne peut pas le noter. */
@@ -524,6 +594,8 @@ class TripFileController extends Controller
             'traveler.restored' => 'Voyageur remis : '.$who,
             'traveler.removed' => 'Voyageur retiré : '.$who,
             'traveler.passport_viewed' => 'Passeport affiché : '.$who,
+            'trip.partner_linked' => $who.($a['role'] === 'envoie' ? ' a envoyé le client' : ' organise le voyage'),
+            'trip.partner_removed' => 'Agence retirée : '.$who,
             'document.added' => isset($a['count']) ? $a['count'].' documents ajoutés' : 'Document ajouté : '.$who,
             'document.removed' => isset($a['count']) ? $a['count'].' documents supprimés' : 'Document supprimé : '.$who,
             'document.restored' => isset($a['count']) ? $a['count'].' documents remis' : 'Document remis : '.$who,
@@ -537,7 +609,7 @@ class TripFileController extends Controller
     {
         $logs = ActivityLog::query()->where('subject_type', $f->getMorphClass())->where('subject_id', $f->id)
             ->where('action', '!=', 'traveler.updated')->latest('id')->limit(30)->get()
-            ->reject(fn (ActivityLog $l) => ($l->after['type'] ?? null) === Document::SUPPLIER_INVOICE && ! auth()->user()?->isAdmin());
+            ->reject(fn (ActivityLog $l) => (($l->after['type'] ?? null) === Document::SUPPLIER_INVOICE || ($l->after['private'] ?? false)) && ! auth()->user()?->isAdmin());
         $messages = $f->messages()->latest('id')->limit(30)->get();
         $names = User::query()->whereIn('id', $logs->toBase()->merge($messages)->pluck('user_id')->filter()->unique())->pluck('name', 'id');
 

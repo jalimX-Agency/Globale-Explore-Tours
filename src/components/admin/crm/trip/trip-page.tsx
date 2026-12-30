@@ -21,6 +21,7 @@ import { useSelection } from "../selection";
 import { Timeline } from "../timeline";
 import { TripDialogs, type TripDialog } from "./dialogs";
 import { Documents } from "./documents";
+import { TripPartners } from "./trip-partners";
 import { Travelers } from "./travelers";
 import { TripChip } from "./trip-block";
 import { useTrip } from "./use-trip";
@@ -258,6 +259,8 @@ export function TripPage({ initial, admin }: { initial: TripDetail; admin: boole
               ))}
             </dl>
           </section>
+
+          <TripPartners api={api} admin={admin} />
 
           <section className={cn(CARD, "p-4 sm:p-5")}>
             <h2 className={cn(TITLE, "mb-3")}>Historique</h2>
