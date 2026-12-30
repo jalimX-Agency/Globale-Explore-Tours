@@ -244,6 +244,24 @@ class TripFile extends Model
         return $make('ready', 'quiet');
     }
 
+    /**
+     * Ce qui compte comme vendu, partout où un chiffre le dit : l'acompte est là et le voyage n'est pas annulé.
+     * Un dossier payé dont il manque les noms des voyageurs reste « en attente », mais la vente est faite.
+     */
+    public function scopeSold(Builder $query): Builder
+    {
+        return $query->where(fn ($w) => $w
+            ->whereIn('trip_files.status', [TripFileStatus::Confirmed, TripFileStatus::Paid, TripFileStatus::Finished])
+            ->orWhere(fn ($q) => $q->where('trip_files.status', TripFileStatus::Pending)->where('paid_cents', '>', 0)->whereColumn('paid_cents', '>=', 'deposit_cents')));
+    }
+
+    /** La même règle que scopeSold(), sur un dossier déjà chargé. */
+    public function isSold(): bool
+    {
+        return $this->status !== TripFileStatus::Cancelled
+            && ($this->status !== TripFileStatus::Pending || ($this->paid_cents > 0 && $this->paid_cents >= $this->deposit_cents));
+    }
+
     /** Les dossiers où il peut rester quelque chose à faire : le reste n'a pas besoin d'être chargé pour le savoir. */
     public function scopeMayNeedWork(Builder $query): Builder
     {

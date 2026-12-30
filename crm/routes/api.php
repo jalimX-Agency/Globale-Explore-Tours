@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PartnerController;
 use App\Http\Controllers\Api\QuoteController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TravelRequestController;
@@ -130,6 +131,11 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/partners/{partner}/contacts', [PartnerController::class, 'addContact']);
     Route::put('/partners/{partner}/contacts/{contact}', [PartnerController::class, 'updateContact']);
     Route::delete('/partners/{partner}/contacts/{contact}', [PartnerController::class, 'removeContact']);
+
+    Route::get('/reports', [ReportController::class, 'show']);
+    Route::get('/reports/lines', [ReportController::class, 'lines']);
+    Route::get('/reports/export', [ReportController::class, 'export']);
+    Route::post('/reports/ask', [ReportController::class, 'ask']);
 
     Route::get('/newsletter', [NewsletterController::class, 'index']);
     Route::get('/newsletter/export', [NewsletterController::class, 'export']);

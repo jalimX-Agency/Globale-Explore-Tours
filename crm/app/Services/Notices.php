@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\QuoteStatus;
 use App\Enums\RequestStage;
 use App\Models\ActivityLog;
+use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\SiteMessage;
@@ -15,6 +16,7 @@ use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Ce qui mérite l'attention de quelqu'un (RG9, 6.12). Rien n'est stocké : une notification se déduit de l'état
@@ -25,6 +27,9 @@ final class Notices
 {
     /** Les demandes, messages et ventes restent affichés ce nombre de jours. */
     private const NEWS_DAYS = 7;
+
+    /** Rien ne dit qu'un rapport demandé a été envoyé : la notification reste assez longtemps pour ne pas se perdre. */
+    private const REPORT_DAYS = 30;
 
     public const THANK_AFTER_DAYS = 7;
 
@@ -182,12 +187,17 @@ final class Notices
             ->map(fn (TravelRequest $r) => self::make("demande:{$r->id}", 'request', 'Nouvelle demande du site',
                 self::name($r->contact).' · '.implode(', ', array_filter([$r->destination, $r->travelers_count ? $r->travelers_count.' voyageur'.($r->travelers_count > 1 ? 's' : '') : null])),
                 $r->created_at, ['read' => $r->stage !== RequestStage::New, 'target' => ['type' => 'contact', 'id' => $r->contact_id]]));
+        // Un apporteur ne voit aucun montant : c'est un administrateur qui lui prépare le rapport (RG26).
+        $asked = ActivityLog::query()->where('action', 'report.requested')->where('created_at', '>=', now()->subDays(self::REPORT_DAYS))->get();
+        $people = Apporteur::query()->findMany($asked->pluck('subject_id'))->keyBy('id');
+        $reports = $asked->map(fn (ActivityLog $l) => ($a = $people->get($l->subject_id)) ? self::make("rapport:{$l->id}", 'report', $a->name.' demande un rapport avec montants',
+            '« '.$l->after['message'].' »', $l->created_at, ['target' => ['type' => 'apporteur', 'id' => $a->id]]) : null)->filter();
         $messages = SiteMessage::query()->where('received_at', '>=', $since)->get()
             ->map(fn (SiteMessage $m) => self::make("message:{$m->id}", 'message', 'Nouveau message du site',
-                $m->name.' · « '.\Illuminate\Support\Str::limit(trim(preg_replace('/\s+/', ' ', $m->subject ?: $m->message)), 60, '…').' »', $m->received_at,
+                $m->name.' · « '.Str::limit(trim(preg_replace('/\s+/', ' ', $m->subject ?: $m->message)), 60, '…').' »', $m->received_at,
                 ['read' => $m->read, 'target' => ['type' => 'messages']]));
 
-        return $out->concat($requests)->concat($messages);
+        return $out->concat($requests)->concat($messages)->concat($reports);
     }
 
     /** Chacun choisit ses emails (RG10). La demande du site arrive déjà dans la boîte commune : en copie sur demande. */

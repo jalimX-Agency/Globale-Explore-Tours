@@ -69,10 +69,9 @@ class DashboardController extends Controller
 
         // Chiffres financiers : le champ n'existe pas pour un apporteur (3.2), il n'est pas masqué.
         if ($user->isAdmin()) {
-            $out['revenue_cents'] = (int) TripFile::query()->whereIn('status', ['confirme', 'solde', 'termine'])->sum('total_cents');
+            $out['revenue_cents'] = (int) TripFile::query()->sold()->sum('total_cents');
         } elseif ($user->apporteur) {
-            $out['my_commission_cents'] = (int) TripFile::query()->visibleTo($user)
-                ->whereIn('status', ['confirme', 'solde', 'termine'])->get()->sum(fn ($f) => $f->commissionCents());
+            $out['my_commission_cents'] = (int) TripFile::query()->visibleTo($user)->sold()->get()->sum(fn ($f) => $f->commissionCents());
         }
 
         return $out;

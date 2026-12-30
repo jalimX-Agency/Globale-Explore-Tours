@@ -37,3 +37,9 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Réservé aux administrateurs. Un apporteur voit seulement, dans ses dossiers, l'agence qui organise et le numéro d'urgence : jamais les conditions ni l'agence qui a envoyé le client (y compris dans l'historique, clé `private`).
 - Une agence liée à un dossier s'archive, elle ne se supprime pas. Un même nom (accents et majuscules ignorés) ne se crée pas deux fois.
 - Les conditions sont un texte : prix d'achat, marges et paiements aux fournisseurs relèvent de la phase 2.
+
+## Rapports et export
+- `app/Services/Reports.php` fait tous les calculs. Vendu : `TripFile::scopeSold()` (acompte reçu, non annulé) à la date de création du dossier ; le tableau de bord utilise la même règle. Encaissé : paiements à leur date, moins les remboursements à la leur.
+- Un apporteur n'a que ses demandes : les champs de montants n'existent pas dans sa réponse. Il peut demander un rapport avec montants (RG26), ce qui crée une notification pour les administrateurs.
+- `app/Services/Places.php` range une destination écrite librement par pays, avec la liste `resources/places.php`. Un pays inconnu va dans « Autres » : ajouter le nom manquant à cette liste.
+- L'export rend des lignes ; le site écrit le fichier Excel ou CSV (`src/lib/spreadsheet.ts`). Chaque export est noté au journal avec son auteur.

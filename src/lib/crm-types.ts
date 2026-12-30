@@ -396,7 +396,7 @@ export type PartnerTrip = {
 
 export type PartnerDetail = Partner & { conditions: string | null; notes: string | null; running_trips: PartnerTrip[]; past_trips: PartnerTrip[] };
 
-export type NoticeTarget = { type: "trip" | "contact"; id: number; quote?: number } | { type: "messages" };
+export type NoticeTarget = { type: "trip" | "contact"; id: number; quote?: number } | { type: "apporteur"; id: number } | { type: "messages" };
 
 /** Something that deserves attention, worked out by the CRM (crm/app/Services/Notices.php). */
 export type Notice = {
@@ -418,6 +418,7 @@ export type NoticeList = { data: Notice[]; unread: number; choices: EmailChoices
 
 export function noticeHref(target: NoticeTarget, write = false): string {
   if (target.type === "messages") return "/admin/crm/messages";
+  if (target.type === "apporteur") return `/admin/crm/apporteurs/${target.id}`;
   const page = `/admin/crm/${target.type === "trip" ? "dossiers" : "prospects"}/${target.id}`;
   return write ? `${page}?ecrire=${target.quote ? `devis-${target.quote}` : "1"}` : page;
 }
@@ -527,3 +528,37 @@ export type BroughtBy = {
   choices: Giver[];
   trips: { id: number; destination: string | null; departure_on: string | null; total_cents: number; apporteur_id: number | null; apporteur_name: string | null }[];
 };
+
+export type ReportSplit = "destination" | "source" | "apporteur" | "country" | "partner";
+
+/** One line of "D'où viennent les ventes". `trips` and `cents` do not exist for an apporteur. */
+export type ReportGroup = { key: string; label: string; requests: number; won: number; trips?: number; cents?: number };
+
+export type OwedLine = { id: number; client: string; destination: string | null; amount_cents: number; due_on: string | null; late: boolean; waits_for: "deposit" | "balance" | "all" };
+
+export type ReportSheet = "ventes" | "paiements" | "commissions" | "demandes";
+
+/** The figures of a period (crm/app/Services/Reports.php). `ReportMoney` does not exist for an apporteur. */
+export type Report = {
+  from: string;
+  to: string;
+  month: string | null;
+  requests: { total: number; won: number; live: number; lost: number; reasons: { label: string; count: number }[] };
+  exports: { key: ReportSheet; name: string; count: number }[];
+  groups: Partial<Record<ReportSplit, ReportGroup[]>>;
+} & Partial<ReportMoney>;
+
+export type ReportMoney = {
+  sold: { cents: number; count: number; pending_cents: number; pending_count: number; year_before_cents: number };
+  received: { cents: number; year_before_cents: number };
+  owed: { cents: number; late_cents: number; lines: OwedLine[] };
+  /** `inside`: false for the months shown only to compare. */
+  months: { month: string; sold_cents: number; received_cents: number; inside: boolean }[];
+};
+
+export type ReportLines = {
+  requests: { id: number; contact_id: number; client: string; destination: string | null; date: string; state: "won" | "live" | "lost"; reason: string | null }[];
+  trips?: { id: number; client: string; destination: string | null; date: string; total_cents: number }[];
+};
+
+export type SheetData = { key: ReportSheet; name: string; columns: [string, "text" | "date" | "money" | "number"][]; rows: (string | number | null)[][] };

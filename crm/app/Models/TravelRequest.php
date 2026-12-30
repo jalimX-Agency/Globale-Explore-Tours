@@ -38,6 +38,11 @@ class TravelRequest extends Model
         return $this->belongsTo(Contact::class);
     }
 
+    public function apporteur(): BelongsTo
+    {
+        return $this->belongsTo(Apporteur::class);
+    }
+
     public function quotes(): HasMany
     {
         return $this->hasMany(Quote::class);
