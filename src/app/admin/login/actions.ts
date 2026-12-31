@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { after } from "next/server";
 import type { LoginProblem, LoginStep } from "@/lib/account";
 import { askCrm } from "@/lib/crm-intake";
+import { visitorHeaders } from "@/lib/crm";
 import { sendAccessEmail, type Invite } from "@/lib/email";
 import { withQr } from "@/lib/qr";
 
@@ -20,7 +21,7 @@ async function ask(path: string, body: Record<string, unknown>): Promise<{ statu
   try {
     const res = await fetch(`${base.replace(/\/$/, "")}/api/auth/${path}`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
+      headers: { "content-type": "application/json", accept: "application/json", ...(await visitorHeaders()) },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(8000),
       cache: "no-store",

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getServerSession } from "next-auth";
-import { ArrowUpRight, ChevronRight, DatabaseBackup, Landmark, PenLine, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, ChevronRight, DatabaseBackup, History, Landmark, PenLine, ShieldCheck } from "lucide-react";
 import { authOptions, hasCrmAccess } from "@/lib/auth";
 import { unprotected, type Person } from "@/lib/account";
 import { copyDay, hour, lower, type BackupStatus } from "@/lib/backup";
@@ -40,6 +40,7 @@ export default async function SettingsPage() {
             <Row href="/admin/reglages/equipe" icon={ShieldCheck} title="Équipe et accès" detail={<Suspense fallback="…"><Team /></Suspense>} />
             <Row href="/admin/crm/modeles" icon={PenLine} title="Modèles d'emails" detail={<Suspense fallback="…"><Templates /></Suspense>} />
             <Row href={keeper ? "/admin/reglages/sauvegardes" : undefined} icon={DatabaseBackup} title="Sauvegardes" detail={<Suspense fallback="…"><Backups keeper={keeper} /></Suspense>} />
+            <Row href="/admin/reglages/journal" icon={History} title="Journal" detail="Qui a fait quoi, et quand." />
           </ul>
         </section>
       )}

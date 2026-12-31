@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { crmFetch, CrmApiError } from "@/lib/crm";
-import type { SheetData } from "@/lib/crm-types";
+import type { ReportSheet, SheetData } from "@/lib/crm-types";
 import { toCsv, toXlsx } from "@/lib/spreadsheet";
 
 const FILE = { ventes: "ventes", paiements: "paiements-recus", commissions: "commissions", demandes: "demandes" };
@@ -10,7 +10,7 @@ export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams;
   const get = (k: string) => q.get(k) ?? undefined;
   try {
-    const { from, to, sheets } = await crmFetch<{ from: string; to: string; sheets: SheetData[] }>("/reports/export", {
+    const { from, to, sheets } = await crmFetch<{ from: string; to: string; sheets: (SheetData & { key: ReportSheet })[] }>("/reports/export", {
       query: { from: get("from"), to: get("to"), month: get("month"), sheets: get("sheets") },
     });
     const csv = get("format") === "csv";

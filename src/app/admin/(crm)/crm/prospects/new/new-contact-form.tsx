@@ -4,10 +4,12 @@ import Link from "next/link";
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { createContact, type FormState } from "../../actions";
 import { SOURCES } from "@/lib/crm-types";
+import { PREFILL, takePrefill } from "@/lib/search";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Panel } from "@/components/admin/ds/panel";
 import { DestinationInput } from "@/components/admin/crm/destination-input";
 import { Label } from "@/components/admin/crm/inline-editor";
+import { guess } from "@/components/admin/crm/quote/new-quote";
 import { CIVILITIES, Field, LANGUAGES, NotesField, Pills, SelectField } from "@/components/admin/crm/fields";
 
 const FOLLOW_UP = [
@@ -30,6 +32,23 @@ export function NewContactForm({ isAdmin }: { isAdmin: boolean }) {
     errorBox.current?.focus({ preventScroll: true });
   }, [state]);
 
+  // From the search that found nobody: what was typed there is already in its field.
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const fill = () => {
+      const typed = takePrefill();
+      const f = form.current;
+      if (!typed || !f) return;
+      const field = (name: string) => f.elements.namedItem(name) as HTMLInputElement;
+      const known = guess(typed);
+      for (const name of ["first_name", "last_name", "email", "phone"] as const) if (known[name]) field(name).value = known[name];
+      field(known.last_name ? "phone" : "first_name").focus();
+    };
+    fill();
+    window.addEventListener(PREFILL, fill);
+    return () => window.removeEventListener(PREFILL, fill);
+  }, []);
+
   // Submitted by hand rather than through `action=`, which would empty every field after a
   // server error (duplicate, invalid email…) and make the person type everything again.
   function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -45,7 +64,7 @@ export function NewContactForm({ isAdmin }: { isAdmin: boolean }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="max-w-3xl space-y-4">
+    <form ref={form} onSubmit={onSubmit} className="max-w-3xl space-y-4">
       {state.error && (
         <div ref={errorBox} tabIndex={-1} role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
           {state.error}

@@ -561,4 +561,4 @@ export type ReportLines = {
   trips?: { id: number; client: string; destination: string | null; date: string; total_cents: number }[];
 };
 
-export type SheetData = { key: ReportSheet; name: string; columns: [string, "text" | "date" | "money" | "number"][]; rows: (string | number | null)[][] };
+export type SheetData = { key: ReportSheet | "journal"; name: string; columns: [string, "text" | "date" | "money" | "number"][]; rows: (string | number | null)[][] };

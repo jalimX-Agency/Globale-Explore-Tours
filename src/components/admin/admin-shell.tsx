@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { Suspense, use, useState } from "react";
+import { Suspense, use, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import {
@@ -24,6 +24,7 @@ import {
   Columns3,
   FileText,
   Handshake,
+  History,
   Luggage,
   Menu,
   X,
@@ -33,6 +34,8 @@ import {
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
 import { NoticeBell } from "@/components/admin/notices/notice-bell";
+import { GlobalSearch, SearchButton } from "@/components/admin/search/global-search";
+import type { SearchPage } from "@/lib/search";
 import { SITE_NAV_ITEMS } from "@/components/admin/settings/nav";
 import { Button } from "@/components/admin/ui/button";
 
@@ -69,7 +72,30 @@ const AGENCY_ITEMS: NavItem[] = [
 ];
 /** For the technical administrator only. */
 const BACKUPS: NavItem = { href: "/admin/reglages/sauvegardes", label: "Sauvegardes", icon: DatabaseBackup, exact: false };
+const JOURNAL: NavItem = { href: "/admin/reglages/journal", label: "Journal", icon: History, exact: false };
+const PROFILE = { href: "/admin/profil", label: "Mon profil" };
 const inSettings = (pathname: string) => [SETTINGS_HOME, ...AGENCY_ITEMS, ...SITE_NAV_ITEMS].some((i) => pathname.startsWith(i.href));
+
+/** Other words people type for a page. */
+const WORDS: Record<string, string> = {
+  "/admin/crm": "accueil tableau de bord",
+  "/admin/crm/pipeline": "étapes kanban",
+  "/admin/crm/prospects": "contacts fiches",
+  "/admin/crm/dossiers": "réservations voyages vendus",
+  "/admin/crm/apporteurs": "commissions",
+  "/admin/crm/rapports": "chiffres statistiques export excel",
+  "/admin/crm/demandes": "formulaire site",
+  "/admin/crm/abonnes": "newsletter",
+  "/admin/reglages": "paramètres",
+  "/admin/reglages/banque": "rib iban virement",
+  "/admin/reglages/equipe": "utilisateurs comptes mot de passe droits",
+  "/admin/crm/modeles": "messages",
+  "/admin/reglages/journal": "historique qui a fait quoi supprimé",
+  "/admin/reglages/sauvegardes": "copie restaurer",
+  "/admin/tours": "circuits site",
+  "/admin/blog": "articles",
+  "/admin/testimonials": "avis",
+};
 
 type NavItem = {
   href: string;
@@ -186,6 +212,13 @@ export function AdminShell({
     });
   }
 
+  const agency = [...AGENCY_ITEMS, JOURNAL, ...(canBackUp ? [BACKUPS] : [])];
+  const crmItems = [...CRM_NAV_ITEMS, ...(canSite ? [PARTNERS, AGENCIES, REPORTS, ...SITE_INBOX_ITEMS] : [MY_COMMISSIONS, REPORTS])];
+  const pages: SearchPage[] = [...crmItems, ...(canSite ? [SETTINGS_HOME, ...agency, ...SITE_NAV_ITEMS] : []), PROFILE].map((i) => ({ href: i.href, label: i.label, words: WORDS[i.href] ?? "" }));
+  const [searching, setSearching] = useState(false);
+  const searchedFrom = useRef<HTMLElement | null>(null);
+  const search = (e: React.MouseEvent<HTMLElement>) => { searchedFrom.current = e.currentTarget; setSearching(true); };
+
   const bell = (className?: string) => notices && <NoticeBell notices={notices} mailbox={mailbox} admin={canSite} compact={compact} className={className} />;
 
   return (
@@ -203,8 +236,10 @@ export function AdminShell({
         </button>
         <Image src="/logo.png" alt="" width={28} height={28} className="size-7 object-contain" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium text-white">Globale Explore Tours</span>
+        {canCrm && <SearchButton icon onClick={search} />}
         {bell()}
       </header>
+      {canCrm && <GlobalSearch open={searching} onOpenChange={setSearching} opener={searchedFrom} admin={canSite} who={userEmail} pages={pages} />}
 
       {drawer && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" onClick={() => setOpenedOn(null)} aria-hidden />}
 
@@ -242,6 +277,7 @@ export function AdminShell({
         </div>
 
         {compact && notices && <div className="hidden justify-center pt-3 lg:flex">{bell()}</div>}
+        {canCrm && <div className="px-3 pt-3 max-lg:hidden"><SearchButton compact={compact} onClick={search} /></div>}
         <nav className="flex flex-1 flex-col gap-5 overflow-y-auto p-3" aria-label={settings ? "Menu des réglages" : "Navigation principale"}>
           {settings ? (
             <>
@@ -249,12 +285,12 @@ export function AdminShell({
                 {canCrm && <NavLink item={BACK_TO_CRM} pathname={pathname} collapsed={compact} />}
                 <NavLink item={SETTINGS_HOME} pathname={pathname} collapsed={compact} />
               </div>
-              {canCrm && <NavGroup title="Agence" items={canBackUp ? [...AGENCY_ITEMS, BACKUPS] : AGENCY_ITEMS} pathname={pathname} collapsed={compact} />}
+              {canCrm && <NavGroup title="Agence" items={agency} pathname={pathname} collapsed={compact} />}
               <NavGroup title="Site web public" items={SITE_NAV_ITEMS} pathname={pathname} collapsed={compact} />
             </>
           ) : (
             <>
-              <NavGroup title="CRM" items={[...CRM_NAV_ITEMS, ...(canSite ? [PARTNERS, AGENCIES, REPORTS, ...SITE_INBOX_ITEMS] : [MY_COMMISSIONS, REPORTS])]} pathname={pathname} collapsed={compact} inbox={inbox} />
+              <NavGroup title="CRM" items={crmItems} pathname={pathname} collapsed={compact} inbox={inbox} />
               {canSite && (
                 <div className="mt-auto border-t border-white/10 pt-3">
                   <NavLink item={SETTINGS_HOME} pathname={pathname} collapsed={compact} />

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class Contact extends Model
@@ -50,6 +51,12 @@ class Contact extends Model
     public static function searchable(?string ...$parts): string
     {
         return Str::lower(Str::ascii(implode(' ', array_filter($parts))));
+    }
+
+    /** Assez de chiffres pour un numéro : « 0003 », la fin d'une référence, n'en est pas un. */
+    public static function looksLikePhone(string $term): bool
+    {
+        return preg_match('/^[\d\s+().\/-]+$/', $term) === 1 && strlen(ltrim(preg_replace('/\D+/', '', $term), '0')) >= 3;
     }
 
     /**
@@ -97,6 +104,12 @@ class Contact extends Model
     public function travelRequests(): HasMany
     {
         return $this->hasMany(TravelRequest::class);
+    }
+
+    /** La demande ouverte en dernier. */
+    public function latestRequest(): HasOne
+    {
+        return $this->hasOne(TravelRequest::class)->latestOfMany();
     }
 
     public function tripFiles(): HasMany

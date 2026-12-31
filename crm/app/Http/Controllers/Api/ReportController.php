@@ -27,7 +27,10 @@ class ReportController extends Controller
 
     public function show(Request $request)
     {
-        return $this->report($request)->summary();
+        $report = $this->report($request);
+        ActivityLog::consulted($request->user(), 'rapports');
+
+        return $report->summary();
     }
 
     public function lines(Request $request)

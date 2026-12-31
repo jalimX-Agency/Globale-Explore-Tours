@@ -531,6 +531,7 @@ class TripFileController extends Controller
         $f->quote?->reopen();
         $f->travelRequest?->reopenAfterSale($f->quote_id ? RequestStage::QuoteSent : RequestStage::InDiscussion);
         $f->delete();
+        ActivityLog::forget(TripFile::class, [$f->id]);
 
         return true;
     }
@@ -582,7 +583,7 @@ class TripFileController extends Controller
             'trip.status' => ['en_attente' => 'Dossier de nouveau en attente', 'confirme' => 'Dossier confirmé', 'solde' => 'Dossier soldé', 'termine' => 'Voyage terminé'][$a['status'] ?? ''] ?? null,
             'trip.updated' => $trip() ?: null,
             'trip.assigned' => 'Dossier confié à '.$who,
-            'trip.cancelled' => 'Voyage annulé par '.($a['by'] === 'agence' ? 'l\'agence' : 'le client').' : '.$a['reason'],
+            'trip.cancelled' => 'Voyage annulé par '.(($a['by'] ?? null) === 'agence' ? 'l\'agence' : 'le client').(filled($a['reason'] ?? null) ? ' : '.$a['reason'] : ''),
             'trip.resumed' => 'Voyage repris',
             'trip.refunded' => 'Remboursement fait : '.self::euros($a['refund_cents']),
             'trip.refund_undone' => 'Remboursement remis à faire',

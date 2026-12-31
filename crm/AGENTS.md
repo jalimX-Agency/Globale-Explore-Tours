@@ -59,3 +59,11 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Un retour depuis l'écran garde les mots de passe, les accès, le compte bancaire, les désinscriptions et le journal d'aujourd'hui, et fait d'abord une copie de maintenant. `crm:restore` remet tout, sur un CRM neuf seulement ; la marche à suivre est dans `resources/views/backup-sheet.blade.php`.
 - Pendant un retour, la connexion et les entrées du site répondent 503 (`crm.open`) : le site garde les demandes et les renvoie.
 - Un document dont le fichier est perdu n'arrête pas la copie : il est noté dedans et dit une fois par email.
+
+## Recherche et journal
+- `SearchController` sert la recherche de tout l'admin (Ctrl K). Il part toujours des portées `visibleTo` : un apporteur ne trouve que ses clients, jamais les archivés ni les agences. « Vus récemment » : le navigateur ne garde que des numéros, les noms sont redonnés ici avec les droits du jour.
+- `ActivityLog` s'écrit et ne se modifie pas. Deux exceptions, dans ce modèle seulement : `forget()` retire d'une fiche effacée tout ce qui n'est pas dans `NOT_PERSONAL`, `tidy()` efface chaque matin les lignes de plus de 12 mois. L'historique d'un client ou d'un dossier encore présent est gardé, sans adresse IP ni anciennes coordonnées, et la page Journal ne le montre plus.
+- Toute suppression d'un client, d'une demande, d'un devis ou d'un dossier appelle `forget()`.
+- Une nouvelle action se déclare dans `Journal::ACTIONS` (famille, étiquette, phrase) : un test échoue sinon.
+- L'administrateur technique laisse une ligne quand il ouvre des chiffres ou des commissions (`ActivityLog::consulted`), une fois par heure et par écran. Un nouvel écran de chiffres doit l'appeler.
+- L'adresse IP est celle de la personne : le site la transmet avec `CRM_INTAKE_KEY`. Sans cette clé, la ligne porterait celle du serveur du site.

@@ -352,7 +352,7 @@ final class Backups
             self::bring(collect(Snapshot::describe($copy, $ids))->pluck('paths')->flatten(1)->all());
             DB::transaction(function () use ($copy, $ids, $b, &$back) {
                 foreach (Snapshot::recover($copy, $ids) as $contact) {
-                    ActivityLog::create(['user_id' => auth()->id(), 'action' => 'contact.recovered', 'subject_type' => (new Contact)->getMorphClass(), 'subject_id' => $contact, 'after' => ['copy' => $b->taken_at->toIso8601String()], 'ip' => request()?->ip()]);
+                    ActivityLog::create(['user_id' => auth()->id(), 'action' => 'contact.recovered', 'subject_type' => (new Contact)->getMorphClass(), 'subject_id' => $contact, 'after' => ['copy' => $b->taken_at->toIso8601String()], 'ip' => ActivityLog::visitorIp()]);
                     $back[] = $contact;
                 }
             });

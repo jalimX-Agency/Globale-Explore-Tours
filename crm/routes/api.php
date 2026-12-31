@@ -10,12 +10,14 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\EmailTemplateController;
 use App\Http\Controllers\Api\IntakeController;
+use App\Http\Controllers\Api\JournalController;
 use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PartnerController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\SecurityController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
@@ -72,6 +74,10 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::get('/dashboard', DashboardController::class);
     Route::get('/inbox-counts', [DashboardController::class, 'inbox']);
+
+    Route::get('/search', SearchController::class);
+    Route::get('/journal', [JournalController::class, 'index']);
+    Route::post('/journal/export', [JournalController::class, 'export']);
 
     Route::get('/contacts', [ContactController::class, 'index']);
     Route::post('/contacts', [ContactController::class, 'store']);

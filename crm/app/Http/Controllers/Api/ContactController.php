@@ -430,11 +430,13 @@ class ContactController extends Controller
         foreach ($contact->tripFiles()->get() as $file) {
             ActivityLog::record('trip.deleted', $file, null, ['reference' => $file->reference]);
             $file->delete();
+            ActivityLog::forget(TripFile::class, [$file->id]);
         }
         foreach (Quote::query()->whereIn('travel_request_id', $requests)->get() as $quote) {
             // Un numéro déjà chez un client ne doit pas resservir : le journal le retient (ReferenceGenerator).
             ActivityLog::record($quote->status === QuoteStatus::Draft ? 'quote.deleted' : 'quote.erased', $quote, null, $quote->only(['reference', 'version', 'total_cents']));
             $quote->delete();
+            ActivityLog::forget(Quote::class, [$quote->id]);
         }
 
         $owned = fn ($query, string $morph) => $query->where(fn ($w) => $w->whereMorphedTo($morph, $contact))
@@ -445,6 +447,8 @@ class ContactController extends Controller
         SiteMessage::query()->where('contact_id', $contact->id)->orWhereIn('travel_request_id', $requests)->delete();
         $contact->delete(); // les demandes suivent (cascade)
         ActivityLog::record('contact.deleted', $contact);
+        ActivityLog::forget(TravelRequest::class, $requests);
+        ActivityLog::forget(Contact::class, [$contact->id]);
 
         return true;
     }

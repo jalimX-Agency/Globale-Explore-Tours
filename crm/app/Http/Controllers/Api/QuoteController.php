@@ -207,6 +207,7 @@ class QuoteController extends Controller
         if ($alone) {
             $request->delete();
             ActivityLog::record('request.deleted', $request);
+            ActivityLog::forget(TravelRequest::class, [$request->id]);
         }
 
         return true;

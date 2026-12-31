@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Enums\RequestStage;
 use App\Http\Controllers\Controller;
+use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\SiteMessage;
 use App\Models\Task;
@@ -69,6 +70,7 @@ class DashboardController extends Controller
 
         // Chiffres financiers : le champ n'existe pas pour un apporteur (3.2), il n'est pas masqué.
         if ($user->isAdmin()) {
+            ActivityLog::consulted($user, 'accueil');
             $out['revenue_cents'] = (int) TripFile::query()->sold()->sum('total_cents');
         } elseif ($user->apporteur) {
             $out['my_commission_cents'] = (int) TripFile::query()->visibleTo($user)->sold()->get()->sum(fn ($f) => $f->commissionCents());

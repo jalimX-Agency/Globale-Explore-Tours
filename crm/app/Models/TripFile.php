@@ -291,7 +291,7 @@ class TripFile extends Model
 
         return $query->where(function ($q) use ($words, $term) {
             $q->where(fn ($all) => collect($words)->each(fn ($w) => $all->where($w)));
-            if (preg_match('/^[\d\s+().\/-]+$/', $term) && preg_match('/[1-9]/', $term)) {
+            if (Contact::looksLikePhone($term)) {
                 $q->orWhereHas('contact', fn ($c) => $c->search($term));
             }
         });

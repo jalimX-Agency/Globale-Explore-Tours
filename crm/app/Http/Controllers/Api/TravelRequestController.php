@@ -168,6 +168,7 @@ class TravelRequestController extends Controller
         }
         $travelRequest->delete();
         ActivityLog::record('request.deleted', $travelRequest);
+        ActivityLog::forget(TravelRequest::class, [$travelRequest->id]);
 
         return response()->noContent();
     }
@@ -218,6 +219,7 @@ class TravelRequestController extends Controller
             }
             $r->delete();
             ActivityLog::record('request.deleted', $r);
+            ActivityLog::forget(TravelRequest::class, [$r->id]);
 
             return true;
         }

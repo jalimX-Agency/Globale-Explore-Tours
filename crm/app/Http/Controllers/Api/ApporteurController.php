@@ -41,6 +41,7 @@ class ApporteurController extends Controller
     public function index(Request $request)
     {
         $this->adminsOnly($request);
+        ActivityLog::consulted($request->user(), 'commissions');
         $contacts = Contact::query()->whereNull('archived_at')->whereNotNull('apporteur_id')
             ->selectRaw('apporteur_id, count(*) as n')->groupBy('apporteur_id')->pluck('n', 'apporteur_id');
 
@@ -56,6 +57,7 @@ class ApporteurController extends Controller
     public function show(Request $request, Apporteur $apporteur)
     {
         $this->adminsOnly($request);
+        ActivityLog::consulted($request->user(), 'commissions', $apporteur);
 
         return self::detail($apporteur);
     }

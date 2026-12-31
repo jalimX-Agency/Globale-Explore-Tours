@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { decode } from "next-auth/jwt";
 import { redirect } from "next/navigation";
 
@@ -43,6 +43,14 @@ export const accessEnded = cache(async (): Promise<boolean> => {
   }
 });
 
+/** Who is asking, for the CRM's journal: without it every line would carry this server's own address. The key proves it comes from here. */
+export async function visitorHeaders(): Promise<Record<string, string>> {
+  const key = process.env.CRM_INTAKE_KEY;
+  const sent = await headers();
+  const ip = sent.get("x-forwarded-for")?.split(",")[0].trim() || sent.get("x-real-ip");
+  return key && ip ? { "x-visitor-ip": ip, "x-intake-key": key } : {};
+}
+
 type CrmInit = { method?: string; body?: unknown; /** Bytes sent as they are, instead of `body`. */ raw?: ArrayBuffer; query?: Record<string, string | number | undefined> };
 
 /** The answer as it came, once signed in and successful: every failure is a CrmApiError. */
@@ -60,6 +68,7 @@ export async function crmRaw(path: string, init: CrmInit = {}): Promise<Response
     headers: {
       accept: "application/json",
       authorization: `Bearer ${token}`,
+      ...(await visitorHeaders()),
       ...(init.raw ? { "content-type": "application/octet-stream" } : init.body !== undefined ? { "content-type": "application/json" } : {}),
     },
     body: init.raw ?? (init.body !== undefined ? JSON.stringify(init.body) : undefined),

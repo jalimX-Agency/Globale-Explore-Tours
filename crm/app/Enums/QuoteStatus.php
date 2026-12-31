@@ -9,4 +9,15 @@ enum QuoteStatus: string
     case Accepted = 'accepte';
     case Refused = 'refuse';
     case Expired = 'expire';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::Draft => 'Brouillon',
+            self::Sent => 'Envoyé',
+            self::Accepted => 'Accepté',
+            self::Refused => 'Refusé',
+            self::Expired => 'Expiré',
+        };
+    }
 }
