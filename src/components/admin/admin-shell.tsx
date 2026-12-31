@@ -8,6 +8,7 @@ import { signOut } from "next-auth/react";
 import {
   ArrowLeft,
   Building2,
+  DatabaseBackup,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -66,6 +67,8 @@ const AGENCY_ITEMS: NavItem[] = [
   { href: "/admin/reglages/equipe", label: "Équipe et accès", icon: ShieldCheck, exact: false },
   { href: "/admin/crm/modeles", label: "Modèles d'emails", icon: PenLine, exact: false },
 ];
+/** For the technical administrator only. */
+const BACKUPS: NavItem = { href: "/admin/reglages/sauvegardes", label: "Sauvegardes", icon: DatabaseBackup, exact: false };
 const inSettings = (pathname: string) => [SETTINGS_HOME, ...AGENCY_ITEMS, ...SITE_NAV_ITEMS].some((i) => pathname.startsWith(i.href));
 
 type NavItem = {
@@ -139,6 +142,7 @@ export function AdminShell({
   defaultCollapsed = false,
   canSite = true,
   canCrm = false,
+  canBackUp = false,
   roleLabel = "Administrateur",
   inbox,
   notices,
@@ -151,6 +155,7 @@ export function AdminShell({
   canSite?: boolean;
   /** CRM section (needs a Laravel CRM account). */
   canCrm?: boolean;
+  canBackUp?: boolean;
   roleLabel?: string;
   /** New requests and unread messages, still loading when the page is sent. */
   inbox?: Promise<InboxCounts | null>;
@@ -244,7 +249,7 @@ export function AdminShell({
                 {canCrm && <NavLink item={BACK_TO_CRM} pathname={pathname} collapsed={compact} />}
                 <NavLink item={SETTINGS_HOME} pathname={pathname} collapsed={compact} />
               </div>
-              {canCrm && <NavGroup title="Agence" items={AGENCY_ITEMS} pathname={pathname} collapsed={compact} />}
+              {canCrm && <NavGroup title="Agence" items={canBackUp ? [...AGENCY_ITEMS, BACKUPS] : AGENCY_ITEMS} pathname={pathname} collapsed={compact} />}
               <NavGroup title="Site web public" items={SITE_NAV_ITEMS} pathname={pathname} collapsed={compact} />
             </>
           ) : (

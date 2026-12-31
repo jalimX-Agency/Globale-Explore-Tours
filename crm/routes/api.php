@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AccessController;
 use App\Http\Controllers\Api\ApporteurController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BankAccountController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DashboardController;
@@ -24,7 +25,7 @@ use App\Http\Controllers\Api\TripFileController;
 use Illuminate\Support\Facades\Route;
 
 // Entrer : le mot de passe, puis le code si le compte en a un, puis la session.
-Route::middleware('throttle:120,1')->prefix('auth')->group(function () {
+Route::middleware(['throttle:120,1', 'crm.open'])->prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/code', [AuthController::class, 'code']);
     Route::post('/setup', [AuthController::class, 'setup']);
@@ -33,7 +34,8 @@ Route::middleware('throttle:120,1')->prefix('auth')->group(function () {
 });
 
 // Formulaires du site public : clé partagée, pas de compte.
-Route::middleware(['throttle:600,1', 'intake.key'])->prefix('intake')->group(function () {
+Route::middleware(['throttle:600,1', 'intake.key', 'crm.open'])->prefix('intake')->group(function () {
+    Route::post('/backup', [BackupController::class, 'night']);
     Route::post('/requests', [IntakeController::class, 'request']);
     Route::post('/messages', [IntakeController::class, 'message']);
     Route::post('/missing', [IntakeController::class, 'missing']);
@@ -175,6 +177,20 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::get('/bank-account', [BankAccountController::class, 'show']);
     Route::put('/bank-account', [BankAccountController::class, 'update']);
     Route::post('/bank-account/told/{contact}', [BankAccountController::class, 'told']);
+
+    Route::get('/backups/status', [BackupController::class, 'status']);
+    Route::get('/backups', [BackupController::class, 'index']);
+    Route::post('/backups', [BackupController::class, 'start']);
+    Route::get('/backups/sheet', [BackupController::class, 'sheet']);
+    Route::post('/backups/key', [BackupController::class, 'key']);
+    Route::get('/backups/erased', [BackupController::class, 'erased']);
+    Route::post('/backups/recover', [BackupController::class, 'recover']);
+    Route::post('/backups/return', [BackupController::class, 'continueReturn']);
+    Route::post('/backups/{backup}/advance', [BackupController::class, 'advance'])->whereNumber('backup');
+    Route::post('/backups/{backup}/trial', [BackupController::class, 'trial'])->whereNumber('backup');
+    Route::get('/backups/{backup}/losses', [BackupController::class, 'losses'])->whereNumber('backup');
+    Route::post('/backups/{backup}/return', [BackupController::class, 'beginReturn'])->whereNumber('backup');
+    Route::get('/backups/{backup}/file', [BackupController::class, 'file'])->whereNumber('backup');
 
     Route::get('/tasks', [TaskController::class, 'index']);
     Route::post('/tasks', [TaskController::class, 'store']);

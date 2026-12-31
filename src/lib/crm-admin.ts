@@ -36,5 +36,8 @@ export async function settle<T>(work: Promise<T>): Promise<{ data: T; error?: ne
   }
 }
 
+/** The technical administrator, the only one who runs backups. */
+export const canBackUp = (session: Session | null) => (session?.user as { crmRole?: CrmRole } | undefined)?.crmRole === "tech_admin";
+
 /** Who the person is, under their address in the menu. */
 export const roleLabel = (session: Session) => ROLES[(session.user as { crmRole?: CrmRole }).crmRole!]?.label ?? "Administrateur";

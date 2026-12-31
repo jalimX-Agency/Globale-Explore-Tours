@@ -35,14 +35,21 @@ final class DocumentStore
 
     public static function part(Document $d, int $part): string
     {
-        $raw = (string) self::disk()->get(self::place($d, $part));
-        foreach ([config('app.key'), ...config('app.previous_keys', [])] as $key) {
-            $bytes = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', self::key($key), OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16), self::place($d, $part));
+        return self::open((string) self::disk()->get(self::place($d, $part)), self::place($d, $part), [config('app.key'), ...config('app.previous_keys', [])])
+            ?? throw new \RuntimeException("Document {$d->id} illisible.");
+    }
+
+    /** Un morceau chiffré, où qu'il soit rangé ; null si aucune de ces clés ne l'ouvre. */
+    public static function open(string $raw, string $place, array $appKeys): ?string
+    {
+        foreach ($appKeys as $key) {
+            $bytes = openssl_decrypt(substr($raw, 28), 'aes-256-gcm', self::key($key), OPENSSL_RAW_DATA, substr($raw, 0, 12), substr($raw, 12, 16), $place);
             if ($bytes !== false) {
                 return $bytes;
             }
         }
-        throw new \RuntimeException("Document {$d->id} illisible.");
+
+        return null;
     }
 
     public static function delete(Document $d): void

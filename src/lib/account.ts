@@ -4,7 +4,7 @@ export type CrmRole = "direction" | "tech_admin" | "apporteur";
 
 export const ROLES: Record<CrmRole, { label: string; hint: string }> = {
   direction: { label: "Direction", hint: "Tout le CRM et le site, y compris les chiffres." },
-  tech_admin: { label: "Administrateur technique", hint: "Les mêmes droits, pour la personne qui s'occupe de l'outil." },
+  tech_admin: { label: "Administrateur technique", hint: "Les mêmes droits, et les sauvegardes : pour la personne qui s'occupe de l'outil." },
   apporteur: { label: "Apporteur d'affaires", hint: "Seulement ses clients et sa commission. Jamais les chiffres de l'agence, et aucune suppression." },
 };
 

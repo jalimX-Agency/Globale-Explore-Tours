@@ -41,6 +41,11 @@ class Document extends Model
         return ['sent_at' => 'datetime', 'saved_at' => 'datetime', 'client_has_old' => 'boolean'];
     }
 
+    public function tripFile(): BelongsTo
+    {
+        return $this->belongsTo(TripFile::class);
+    }
+
     public function traveler(): BelongsTo
     {
         return $this->belongsTo(Traveler::class);

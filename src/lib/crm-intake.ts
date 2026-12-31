@@ -5,6 +5,7 @@
 // Rows without that prefix date from before the CRM took over. They are imported on demand and left
 // in place until the old tables are dropped.
 import { db } from "@/lib/db";
+import type { BackupAlert } from "@/lib/backup-alert";
 import type { Morning } from "@/lib/morning-email";
 
 export const QUEUE_PREFIX = "q_";
@@ -59,9 +60,14 @@ export function acknowledged(uid: string, text: { subject: string; message: stri
   return intake("acknowledged", { uid, ...text });
 }
 
-/** What each person has to do today. */
-export function morningList(): Promise<{ date: string; people: Morning[] } | null> {
+/** What each person has to do today; `backup` when the last night left no copy. */
+export function morningList(): Promise<{ date: string; people: Morning[]; backup: BackupAlert | null } | null> {
   return intake("morning", {}, 30_000);
+}
+
+/** One more step of the night's backup; without an id, its start. "setup": not configured yet. */
+export function backupStep(id?: number): Promise<{ state: "setup" | "en_cours" | "complete" | "echouee"; id?: number; alert?: BackupAlert | null } | null> {
+  return intake("backup", id ? { id } : { new: true }, 90_000);
 }
 
 type BookingLike = {

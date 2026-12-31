@@ -45,9 +45,17 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - L'export rend des lignes ; le site écrit le fichier Excel ou CSV (`src/lib/spreadsheet.ts`). Chaque export est noté au journal avec son auteur.
 
 ## Comptes et sécurité
-- Trois rôles (`app/Enums/Role.php`). Direction et administrateur technique ont les mêmes droits ; les sauvegardes et réglages techniques, quand ils existeront, seront au second.
+- Trois rôles (`app/Enums/Role.php`). Direction et administrateur technique ont les mêmes droits, sauf les sauvegardes, réservées au second.
 - Double vérification (`app/Services/TwoFactor.php`) : obligatoire pour les administrateurs, 7 jours après leur première connexion, facultative pour les apporteurs. Un code ne sert qu'une fois. Les secrets sont chiffrés avec `APP_KEY` : la perdre oblige chacun à refaire la sienne.
 - Cinq mots de passe faux bloquent l'email 15 minutes ; choisir un nouveau mot de passe par le lien rouvre l'accès. « Mot de passe oublié » répond toujours la même chose.
 - Personne n'agit sur son propre compte dans `/team`, ce qui laisse toujours un administrateur. Ajouter un administrateur, changer un email ou un rôle, réinitialiser : mot de passe demandé.
 - Couper un accès ferme ses sessions et ne supprime rien. La console du site le vérifie aussi à chaque page et action (`assertAdmin`, `src/lib/admin-auth.ts`), sauf si le CRM ne répond pas.
 - Dernier recours, si plus aucun administrateur n'entre : `php artisan crm:reset-two-factor email`.
+
+## Sauvegardes
+- `app/Services/Backup/` : `Sealed` (chiffrement par `BACKUP_KEY`), `Snapshot` (écrire et remettre la base), `Copy` (lire une copie), `Archive` (le fichier .tar), `Backups` (la marche à suivre). La base est lue table par table en PHP : `pg_dump` n'existe pas sur Railway, et les tests tournent sur SQLite.
+- Le site appelle `/intake/backup` chaque nuit (`/api/cron/nuit`), étape par étape, et envoie l'email d'alerte. Le matin, il signale aussi une nuit manquée ou un CRM muet.
+- Une nouvelle table entre d'elle-même dans les copies. La mettre dans `LEFT_OUT` si elle ne sert qu'aux connexions, dans `PRESENT` si un retour ne doit pas la faire reculer. Une nouvelle table rattachée à un client s'ajoute aussi à `owned()`, sinon elle ne revient pas avec lui.
+- Un retour depuis l'écran garde les mots de passe, les accès, le compte bancaire, les désinscriptions et le journal d'aujourd'hui, et fait d'abord une copie de maintenant. `crm:restore` remet tout, sur un CRM neuf seulement ; la marche à suivre est dans `resources/views/backup-sheet.blade.php`.
+- Pendant un retour, la connexion et les entrées du site répondent 503 (`crm.open`) : le site garde les demandes et les renvoie.
+- Un document dont le fichier est perdu n'arrête pas la copie : il est noté dedans et dit une fois par email.

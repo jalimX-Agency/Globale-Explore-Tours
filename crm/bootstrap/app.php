@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\ClosedDuringReturn;
+use App\Http\Middleware\EnsureCrmUserActive;
+use App\Http\Middleware\VerifyIntakeKey;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,7 +16,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->alias(['crm.active' => \App\Http\Middleware\EnsureCrmUserActive::class, 'intake.key' => \App\Http\Middleware\VerifyIntakeKey::class]);
+        $middleware->alias(['crm.active' => EnsureCrmUserActive::class, 'intake.key' => VerifyIntakeKey::class, 'crm.open' => ClosedDuringReturn::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

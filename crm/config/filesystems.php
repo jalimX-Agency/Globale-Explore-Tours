@@ -79,6 +79,25 @@ return [
             'throw' => true,
         ],
 
+        // Les sauvegardes : un autre espace privé, dans l'UE, avec un verrou de 30 jours. Jamais celui des documents.
+        'backups' => env('BACKUPS_BUCKET') ? [
+            'driver' => 's3',
+            'key' => env('BACKUPS_KEY'),
+            'secret' => env('BACKUPS_SECRET'),
+            'region' => 'auto',
+            'bucket' => env('BACKUPS_BUCKET'),
+            'endpoint' => env('BACKUPS_ENDPOINT'),
+            'use_path_style_endpoint' => true,
+            'request_checksum_calculation' => 'when_required',
+            'response_checksum_validation' => 'when_required',
+            'throw' => true,
+        ] : [
+            'driver' => 'local',
+            'root' => storage_path('app/private/backups'),
+            'serve' => false,
+            'throw' => true,
+        ],
+
     ],
 
     /*

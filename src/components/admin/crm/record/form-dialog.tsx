@@ -16,9 +16,13 @@ export type DialogProps = { open: boolean; onClose: () => void; finalFocus: () =
  * A form in a window: Escape, the cross and "Annuler" ask before losing what was typed, Ctrl+Enter saves,
  * the first wrong field gets the focus, and an error keeps everything in place.
  */
-export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, dirty, check, save, onSaved, children }: DialogProps & {
+export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, busy = "Enregistrement…", danger, dirty, check, save, onSaved, children }: DialogProps & {
   title: string;
   submit: string;
+  /** What the button says while it works. */
+  busy?: string;
+  /** The button is red. */
+  danger?: boolean;
   /** Something would be lost by closing. */
   dirty: boolean;
   /** Shows what is wrong; true when it can be sent. */
@@ -89,7 +93,7 @@ export function FormDialog<R extends FormState = FormState>({ open, onClose, fin
             ) : (
               <>
                 <Button type="button" variant="outline" disabled={pending} onClick={ask}>Annuler</Button>
-                <Button type="submit" disabled={pending}>{pending ? "Enregistrement…" : submit}</Button>
+                <Button type="submit" variant={danger ? "accent" : "default"} disabled={pending}>{pending ? busy : submit}</Button>
               </>
             )}
           </DialogFooter>
