@@ -15,13 +15,22 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PartnerController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\SecurityController;
 use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TaskController;
+use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\TravelRequestController;
 use App\Http\Controllers\Api\TripFileController;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/auth/login', [AuthController::class, 'login']);
+// Entrer : le mot de passe, puis le code si le compte en a un, puis la session.
+Route::middleware('throttle:120,1')->prefix('auth')->group(function () {
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/code', [AuthController::class, 'code']);
+    Route::post('/setup', [AuthController::class, 'setup']);
+    Route::post('/later', [AuthController::class, 'later']);
+    Route::post('/session', [AuthController::class, 'session']);
+});
 
 // Formulaires du site public : clé partagée, pas de compte.
 Route::middleware(['throttle:600,1', 'intake.key'])->prefix('intake')->group(function () {
@@ -37,12 +46,27 @@ Route::middleware(['throttle:600,1', 'intake.key'])->prefix('intake')->group(fun
     Route::post('/newsletter/unsubscribe', [NewsletterController::class, 'unsubscribe']);
     Route::post('/access/find', [AccessController::class, 'find']);
     Route::post('/access', [AccessController::class, 'choose']);
+    Route::post('/access/forgot', [AccessController::class, 'forgot']);
 });
 
 Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
     Route::put('/me/password', [AuthController::class, 'password'])->middleware('throttle:5,15');
+    Route::get('/me/security', [SecurityController::class, 'show']);
+    Route::post('/me/two-factor', [SecurityController::class, 'prepare']);
+    Route::post('/me/two-factor/confirm', [SecurityController::class, 'confirm']);
+    Route::delete('/me/two-factor', [SecurityController::class, 'disable']);
+    Route::post('/me/recovery-codes', [SecurityController::class, 'codes']);
+    Route::delete('/me/devices/{device?}', [SecurityController::class, 'signOut'])->whereNumber('device');
+
+    Route::get('/team', [TeamController::class, 'index']);
+    Route::post('/team', [TeamController::class, 'store']);
+    Route::post('/team/sign-out', [TeamController::class, 'signOut']);
+    Route::post('/team/active', [TeamController::class, 'activate']);
+    Route::put('/team/{user}', [TeamController::class, 'update']);
+    Route::post('/team/{user}/link', [TeamController::class, 'link']);
+    Route::post('/team/{user}/reset', [TeamController::class, 'reset']);
 
     Route::get('/dashboard', DashboardController::class);
     Route::get('/inbox-counts', [DashboardController::class, 'inbox']);

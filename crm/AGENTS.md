@@ -10,7 +10,7 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 
 ## Intégration avec le tableau de bord Next.js
 - Le CRM n'a pas d'interface propre : c'est une **API JSON** (`routes/api.php`, Sanctum). L'interface vit dans l'admin Next.js, section `/admin/crm` (`src/app/admin/(crm)`).
-- Connexion unique : `src/lib/auth.ts` essaie le compte du site (Prisma) et le compte CRM (Laravel) avec le même email + mot de passe. Le jeton Laravel reste dans le cookie JWT chiffré ; il n'est jamais envoyé au navigateur (`src/lib/crm.ts`, appels côté serveur uniquement).
+- Connexion : les comptes n'existent que dans ce CRM. Le site enchaîne les étapes (`src/app/admin/login/actions.ts`), puis échange le dernier ticket contre une session (`src/lib/auth.ts`). Le jeton Laravel reste dans le cookie JWT chiffré ; il n'est jamais envoyé au navigateur (`src/lib/crm.ts`, appels côté serveur uniquement).
 - Les comptes « CRM seul » (apporteurs) ont le rôle `crm` : `isCrmOnly()` les exclut de toutes les actions du site et redirige `/admin` vers `/admin/crm`.
 - Variable à définir côté Next (Vercel + local) : `CRM_API_URL` (ex. `http://127.0.0.1:8000` en local).
 - Données de test locales : `CRM_SEED_PASSWORD=... CRM_SEED_DEMO=1 php artisan migrate:fresh --seed` (refuse de tourner sans mot de passe, ne crée pas de fausses fiches en production).
@@ -43,3 +43,11 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Un apporteur n'a que ses demandes : les champs de montants n'existent pas dans sa réponse. Il peut demander un rapport avec montants (RG26), ce qui crée une notification pour les administrateurs.
 - `app/Services/Places.php` range une destination écrite librement par pays, avec la liste `resources/places.php`. Un pays inconnu va dans « Autres » : ajouter le nom manquant à cette liste.
 - L'export rend des lignes ; le site écrit le fichier Excel ou CSV (`src/lib/spreadsheet.ts`). Chaque export est noté au journal avec son auteur.
+
+## Comptes et sécurité
+- Trois rôles (`app/Enums/Role.php`). Direction et administrateur technique ont les mêmes droits ; les sauvegardes et réglages techniques, quand ils existeront, seront au second.
+- Double vérification (`app/Services/TwoFactor.php`) : obligatoire pour les administrateurs, 7 jours après leur première connexion, facultative pour les apporteurs. Un code ne sert qu'une fois. Les secrets sont chiffrés avec `APP_KEY` : la perdre oblige chacun à refaire la sienne.
+- Cinq mots de passe faux bloquent l'email 15 minutes ; choisir un nouveau mot de passe par le lien rouvre l'accès. « Mot de passe oublié » répond toujours la même chose.
+- Personne n'agit sur son propre compte dans `/team`, ce qui laisse toujours un administrateur. Ajouter un administrateur, changer un email ou un rôle, réinitialiser : mot de passe demandé.
+- Couper un accès ferme ses sessions et ne supprime rien. La console du site le vérifie aussi à chaque page et action (`assertAdmin`, `src/lib/admin-auth.ts`), sauf si le CRM ne répond pas.
+- Dernier recours, si plus aucun administrateur n'entre : `php artisan crm:reset-two-factor email`.

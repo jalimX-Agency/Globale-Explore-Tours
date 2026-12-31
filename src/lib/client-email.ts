@@ -37,6 +37,9 @@ export function teamMailbox(email?: string | null): string | null {
   return address.endsWith(`@${DOMAIN}`) && !SENDERS[address] && address !== SHARED_MAILBOX ? null : address;
 }
 
+/** Where a link to an account goes: the address typed for it, even a new one. Only the first shared account has no mailbox. */
+export const accessMailbox = (email: string): string | null => (email.toLowerCase() === `admin@${DOMAIN}` ? null : email);
+
 /** The written message as an email: paragraphs, line breaks and links. */
 export function messageHtml(message: string): string {
   return message

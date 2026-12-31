@@ -11,6 +11,7 @@ use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -32,7 +33,9 @@ class ApiTest extends TestCase
     {
         $this->user(Role::Direction, 'mourad@get.fr');
 
-        $this->postJson('/api/auth/login', ['email' => 'Mourad@get.fr', 'password' => 'secret-pass-123'])
+        $setup = $this->postJson('/api/auth/login', ['email' => 'Mourad@get.fr', 'password' => 'secret-pass-123'])->assertOk()->assertJsonMissingPath('token');
+        $done = $this->postJson('/api/auth/later', ['ticket' => $setup->json('ticket')])->assertOk();
+        $this->postJson('/api/auth/session', ['ticket' => $done->json('ticket')])
             ->assertOk()->assertJsonPath('user.role', 'direction')->assertJsonStructure(['token']);
     }
 
@@ -40,9 +43,10 @@ class ApiTest extends TestCase
     {
         $this->user(Role::Direction, 'mourad@get.fr');
 
-        for ($i = 0; $i < 5; $i++) {
-            $this->postJson('/api/auth/login', ['email' => 'mourad@get.fr', 'password' => 'bad'])->assertStatus(401);
+        for ($left = 4; $left > 0; $left--) {
+            $this->postJson('/api/auth/login', ['email' => 'mourad@get.fr', 'password' => 'bad'])->assertStatus(401)->assertJsonPath('left', $left);
         }
+        $this->postJson('/api/auth/login', ['email' => 'mourad@get.fr', 'password' => 'bad'])->assertStatus(429)->assertJsonPath('minutes', 15);
         // Même avec le bon mot de passe, le compte est temporairement bloqué.
         $this->postJson('/api/auth/login', ['email' => 'mourad@get.fr', 'password' => 'secret-pass-123'])->assertStatus(429);
     }
@@ -302,7 +306,7 @@ class ApiTest extends TestCase
         $this->withToken($token)->putJson('/api/me/password', $body)->assertStatus(422);
         $this->withToken($token)->putJson('/api/me/password', ['current_password' => 'ancien-mot-de-passe'] + $body)->assertNoContent();
 
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('nouveau-mot-de-passe', $u->fresh()->password));
+        $this->assertTrue(Hash::check('nouveau-mot-de-passe', $u->fresh()->password));
         $this->assertNull($u->tokens()->find($other->id));
         $this->assertSame(1, $u->tokens()->count());
     }

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getServerSession } from "next-auth";
-import { ArrowUpRight, ChevronRight, Landmark, PenLine } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Landmark, PenLine, ShieldCheck } from "lucide-react";
 import { authOptions, hasCrmAccess } from "@/lib/auth";
+import { unprotected, type Person } from "@/lib/account";
 import { crmFetch } from "@/lib/crm";
 import { settle } from "@/lib/crm-admin";
 import type { BankSettings, EmailTemplateList } from "@/lib/crm-types";
@@ -32,6 +33,7 @@ export default async function SettingsPage() {
           <h2 id="agency" className="eyebrow mb-2">Agence</h2>
           <ul className={LIST}>
             <Row href="/admin/reglages/banque" icon={Landmark} title="Compte bancaire" detail={<Suspense fallback="…"><Bank /></Suspense>} />
+            <Row href="/admin/reglages/equipe" icon={ShieldCheck} title="Équipe et accès" detail={<Suspense fallback="…"><Team /></Suspense>} />
             <Row href="/admin/crm/modeles" icon={PenLine} title="Modèles d'emails" detail={<Suspense fallback="…"><Templates /></Suspense>} />
           </ul>
         </section>
@@ -82,6 +84,14 @@ async function Bank() {
       {left > 0 && <Chip tone="warn">{left} client{left > 1 ? "s" : ""} à prévenir</Chip>}
     </>
   );
+}
+
+async function Team() {
+  const { data, error } = await settle(crmFetch<{ data: Person[] }>("/team"));
+  if (error) return "Le CRM ne répond pas.";
+  const people = data!.data.filter((p) => p.active);
+  const open = people.filter(unprotected).length;
+  return <>{people.length} personne{people.length > 1 ? "s" : ""}{open > 0 && <Chip tone="warn">{open} double vérification à activer</Chip>}</>;
 }
 
 async function Templates() {

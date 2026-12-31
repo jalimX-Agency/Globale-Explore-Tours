@@ -4,18 +4,12 @@ import { revalidatePath } from "next/cache";
 import { revalidateExperiences, revalidateTourLists } from "@/lib/revalidateSite";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions, isCrmOnly } from "@/lib/auth";
+import { assertAdmin } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
 import type { BulkResult } from "@/components/admin/bulk";
 import { SLUG_TAKEN, type SaveResult } from "@/components/admin/editor/save-result";
 import { extractR2Urls, cleanupOrphanedR2Urls, uploadToR2, R2_PUBLIC_URL } from "@/lib/r2";
 import { experienceTypeFormSchema, type ExperienceTypeFormValues } from "./schema";
-
-async function assertAdmin() {
-  const session = await getServerSession(authOptions);
-  if (!session || isCrmOnly(session)) throw new Error("Unauthorized");
-}
 
 type TransactionClient = Parameters<Parameters<typeof db.$transaction>[0]>[0];
 

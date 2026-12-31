@@ -13,6 +13,7 @@ use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\TripFile;
 use App\Models\User;
+use App\Services\Access;
 use App\Services\Commissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -115,11 +116,7 @@ class ApporteurController extends Controller
         return ['done' => DB::transaction(function () use ($data) {
             $rows = Apporteur::query()->whereKey($data['ids'])->where('active', ! $data['active'])->with('user')->get();
             foreach ($rows as $a) {
-                $a->update(['active' => $data['active']]);
-                $a->user?->forceFill(['active' => $data['active'], 'access_token' => null, 'access_expires_at' => null])->save();
-                if (! $data['active']) {
-                    $a->user?->tokens()->delete();
-                }
+                $a->user ? Access::set($a->user, $data['active']) : $a->update(['active' => $data['active']]);
                 ActivityLog::record($data['active'] ? 'apporteur.enabled' : 'apporteur.disabled', $a);
             }
 
@@ -193,18 +190,16 @@ class ApporteurController extends Controller
     }
 
     /** Le lien ne sort d'ici qu'une fois, pour l'email ; la base n'en garde que l'empreinte. */
-    private static function invite(Apporteur $a): array
+    public static function invite(Apporteur $a): array
     {
         $user = $a->user ?? User::create(['name' => $a->name, 'email' => $a->email, 'password' => Str::random(40), 'role' => Role::Apporteur, 'active' => true]);
         if ($a->user_id !== $user->id) {
             $a->update(['user_id' => $user->id]);
         }
         $a->setRelation('user', $user);
-        $token = Str::random(48);
-        $user->forceFill(['access_token' => hash('sha256', $token), 'access_expires_at' => now()->addDays(User::ACCESS_DAYS)])->save();
         ActivityLog::record('apporteur.invited', $a);
 
-        return ['email' => $user->email, 'name' => $user->name, 'token' => $token, 'first' => $user->last_login_at === null];
+        return Access::link($user);
     }
 
     private static function quotes(Apporteur $a)

@@ -26,6 +26,23 @@ const getCrmToken = cache(async (): Promise<string | null> => {
   return (jwt?.crmToken as string | undefined) ?? null;
 });
 
+/** True when the CRM no longer accepts this session. A CRM that does not answer is not a refusal: the website console keeps working. */
+export const accessEnded = cache(async (): Promise<boolean> => {
+  const base = process.env.CRM_API_URL;
+  const token = await getCrmToken();
+  if (!base || !token) return false;
+  try {
+    const res = await fetch(`${base.replace(/\/$/, "")}/api/me`, {
+      headers: { accept: "application/json", authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(4000),
+      cache: "no-store",
+    });
+    return res.status === 401 || res.status === 403;
+  } catch {
+    return false;
+  }
+});
+
 type CrmInit = { method?: string; body?: unknown; /** Bytes sent as they are, instead of `body`. */ raw?: ArrayBuffer; query?: Record<string, string | number | undefined> };
 
 /** The answer as it came, once signed in and successful: every failure is a CrmApiError. */

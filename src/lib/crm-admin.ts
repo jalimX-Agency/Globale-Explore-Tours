@@ -2,6 +2,7 @@
 import { redirect, unstable_rethrow } from "next/navigation";
 import { getServerSession, type Session } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
+import { ROLES, type CrmRole } from "@/lib/account";
 import { crmFetch } from "@/lib/crm";
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 
@@ -35,11 +36,5 @@ export async function settle<T>(work: Promise<T>): Promise<{ data: T; error?: ne
   }
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  direction: "Direction",
-  tech_admin: "Administrateur technique",
-  apporteur: "Apporteur d'affaires",
-};
-
 /** Who the person is, under their address in the menu. */
-export const roleLabel = (session: Session) => ROLE_LABELS[(session.user as { crmRole?: string }).crmRole ?? ""] ?? "Administrateur";
+export const roleLabel = (session: Session) => ROLES[(session.user as { crmRole?: CrmRole }).crmRole!]?.label ?? "Administrateur";

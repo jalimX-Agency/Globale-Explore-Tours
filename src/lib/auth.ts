@@ -1,22 +1,22 @@
 import { NextAuthOptions, type Session } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-type CrmRole = "direction" | "tech_admin" | "apporteur";
+import { deviceName, type CrmRole } from "./account";
 
-/** Calls the Laravel login, the only place accounts and passwords are checked. */
-async function crmLogin(email: string, password: string) {
-  const base = process.env.CRM_API_URL;
-  if (!base) return null;
+const api = (path: string) => `${process.env.CRM_API_URL!.replace(/\/$/, "")}/api${path}`;
+
+/** Turns the last ticket of a login (src/app/admin/login/actions.ts) into a session. Passwords and codes never come here. */
+async function openSession(ticket: string, device: string) {
+  if (!process.env.CRM_API_URL) return null;
   try {
-    const res = await fetch(`${base.replace(/\/$/, "")}/api/auth/login`, {
+    const res = await fetch(api("/auth/session"), {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ ticket, device }),
       signal: AbortSignal.timeout(8000),
       cache: "no-store",
     });
     if (!res.ok) return null;
-    const data = (await res.json()) as { token: string; user: { id: number; name: string; email: string; role: CrmRole } };
-    return data;
+    return (await res.json()) as { token: string; user: { id: number; name: string; email: string; role: CrmRole } };
   } catch {
     return null;
   }
@@ -33,11 +33,11 @@ export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
       name: "credentials",
-      credentials: { email: {}, password: {} },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null;
+      credentials: { ticket: {} },
+      async authorize(credentials, req) {
+        if (!credentials?.ticket) return null;
 
-        const crm = await crmLogin(credentials.email.trim(), credentials.password);
+        const crm = await openSession(credentials.ticket, deviceName(req.headers?.["user-agent"]));
         if (!crm) return null;
 
         return {
@@ -73,6 +73,13 @@ export const authOptions: NextAuthOptions = {
         u.crmRole = token.crmRole as string | undefined; // the role is harmless to expose; the token is not
       }
       return session;
+    },
+  },
+  events: {
+    // Without this the session would stay in "Appareils connectés" until it expires.
+    async signOut({ token }) {
+      if (!token?.crmToken || !process.env.CRM_API_URL) return;
+      await fetch(api("/auth/logout"), { method: "POST", headers: { accept: "application/json", authorization: `Bearer ${token.crmToken}` }, signal: AbortSignal.timeout(4000) }).catch(() => null);
     },
   },
   pages: { signIn: "/admin/login" },

@@ -1,5 +1,5 @@
 import { Resend } from "resend";
-import { clientSender, messageHtml, teamMailbox } from "./client-email";
+import { accessMailbox, clientSender, messageHtml, teamMailbox } from "./client-email";
 import type { Payout } from "./crm-types";
 import { newsletterUrl } from "./newsletter-link";
 import { frDay } from "./quote";
@@ -304,8 +304,10 @@ export async function sendNewsletterEmail(data: { email: string; language: Lang;
 }
 
 /** The link that lets someone of the team choose their password. False when the email did not leave. */
-export async function sendAccessEmail(data: { email: string; name: string; token: string; first: boolean }): Promise<boolean> {
-  const to = teamMailbox(data.email);
+export type Invite = { email: string; name: string; token: string; first: boolean; /** How long the link works. */ hours: number };
+
+export async function sendAccessEmail(data: Invite): Promise<boolean> {
+  const to = accessMailbox(data.email);
   if (!to) return false;
   const body = data.first
     ? "Votre accès au CRM de Globale Explore Tours est prêt. Il reste à choisir votre mot de passe."
@@ -322,11 +324,33 @@ export async function sendAccessEmail(data: { email: string; name: string; token
     ${emailParagraph(body)}
     ${emailButton("Choisir mon mot de passe", `${BASE_URL}/admin/acces#${data.token}`)}
     <div style="height:20px;"></div>
-    ${emailParagraph("Ce lien est personnel, valable 7 jours, et ne sert qu'une fois.")}
+    ${emailParagraph(`Ce lien est personnel, valable ${data.hours >= 48 ? `${Math.round(data.hours / 24)} jours` : `${data.hours} heure${data.hours > 1 ? "s" : ""}`}, et ne sert qu'une fois.${data.first ? "" : " Vous n'avez rien demandé ? Ne faites rien : votre mot de passe ne change pas."}`)}
   `,
     }),
   });
   if (error) console.error("Access email refused", error.name, error.message);
+  return !error;
+}
+
+/** A change of access is always told to the person it concerns, at the old address too. */
+export async function sendAccountChangeEmail(data: { to: string[]; name: string; by: string; email?: boolean; role?: boolean; reset?: boolean }): Promise<boolean> {
+  const to = data.to.map(accessMailbox).filter((a): a is string => a !== null);
+  if (!to.length) return false;
+  const by = escapeHtml(data.by);
+  const what = data.reset
+    ? `${by} a effacé votre double vérification. Vous la ferez de nouveau à votre prochaine connexion, avec votre téléphone.`
+    : `${by} a changé ${[data.email && "l'email avec lequel vous vous connectez", data.role && "votre rôle"].filter(Boolean).join(" et ")}. Reconnectez-vous pour continuer.`;
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to,
+    replyTo: ADMIN_EMAIL,
+    subject: "Votre accès au CRM a changé",
+    html: renderEmailShell({
+      previewText: what,
+      bodyHtml: [emailHeading(`Bonjour ${escapeHtml(data.name)}`), emailParagraph(what), emailParagraph(`<strong>Vous n'êtes pas au courant ?</strong> Appelez ${by} tout de suite.`)].join(""),
+    }),
+  });
+  if (error) console.error("Account email refused", error.name, error.message);
   return !error;
 }
 

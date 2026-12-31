@@ -5,10 +5,9 @@ import { unstable_rethrow } from "next/navigation";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import { assertSiteAdmin } from "@/lib/crm-admin";
 import type { ApporteurDetail, BroughtBy, Payout, PayoutMethod } from "@/lib/crm-types";
-import { sendAccessEmail, sendCommissionEmail } from "@/lib/email";
+import { sendAccessEmail, sendCommissionEmail, type Invite } from "@/lib/email";
 import type { FormState } from "../actions";
 
-type Invite = { email: string; name: string; token: string; first: boolean };
 type Saved = ApporteurDetail & { invite: Invite | null };
 
 /** `mailed`: undefined when there was nothing to send. */

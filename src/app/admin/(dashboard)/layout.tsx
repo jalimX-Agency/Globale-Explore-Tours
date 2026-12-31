@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { teamMailbox } from "@/lib/client-email";
+import { accessEnded } from "@/lib/crm";
 import { inboxCounts, loadNotices, roleLabel } from "@/lib/crm-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/admin/ui/sonner";
@@ -16,6 +17,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const session = await getServerSession(authOptions);
   if (!session) redirect("/admin/login");
   if (isCrmOnly(session)) redirect("/admin/crm"); // apporteurs never see the site console
+  if (await accessEnded()) redirect("/admin/login"); // cut or signed out elsewhere
   const cookieStore = await cookies();
   const defaultCollapsed = cookieStore.get("admin-sidebar-collapsed")?.value === "1";
 

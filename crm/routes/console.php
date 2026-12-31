@@ -2,7 +2,7 @@
 
 use App\Enums\Role;
 use App\Models\User;
-
+use App\Services\TwoFactor;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 
@@ -23,3 +23,13 @@ Artisan::command('crm:ensure-admin', function () {
     User::create(['name' => 'Administrateur', 'email' => $email, 'password' => $password, 'role' => Role::Direction, 'active' => true]);
     $this->info("Admin account $email created.");
 })->purpose('Create the main admin account if it does not exist');
+
+// Le dernier recours : plus de téléphone, plus de codes de secours, et aucun autre administrateur.
+Artisan::command('crm:reset-two-factor {email}', function (string $email) {
+    $user = User::where('email', mb_strtolower($email))->first();
+    if (! $user) {
+        return $this->error("Aucun compte $email.");
+    }
+    TwoFactor::reset($user);
+    $this->info("Double vérification de $email effacée : elle sera à refaire à la prochaine connexion.");
+})->purpose('Clear the two-factor setup of an account');

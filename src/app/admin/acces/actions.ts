@@ -18,6 +18,6 @@ export async function findAccess(token: string): Promise<AccessAnswer> {
 }
 
 /** Passwords are sent exactly as typed. */
-export async function choosePassword(token: string, password: string, confirmation: string): Promise<AccessAnswer> {
-  return ask("access", { token, password, password_confirmation: confirmation });
+export async function choosePassword(token: string, password: string): Promise<AccessAnswer> {
+  return ask("access", { token, password, password_confirmation: password });
 }

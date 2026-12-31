@@ -27,6 +27,7 @@ import {
   Menu,
   X,
   PenLine,
+  ShieldCheck,
 } from "lucide-react";
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
@@ -62,6 +63,7 @@ const SETTINGS_HOME: NavItem = { href: "/admin/reglages", label: "Réglages", ic
 const BACK_TO_CRM: NavItem = { href: "/admin/crm", label: "Retour au CRM", icon: ArrowLeft, exact: true };
 const AGENCY_ITEMS: NavItem[] = [
   { href: "/admin/reglages/banque", label: "Compte bancaire", icon: Landmark, exact: false },
+  { href: "/admin/reglages/equipe", label: "Équipe et accès", icon: ShieldCheck, exact: false },
   { href: "/admin/crm/modeles", label: "Modèles d'emails", icon: PenLine, exact: false },
 ];
 const inSettings = (pathname: string) => [SETTINGS_HOME, ...AGENCY_ITEMS, ...SITE_NAV_ITEMS].some((i) => pathname.startsWith(i.href));

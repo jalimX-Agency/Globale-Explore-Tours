@@ -200,7 +200,8 @@ class ApporteurTest extends TestCase
         $pass = ['password' => 'un-mot-de-passe-long', 'password_confirmation' => 'un-mot-de-passe-long'];
         $this->postJson('/api/intake/access', ['token' => $token] + $pass, $key)->assertOk();
         $this->postJson('/api/intake/access', ['token' => $token] + $pass, $key)->assertNotFound();
-        $this->postJson('/api/auth/login', ['email' => 'karim@example.test', 'password' => $pass['password']])->assertOk()->assertJsonPath('user.role', 'apporteur');
+        $t = $this->postJson('/api/auth/login', ['email' => 'karim@example.test', 'password' => $pass['password']])->assertOk()->assertJsonPath('step', 'done')->json('ticket');
+        $this->postJson('/api/auth/session', ['ticket' => $t])->assertOk()->assertJsonPath('user.role', 'apporteur');
         $this->getJson('/api/apporteurs/'.$r->json('id'))->assertJsonPath('access', 'used');
     }
 

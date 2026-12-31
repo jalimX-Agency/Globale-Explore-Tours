@@ -222,18 +222,3 @@ export async function moveCard(
   revalidatePath("/admin/crm", "layout");
   return { ok: true, request };
 }
-
-export async function changePassword(_: FormState, f: FormData): Promise<FormState> {
-  // Passwords are sent exactly as typed: no trimming.
-  const field = (k: string) => String(f.get(k) ?? "");
-  try {
-    await crmFetch("/me/password", {
-      method: "PUT",
-      body: { current_password: field("current_password"), password: field("password"), password_confirmation: field("password_confirmation") },
-    });
-  } catch (e) {
-    if (e instanceof CrmApiError && e.status === 429) return { error: "Trop de tentatives. Réessayez dans quelques minutes." };
-    return formError(e);
-  }
-  return { ok: true };
-}

@@ -13,7 +13,7 @@ type Values = { name: string; email: string; phone: string; rate: string };
 const EMAIL = /^\S+@\S+\.\S+$/;
 
 /** "7,5" to 750. Null when it is not a rate from 0 to 50 %. */
-function points(text: string): number | null {
+export function points(text: string): number | null {
   const raw = text.replace(/[\s%]/g, "").replace(",", ".");
   const n = raw === "" ? NaN : Number(raw);
   return n >= 0 && n <= 50 ? Math.round(n * 100) : null;

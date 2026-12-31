@@ -9,8 +9,8 @@ use App\Models\ActivityLog;
 use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Quote;
-use App\Models\TravelRequest;
 use App\Models\Traveler;
+use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
 use App\Services\ReferenceGenerator;
@@ -163,7 +163,9 @@ class TripFileTest extends TestCase
         $f = $this->sold();
         $this->pay($f, 100);
         $this->travelTo('2027-04-01');
-        $this->postJson('/api/auth/login', ['email' => 'laura@get.fr', 'password' => 'secret-pass-123'])->assertOk();
+        $t = $this->postJson('/api/auth/login', ['email' => 'laura@get.fr', 'password' => 'secret-pass-123'])->assertOk()->json('ticket');
+        $t = $this->postJson('/api/auth/later', ['ticket' => $t])->assertOk()->json('ticket');
+        $this->postJson('/api/auth/session', ['ticket' => $t])->assertOk();
         $this->assertSame('termine', $f->fresh()->status->value);
     }
 

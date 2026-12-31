@@ -46,6 +46,8 @@ export function DataTable<T extends { id: string }>({
   feminine,
   onNoMatch,
   none = "Rien ici pour l'instant.",
+  selectable,
+  noSearch,
 }: {
   data: T[];
   columns: { header: string; cell: (row: T) => React.ReactNode; className?: string }[];
@@ -74,6 +76,10 @@ export function DataTable<T extends { id: string }>({
   onNoMatch?: (query: string) => React.ReactNode;
   /** What an empty list says when nothing narrows it. */
   none?: string;
+  /** The rows `bulk` may act on. All of them when omitted. */
+  selectable?: (row: T) => boolean;
+  /** A list always short enough to read at a glance. */
+  noSearch?: boolean;
 }) {
   const clickable = rowHref ?? onRowClick;
   const router = useRouter();
@@ -102,8 +108,9 @@ export function DataTable<T extends { id: string }>({
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
 
   // Ticks survive a change of page or of search, but only rows of the current result are acted on.
-  const selection = useSelection(filtered);
-  const onPage = selection.page(paged);
+  const tickable = selectable ? filtered.filter(selectable) : filtered;
+  const selection = useSelection(tickable);
+  const onPage = selection.page(selectable ? paged.filter(selectable) : paged);
   const pageLabel = totalPages > 1 ? "Sélectionner cette page" : "Tout sélectionner";
 
   const active = activeFilters({ filters, toggles, params });
@@ -114,8 +121,8 @@ export function DataTable<T extends { id: string }>({
   // Once the page is ticked, the next step is the rest of the result. A phone shows it beside the box, where the bar has no room.
   const everything = (className: string) =>
     onPage.all && !selection.all && (
-      <Button type="button" size="sm" variant="ghost" className={className} onClick={() => selection.toggleAll(true)} aria-label={`Sélectionner ${feminine ? "toutes les" : "tous les"} ${filtered.length} ${noun[1]}`}>
-        {feminine ? "Toutes" : "Tous"} ({filtered.length})
+      <Button type="button" size="sm" variant="ghost" className={className} onClick={() => selection.toggleAll(true)} aria-label={`Sélectionner ${feminine ? "toutes les" : "tous les"} ${tickable.length} ${noun[1]}`}>
+        {feminine ? "Toutes" : "Tous"} ({tickable.length})
       </Button>
     );
 
@@ -138,7 +145,7 @@ export function DataTable<T extends { id: string }>({
 
   return (
     <div ref={root} className="scroll-mt-20 space-y-3">
-      <div className="flex flex-wrap items-center gap-2 md:gap-3">
+      <div className={cn("flex flex-wrap items-center gap-2 md:gap-3", noSearch && "hidden")}>
         <div className="relative min-w-0 flex-1 md:max-w-xs md:min-w-56">
           <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
@@ -218,7 +225,7 @@ export function DataTable<T extends { id: string }>({
               );
               return (
                 <li key={row.id} className={cn("flex items-center rounded-xl border border-line bg-card", bulk && selection.has(row.id) && "border-line-strong bg-sunken")}>
-                  {bulk && <div className="flex shrink-0 pl-3"><SelectRow selection={selection} id={row.id} name={c.title} /></div>}
+                  {bulk && <div className="flex w-7 shrink-0 pl-3">{(!selectable || selectable(row)) && <SelectRow selection={selection} id={row.id} name={c.title} />}</div>}
                   {rowHref ? (
                     <Link href={rowHref(row)} className={CARD}>{body}</Link>
                   ) : onRowClick ? (
@@ -263,7 +270,7 @@ export function DataTable<T extends { id: string }>({
                     {bulk && (
                       // A near miss around the box must not open the row.
                       <TableCell className="w-10 cursor-default pl-4" onClick={(e) => e.stopPropagation()}>
-                        <SelectRow selection={selection} id={row.id} name={card(row).title} />
+                        {(!selectable || selectable(row)) && <SelectRow selection={selection} id={row.id} name={card(row).title} />}
                       </TableCell>
                     )}
                     {columns.map((col) => (

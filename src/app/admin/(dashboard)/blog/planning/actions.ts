@@ -1,16 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getServerSession } from "next-auth";
 import { z } from "zod";
-import { authOptions, isCrmOnly } from "@/lib/auth";
+import { assertAdmin } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
 import { DEFAULT_BLOG_TOPICS } from "@/lib/blogTopicDefaults";
-
-async function assertAdmin() {
-  const session = await getServerSession(authOptions);
-  if (!session || isCrmOnly(session)) throw new Error("Unauthorized");
-}
 
 function refresh() {
   revalidatePath("/admin/blog/planning");
