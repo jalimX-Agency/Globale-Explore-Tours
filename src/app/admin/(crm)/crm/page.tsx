@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/admin/ui/button";
 import { Kpi } from "@/components/admin/ds/kpi";
 import { Panel } from "@/components/admin/ds/panel";
+import { DepartureRow } from "@/components/admin/crm/trip/departure-row";
 import { cn } from "@/lib/utils";
 import { Today, type TodoItem } from "./today";
 
@@ -87,6 +88,16 @@ export default async function CrmHomePage() {
           todayDate={new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" })}
         />
       </div>
+
+      {d.departures && (
+        <Panel title="Prochains départs" action={<Link href="/admin/crm/dossiers?vue=departs" className="inline-flex items-center text-[13px] underline underline-offset-4 max-lg:min-h-11">Tous les départs</Link>}>
+          {d.departures.length ? (
+            <ul className="@container -mx-4 -mt-3 -mb-4 divide-y divide-line">{d.departures.map((x) => <DepartureRow key={x.id} d={x} />)}</ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">Aucun départ prévu.</p>
+          )}
+        </Panel>
+      )}
 
       <Panel title="Pipeline par étape">
         <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Répartition des demandes par étape">

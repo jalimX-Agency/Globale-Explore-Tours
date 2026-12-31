@@ -30,6 +30,7 @@ import {
   X,
   PenLine,
   ShieldCheck,
+  Tag,
 } from "lucide-react";
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,10 @@ const CRM_NAV_ITEMS = [
   { href: "/admin/crm/prospects", label: "Prospects & clients", icon: Users, exact: false },
   { href: "/admin/crm/devis", label: "Devis", icon: FileText, exact: false },
   { href: "/admin/crm/dossiers", label: "Dossiers de voyage", icon: Luggage, exact: false },
+  { href: "/admin/crm/produits", label: "Produits", icon: Tag, exact: false },
 ];
+// A view of the trip files: found by the search, not a menu entry of its own.
+const DEPARTURES = { href: "/admin/crm/dossiers?vue=departs", label: "Départs" };
 
 const PARTNERS: NavItem = { href: "/admin/crm/apporteurs", label: "Apporteurs", icon: Handshake, exact: false };
 const AGENCIES: NavItem = { href: "/admin/crm/agences", label: "Agences partenaires", icon: Building2, exact: false };
@@ -82,6 +86,8 @@ const WORDS: Record<string, string> = {
   "/admin/crm/pipeline": "étapes kanban",
   "/admin/crm/prospects": "contacts fiches",
   "/admin/crm/dossiers": "réservations voyages vendus",
+  "/admin/crm/dossiers?vue=departs": "calendrier prochains voyages retours",
+  "/admin/crm/produits": "prestations catalogue tarifs prix assurance transfert",
   "/admin/crm/apporteurs": "commissions",
   "/admin/crm/rapports": "chiffres statistiques export excel",
   "/admin/crm/demandes": "formulaire site",
@@ -214,7 +220,7 @@ export function AdminShell({
 
   const agency = [...AGENCY_ITEMS, JOURNAL, ...(canBackUp ? [BACKUPS] : [])];
   const crmItems = [...CRM_NAV_ITEMS, ...(canSite ? [PARTNERS, AGENCIES, REPORTS, ...SITE_INBOX_ITEMS] : [MY_COMMISSIONS, REPORTS])];
-  const pages: SearchPage[] = [...crmItems, ...(canSite ? [SETTINGS_HOME, ...agency, ...SITE_NAV_ITEMS] : []), PROFILE].map((i) => ({ href: i.href, label: i.label, words: WORDS[i.href] ?? "" }));
+  const pages: SearchPage[] = [...crmItems, DEPARTURES, ...(canSite ? [SETTINGS_HOME, ...agency, ...SITE_NAV_ITEMS] : []), PROFILE].map((i) => ({ href: i.href, label: i.label, words: WORDS[i.href] ?? "" }));
   const [searching, setSearching] = useState(false);
   const searchedFrom = useRef<HTMLElement | null>(null);
   const search = (e: React.MouseEvent<HTMLElement>) => { searchedFrom.current = e.currentTarget; setSearching(true); };

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Plus } from "lucide-react";
 import { CHANNELS, type QuoteClient, type QuoteTrip } from "@/lib/crm-types";
+import type { SiteTrip } from "@/lib/product";
 import { QUOTE_STATUS } from "@/lib/quote";
 import { findQuoteClients, openQuote, startQuote, type NewQuoteInput } from "@/app/admin/(crm)/crm/devis/actions";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
@@ -176,11 +177,12 @@ export function ClientStep({ initial, disabled, onTrip, onClient, onNew }: {
   );
 }
 
-function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: QuoteTrip[]; action: ReturnType<typeof useQuoteAction>; onCancel: () => void }) {
+function Steps({ client, trips, trip, action, onCancel }: { client?: Client; trips?: QuoteTrip[]; trip?: SiteTrip; action: ReturnType<typeof useQuoteAction>; onCancel: () => void }) {
   const { run, pending, error, setError } = action;
   const [step, setStep] = useState<Step>(!client ? { at: "client" } : trips?.length ? { at: "trip" } : { at: "destination", client });
   const [search, setSearch] = useState("");
-  const [f, setF] = useState<Fields>(() => guess(""));
+  const blank = (text: string) => ({ ...guess(text), destination: trip?.destination ?? "" });
+  const [f, setF] = useState<Fields>(() => blank(""));
   const [errors, setErrors] = useState<Errors>({});
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -189,8 +191,8 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
     setError(null);
     setErrors({});
     setDuplicate(null);
-    if (next.at === "new") setF(guess(next.from));
-    if (next.at === "destination") setF(guess(""));
+    if (next.at === "new") setF(blank(next.from));
+    if (next.at === "destination") setF(blank(""));
     setStep(next);
   }
 
@@ -202,7 +204,7 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
 
   const start = (input: NewQuoteInput) => run(async () => {
     const source = String(new FormData(form.current!).get("source"));
-    const res = await startQuote({ ...input, source });
+    const res = await startQuote({ ...input, source, voyage: trip?.id });
     setDuplicate(res.duplicate ?? null);
     return res;
   });
@@ -266,11 +268,13 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
     return (
       <>
         <DialogTitle className="pr-10">{step.at === "client" ? "Pour quel client ?" : "Pour quel voyage ?"}</DialogTitle>
+        {trip && <p className="-mt-2 text-[13px] text-muted-foreground">Devis pour « {trip.name} »</p>}
         {step.at === "client" ? (
           <ClientStep
             initial={search}
             disabled={pending}
-            onTrip={openTrip}
+            // With a trip already chosen, only the client is missing: the CRM finds their request for that destination.
+            onTrip={trip ? undefined : openTrip}
             onClient={(c, s) => { setSearch(s); go({ at: "destination", client: c }); }}
             onNew={(s) => { setSearch(s); go({ at: "new", from: s }); }}
           />
@@ -292,7 +296,8 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
   const back: Step | null = !client ? { at: "client" } : trips?.length ? { at: "trip" } : null;
   return (
     <form ref={form} noValidate onSubmit={submit} className="contents">
-      <DialogTitle className="pr-10">{step.at === "new" ? "Nouveau client" : "Quel voyage ?"}</DialogTitle>
+      <DialogTitle className="pr-10">{step.at === "new" ? "Nouveau client" : trip ? "Préparer un devis" : "Quel voyage ?"}</DialogTitle>
+      {trip && <p className="-mt-2 text-[13px] text-muted-foreground">Devis pour « {trip.name} »</p>}
       {step.at === "destination" ? (
         <>
           <div className="flex items-center justify-between gap-3 rounded-lg bg-sunken px-3 py-2.5">
@@ -337,7 +342,7 @@ function Steps({ client, trips, action, onCancel }: { client?: Client; trips?: Q
   );
 }
 
-export function NewQuoteDialog({ open, onClose, opener, ...props }: { open: boolean; onClose: () => void; opener: React.RefObject<HTMLElement | null>; client?: Client; trips?: QuoteTrip[] }) {
+export function NewQuoteDialog({ open, onClose, opener, ...props }: { open: boolean; onClose: () => void; opener: React.RefObject<HTMLElement | null>; client?: Client; trips?: QuoteTrip[]; /** A trip of the website already chosen. */ trip?: SiteTrip }) {
   const action = useQuoteAction();
   const close = () => {
     if (action.pending) return;

@@ -89,6 +89,8 @@ export type Dashboard = {
   follow_ups_due?: number; // people, not requests
   revenue_cents?: number; // only present for administrators
   my_commission_cents?: number; // only present for apporteurs
+  /** The next three. Missing while an older CRM is still deployed. */
+  departures?: Departure[];
 };
 
 /** What the website sent and nobody has dealt with yet. */
@@ -304,6 +306,48 @@ export type TripSummary = {
 export type Person = { id: number; name: string };
 
 export type TripRow = TripSummary & { contact_name: string; owner: Person | null };
+
+export type TripMissing = {
+  code: "dates" | "payment" | "deposit" | "balance_late" | "balance" | "travelers" | "passport_expired" | "passport" | "documents_missing" | "documents";
+  /** `quiet`: good to know, nothing to do yet. */
+  tone: "late" | "warn" | "quiet";
+  amount_cents?: number;
+  date?: string | null;
+  count?: number;
+  name?: string | null;
+};
+
+/** A trip file seen from its departure: everything still missing, not only the next step. */
+export type Departure = {
+  id: number;
+  reference: string;
+  client: string;
+  phone: string | null;
+  destination: string | null;
+  departure_on: string | null;
+  return_on: string | null;
+  group: "away" | "week" | "month" | "later" | "undated";
+  travelers: number;
+  /** Those that run the trip on site. */
+  agencies: string[];
+  owner: Person | null;
+  missing: TripMissing[];
+};
+
+export type ProductType = "circuit" | "excursion" | "activite" | "hebergement" | "transport" | "assistance";
+export type ProductUnit = "personne" | "voyage" | "nuit";
+
+/** Something sold often. A quote copies its name and price: changing it never changes a quote already written. */
+export type Product = {
+  id: number;
+  name: string;
+  type: ProductType;
+  destination: string | null;
+  /** Null: typed in each quote. */
+  price_cents: number | null;
+  unit: ProductUnit;
+  vat_rate: number;
+};
 
 export type TripList = Paginated<TripRow> & { meta: { counts: Record<string, number>; people: Person[]; apporteur?: { id: number; name: string } | null; } };
 

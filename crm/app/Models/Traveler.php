@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
 // Le numéro de passeport ne sort jamais en sérialisation (RG12 : affichage explicite et journalisé).
 #[Hidden(['passport_number'])]
@@ -45,6 +46,6 @@ class Traveler extends Model
     public function passportExpiresSoon(?\DateTimeInterface $returnOn): bool
     {
         return $this->passport_expires_on !== null && $returnOn !== null
-            && $this->passport_expires_on->lt(\Illuminate\Support\Carbon::instance($returnOn)->addMonthsNoOverflow(6));
+            && $this->passport_expires_on->lt(Carbon::instance($returnOn)->addMonthsNoOverflow(6));
     }
 }

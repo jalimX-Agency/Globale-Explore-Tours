@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Contact;
+use App\Models\Quote;
 use App\Models\SiteMessage;
 use App\Models\TravelRequest;
 use App\Models\User;
@@ -197,7 +198,7 @@ class IntakeTest extends TestCase
         $bulk($ids, ['action' => 'follow_up', 'next_follow_up_at' => '2027-01-05 09:00'])->assertJson(['done' => 2, 'kept' => ['Jeanne Deux']]);
         $this->assertSame('2027-01-05', TravelRequest::find($one)->next_follow_up_at->toDateString());
 
-        \App\Models\Quote::create(['travel_request_id' => $three, 'subject' => 's']);
+        Quote::create(['travel_request_id' => $three, 'subject' => 's']);
         $this->assertSame([false, false, true], collect($this->getJson('/api/requests?source=site')->json('data'))->sortBy('id')->pluck('has_quote')->all());
         $bulk($ids, ['action' => 'delete'])->assertExactJson(['done' => 2, 'kept' => ['Jeanne Trois'], 'requests' => []]);
         $this->assertSame([$three], TravelRequest::pluck('id')->all());

@@ -52,7 +52,7 @@ export type NewQuoteInput =
   | { first_name: string; last_name: string; email: string; phone: string; country: string; destination: string };
 
 /** A quote for a client who has no trip yet, or no record yet: whatever is missing is created with it, or nothing is. `source`: how they asked. */
-export async function startQuote(input: NewQuoteInput & { source: string }): Promise<{ error: string; duplicate?: { id: number; name: string; archived: boolean } }> {
+export async function startQuote({ voyage, ...input }: NewQuoteInput & { source: string; /** A trip of the website to put in it. */ voyage?: string }): Promise<{ error: string; duplicate?: { id: number; name: string; archived: boolean } }> {
   let quote: QuoteDetail;
   try {
     quote = await crmFetch<QuoteDetail>("/quotes", { method: "POST", body: input });
@@ -66,7 +66,7 @@ export async function startQuote(input: NewQuoteInput & { source: string }): Pro
     };
   }
   revalidatePath("/admin/crm", "layout");
-  redirect(`/admin/crm/devis/${quote.id}`);
+  redirect(`/admin/crm/devis/${quote.id}${voyage ? `?${new URLSearchParams({ voyage })}` : ""}`);
 }
 
 /** Only a draft can go, with the trip that was added for it alone; the client's record stays. */

@@ -245,6 +245,57 @@ class TripFile extends Model
     }
 
     /**
+     * Tout ce qui manque avant de partir, avec les règles de todo() qui, elle, n'en dit qu'une.
+     * `tone` : late (en retard ou bloquant), warn (à faire), quiet (à savoir, rien à faire encore).
+     *
+     * @return list<array{code: string, tone: string, amount_cents?: int, date?: string, count?: int, name?: string}>
+     */
+    public function missing(): array
+    {
+        $out = [];
+        $days = $this->departure_on ? (int) today()->diffInDays($this->departure_on, false) : null;
+        if ($days === null || $this->return_on === null) {
+            $out[] = ['code' => 'dates', 'tone' => 'warn'];
+        }
+
+        $schedule = $this->schedule();
+        $rest = $this->balanceCents();
+        $due = $schedule['balance_due_on'];
+        if ($this->paid_cents < $schedule['deposit_cents']) {
+            // À une semaine du départ, un voyage pas payé ne peut plus attendre.
+            $out[] = ['code' => $rest === $schedule['deposit_cents'] - $this->paid_cents ? 'payment' : 'deposit', 'tone' => $days !== null && $days < 7 ? 'late' : 'warn', 'amount_cents' => $schedule['deposit_cents'] - $this->paid_cents];
+        } elseif ($rest) {
+            $late = ! $due || Carbon::parse($due)->lt(today());
+            $out[] = ['code' => $late ? 'balance_late' : 'balance', 'tone' => $late ? 'late' : 'quiet', 'amount_cents' => $rest, 'date' => $due];
+        }
+        if ($days !== null && $days < 0) {
+            return $out; // en voyage : les passeports et les billets ne sont plus une question
+        }
+
+        if ($n = $this->incomplete()->count()) {
+            $out[] = ['code' => 'travelers', 'tone' => 'warn', 'count' => $n];
+        }
+        // Expiré avant le retour : la personne ne part pas. Moins de six mois après : beaucoup de pays la refusent.
+        [$expired, $short] = $this->travelers->filter(fn (Traveler $t) => $t->passportExpiresSoon($this->return_on))
+            ->partition(fn (Traveler $t) => $t->passport_expires_on->lt($this->return_on));
+        foreach ([['passport_expired', 'late', $expired], ['passport', 'warn', $short]] as [$code, $tone, $people]) {
+            if ($people->isNotEmpty()) {
+                $out[] = ['code' => $code, 'tone' => $tone, 'count' => $people->count(), 'name' => $people->first()->first_name];
+            }
+        }
+        if (DocumentStore::ready() && $days !== null && $days <= self::DOCUMENTS_DAYS) {
+            $documents = $this->documents->filter(fn (Document $d) => $d->isForClient());
+            if ($documents->isEmpty()) {
+                $out[] = ['code' => 'documents_missing', 'tone' => 'warn'];
+            } elseif ($left = $documents->whereNull('sent_at')->count()) {
+                $out[] = ['code' => 'documents', 'tone' => 'warn', 'count' => $left];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * Ce qui compte comme vendu, partout où un chiffre le dit : l'acompte est là et le voyage n'est pas annulé.
      * Un dossier payé dont il manque les noms des voyageurs reste « en attente », mais la vente est faite.
      */

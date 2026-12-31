@@ -5,6 +5,7 @@ import { euros, type QuoteLine } from "@/lib/crm-types";
 import { VAT_RATES } from "@/lib/quote";
 import { Button } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
+import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/admin/ui/select";
 
 export const MAX_LINES = 40;
@@ -38,10 +39,17 @@ const ROW =
   "@xl:grid-cols-[minmax(0,1fr)_3.5rem_6rem_8.25rem_6rem_2rem] @xl:items-center";
 const SMALL = "mb-1 block text-xs text-muted-foreground @xl:hidden";
 
-export function QuoteLines({ lines, onChange, error, errorKey }: {
+export function QuoteLines({ lines, onChange, onPick, onKeep, canKeep, fresh, error, errorKey }: {
   lines: LineDraft[];
   onChange: (lines: LineDraft[]) => void;
   error?: string;
+  /** Opens the list of products. */
+  onPick: () => void;
+  /** Puts a line written by hand in the products; `canKeep` says for which it makes sense. */
+  onKeep: (line: LineDraft) => void;
+  canKeep: (line: LineDraft) => boolean;
+  /** Lines that were just added. */
+  fresh: string[];
   /** The line the error is about; the first one by default. */
   errorKey?: string;
 }) {
@@ -71,7 +79,7 @@ export function QuoteLines({ lines, onChange, error, errorKey }: {
           const described = wrong ? "e-lines" : undefined;
           const unread = cents(l.price) === null;
           return (
-            <li key={l.key} className={`${ROW} max-sm:rounded-lg max-sm:border max-sm:border-line max-sm:p-3`}>
+            <li key={l.key} className={cn(ROW, "max-sm:rounded-lg max-sm:border max-sm:border-line max-sm:p-3", fresh.includes(l.key) && "rounded-md bg-money/10 @xl:-mx-2 @xl:px-2 @xl:py-1.5")}>
               <Input
                 id={`ligne-${l.key}`}
                 aria-label={`Désignation, ligne ${n}`}
@@ -86,6 +94,7 @@ export function QuoteLines({ lines, onChange, error, errorKey }: {
               <div className="row-start-2 @xl:row-auto">
                 <span aria-hidden className={SMALL}>Qté</span>
                 <Input
+                  id={`quantite-${l.key}`}
                   inputMode="numeric"
                   aria-label={`Quantité, ligne ${n}`}
                   value={l.quantity}
@@ -97,6 +106,7 @@ export function QuoteLines({ lines, onChange, error, errorKey }: {
               <div className="row-start-2 @xl:row-auto">
                 <span aria-hidden className={SMALL}>Prix unitaire €</span>
                 <Input
+                  id={`prix-${l.key}`}
                   inputMode="decimal"
                   aria-label={`Prix unitaire en euros, ligne ${n}`}
                   value={l.price}
@@ -131,15 +141,24 @@ export function QuoteLines({ lines, onChange, error, errorKey }: {
               >
                 <X aria-hidden />
               </Button>
+              {canKeep(l) && (
+                <Button type="button" variant="link" className="col-span-full h-auto justify-self-start p-0 text-[13px] max-lg:min-h-11" onClick={() => onKeep(l)}>
+                  Garder dans les produits
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
       {error && <p id="e-lines" role="alert" className="mt-2 text-[13px] text-destructive">{error}</p>}
-      <Button id="ajouter-ligne" type="button" variant="ghost" className="mt-2 -ml-2 px-2" disabled={lines.length >= MAX_LINES} onClick={add}>
-        <Plus aria-hidden />
-        Ajouter une ligne
-      </Button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button id="ajouter-produit" type="button" variant="outline" className="max-lg:h-11" disabled={lines.length >= MAX_LINES} onClick={onPick}>
+          <Plus aria-hidden />
+          Ajouter depuis les produits
+        </Button>
+        <Button id="ajouter-ligne" type="button" variant="ghost" className="max-lg:h-11" disabled={lines.length >= MAX_LINES} onClick={add}>Ligne libre</Button>
+      </div>
+      {lines.length >= MAX_LINES && <p className="mt-1.5 text-[13px] text-muted-foreground">{MAX_LINES} lignes au maximum.</p>}
     </div>
   );
 }

@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BankAccountController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\DepartureController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\EmailTemplateController;
 use App\Http\Controllers\Api\IntakeController;
@@ -15,6 +16,7 @@ use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PartnerController;
+use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SearchController;
@@ -112,6 +114,12 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/quotes/{quote}/refuse', [QuoteController::class, 'refuse']);
     Route::post('/quotes/{quote}/version', [QuoteController::class, 'version']);
 
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::post('/products', [ProductController::class, 'store']);
+    Route::post('/products/bulk', [ProductController::class, 'bulk']);
+    Route::put('/products/{product}', [ProductController::class, 'update']);
+
+    Route::get('/departures', [DepartureController::class, 'index']);
     Route::get('/trip-files', [TripFileController::class, 'index']);
     Route::post('/trip-files', [TripFileController::class, 'store']);
     Route::post('/trip-files/bulk', [TripFileController::class, 'bulk']);

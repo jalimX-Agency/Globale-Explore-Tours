@@ -6,15 +6,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Check, Send } from "lucide-react";
-import { euros, type QuoteDetail } from "@/lib/crm-types";
-import { quoteSchedule, quoteTotal, today } from "@/lib/quote";
+import { euros, type Product, type QuoteDetail } from "@/lib/crm-types";
+import { sameName } from "@/lib/product";
+import { addDays, quoteSchedule, quoteTotal, today } from "@/lib/quote";
 import { saveQuote, type QuoteValues } from "@/app/admin/(crm)/crm/devis/actions";
 import { UnsavedGuard } from "@/components/admin/editor/unsaved-guard";
 import { Button } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
 import { Textarea } from "@/components/admin/ui/textarea";
 import { Label } from "../inline-editor";
-import { cents, priceText, QuoteLines, toLine, type LineDraft } from "./quote-lines";
+import { ProductDialog } from "../product/product-dialog";
+import { fromSite, ProductPicker, type Picked } from "../product/product-picker";
+import { loadSiteTrips } from "../product/use-site-trips";
+import { cents, MAX_LINES, priceText, QuoteLines, toLine, type LineDraft } from "./quote-lines";
 import { QuotePage, Section, type QuoteTab } from "./quote-page";
 import { DeleteDraftDialog, PaymentBox, Problem } from "./quote-parts";
 import { SendDialog } from "./send-dialog";
@@ -62,7 +66,37 @@ function check(d: Draft): Errors {
   return e;
 }
 
-export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetail; signature: string; canDelete: boolean }) {
+/** One message for the lines just added: only the last addition can be undone. */
+const ADDED = "lignes-ajoutees";
+
+/** Where a line stood; those that were not there yet go last. */
+const order = (d: Draft, l: LineDraft) => { const i = d.lines.findIndex((x) => x.key === l.key); return i < 0 ? d.lines.length : i; };
+
+/** Puts what was picked in the draft. The lines a new quote comes with, still without a price, give way to the real ones. */
+function withPicked(d: Draft, picked: Picked[], destination: string | null, keyOf: (p: Picked) => string): Draft {
+  const added = picked.map((p): LineDraft => ({ key: keyOf(p), label: p.name.slice(0, 255), quantity: String(p.quantity), price: priceText(p.price_cents ?? 0), vat_rate: p.vat_rate }));
+  const stay = picked.find((p) => p.stay);
+  const waiting = [...added];
+  const takesPlace = (l: LineDraft): LineDraft[] => {
+    if (cents(l.price) !== 0) return [l];
+    if (!l.label.trim()) return [];
+    const i = waiting.findIndex((a) => {
+      const p = picked[added.indexOf(a)];
+      return sameName(l.label, a.label) || (sameName(l.label, "Séjour") && p.stay) || (sameName(l.label, "Assurance voyage") && /^assurance/i.test(a.label));
+    });
+    return i < 0 ? [l] : waiting.splice(i, 1);
+  };
+  const lines = d.lines.flatMap(takesPlace);
+  return {
+    ...d,
+    lines: [...lines, ...waiting],
+    subject: stay && (!d.subject.trim() || (destination && d.subject.trim() === `Séjour : ${destination}`)) ? stay.name : d.subject,
+    to: stay?.days && d.from && !d.to ? addDays(d.from, stay.days - 1) : d.to,
+  };
+}
+
+/** `products`: null when the CRM did not give them. `trip`: a trip of the website this quote was opened for. */
+export function QuoteEditor({ quote, signature, canDelete, products, admin, trip }: { quote: QuoteDetail; signature: string; canDelete: boolean; products: Product[] | null; admin: boolean; trip?: string }) {
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(quote); // as the CRM last answered
@@ -74,6 +108,12 @@ export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetai
   const [sending, setSending] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { run, pending, error } = useQuoteAction();
+  const [picking, setPicking] = useState({ n: 0, open: false });
+  const [fresh, setFresh] = useState<string[]>([]);
+  const [keeping, setKeeping] = useState<{ n: number; open: boolean; line?: LineDraft }>({ n: 0, open: false });
+  const added = useRef(false);
+  // Trips of the website already have their list: no need to keep them again.
+  const [fromWebsite, setFromWebsite] = useState<string[]>([]);
 
   const { phone, email, address, country } = current.contact;
   const missing = [!phone && "téléphone", !email && "email", !address && "adresse", !country && "pays"].filter(Boolean);
@@ -84,6 +124,75 @@ export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetai
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
     setD((p) => ({ ...p, [key]: value }));
     if (key in errors) setErrors((p) => ({ ...p, [key]: undefined, ...(key === "lines" ? { lineKey: undefined } : {}) }));
+  }
+
+  const travelers = between(d.travelers, 200);
+  const focusOn = (id: string) => requestAnimationFrame(() => {
+    const el = document.getElementById(id);
+    el?.scrollIntoView({ block: "center" });
+    el?.focus({ preventScroll: true });
+  });
+
+  function addPicked(picked: Picked[]) {
+    const keys = new Map(picked.map((p) => [p.key, crypto.randomUUID()]));
+    const before = d;
+    const after = withPicked(d, picked, quote.destination, (p) => keys.get(p.key)!);
+    const ids = [...keys.values()];
+    setFromWebsite((n) => [...n, ...picked.filter((p) => p.key.startsWith("s")).map((p) => p.name)]);
+    const toPrice = picked.find((p) => p.price_cents === null);
+    added.current = true; // the picker leaves the focus to the new line
+    flushSync(() => {
+      setD(after);
+      setErrors((p) => ({ ...p, lines: undefined, lineKey: undefined, ...(after.subject !== before.subject ? { subject: undefined } : {}), ...(after.to !== before.to ? { to: undefined } : {}) }));
+      setFresh(ids);
+      setTab("saisie");
+      setPicking((p) => ({ ...p, open: false }));
+    });
+    focusOn(toPrice ? `prix-${keys.get(toPrice.key)}` : `quantite-${ids[ids.length - 1]}`);
+    toast.success(`${ids.length > 1 ? `${ids.length} lignes ajoutées` : "1 ligne ajoutée"}.${toPrice ? " Saisissez le prix." : ""}`, {
+      id: ADDED,
+      duration: 8000,
+      // Only what was added goes back: anything typed since then stays.
+      action: { label: "Défaire", onClick: () => {
+        const gone = before.lines.filter((l) => !after.lines.some((x) => x.key === l.key));
+        setFresh([]);
+        setD((p) => ({
+          ...p,
+          lines: [...p.lines.filter((l) => !ids.includes(l.key)), ...gone].sort((a, b) => order(before, a) - order(before, b)),
+          subject: p.subject === after.subject ? before.subject : p.subject,
+          to: p.to === after.to ? before.to : p.to,
+        }));
+      } },
+    });
+  }
+
+  // Opened from a trip of the website: it goes in as if it had just been picked, once.
+  const asked = useRef(trip);
+  const put = useRef(addPicked);
+  useEffect(() => { put.current = addPicked; });
+  useEffect(() => {
+    const id = asked.current;
+    if (!id) return;
+    asked.current = undefined;
+    window.history.replaceState(null, "", window.location.pathname);
+    loadSiteTrips().then((all) => {
+      const t = all.find((x) => x.id === id);
+      // The client already had this draft, with the trip in it.
+      if (t && quote.lines.some((l) => sameName(l.label, t.name))) toast.info("Ce voyage est déjà dans ce devis.");
+      else if (t) put.current([fromSite(t, between(String(quote.travelers_count ?? 1), 200))]);
+      else toast.warning("Ce voyage n'est plus sur le site. Écrivez la ligne à la main.");
+    }, () => toast.warning("Le site n'a pas répondu : ajoutez le voyage depuis les produits."));
+  }, [quote]);
+
+  function addFree(name: string) {
+    const key = crypto.randomUUID();
+    added.current = true;
+    flushSync(() => {
+      set("lines", [...d.lines.filter((l) => l.label.trim() || cents(l.price) !== 0), { key, label: name.slice(0, 255), quantity: "1", price: "", vat_rate: 0 }]);
+      setFresh([key]);
+      setPicking((p) => ({ ...p, open: false }));
+    });
+    focusOn(`prix-${key}`);
   }
 
   function focusError() {
@@ -213,7 +322,16 @@ export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetai
         </Section>
 
         <Section title="Prix">
-          <QuoteLines lines={d.lines} onChange={(lines) => set("lines", lines)} error={errors.lines} errorKey={errors.lineKey} />
+          <QuoteLines
+            lines={d.lines}
+            onChange={(lines) => set("lines", lines)}
+            onPick={() => { toast.dismiss(ADDED); /* it would cover the search */ added.current = false; setPicking((p) => ({ n: p.n + 1, open: true })); }}
+            onKeep={(line) => setKeeping((k) => ({ n: k.n + 1, open: true, line }))}
+            canKeep={(l) => admin && !!products && !!l.label.trim() && (cents(l.price) ?? 0) > 0 && !fresh.includes(l.key) && !products.some((p) => sameName(p.name, l.label)) && !sameName(d.subject, l.label) && !fromWebsite.some((n) => sameName(n, l.label))}
+            fresh={fresh}
+            error={errors.lines}
+            errorKey={errors.lineKey}
+          />
           <p className="flex flex-wrap items-baseline justify-between gap-x-4 border-t border-line-strong pt-3">
             <span className="text-sm">Total à payer par le client</span>
             <span className="text-xl font-semibold tabular-nums">{euros(total)}</span>
@@ -247,6 +365,32 @@ export function QuoteEditor({ quote, signature, canDelete }: { quote: QuoteDetai
         )}
       </QuotePage>
 
+      <ProductPicker
+        key={`p${picking.n}`}
+        products={products}
+        destination={quote.destination}
+        travelers={travelers}
+        room={MAX_LINES - d.lines.filter((l) => l.label.trim() || cents(l.price) !== 0).length}
+        open={picking.open}
+        onClose={() => setPicking((p) => ({ ...p, open: false }))}
+        finalFocus={() => (added.current ? false : (document.getElementById("ajouter-produit") ?? true))}
+        onAdd={addPicked}
+        onFree={addFree}
+      />
+      <ProductDialog
+        key={`k${keeping.n}`}
+        start={keeping.line && {
+          name: keeping.line.label.trim(),
+          destination: quote.destination,
+          price_cents: cents(keeping.line.price),
+          vat_rate: keeping.line.vat_rate,
+          unit: travelers > 1 && Number(keeping.line.quantity) === travelers ? "personne" : "voyage",
+        }}
+        open={keeping.open}
+        onClose={() => setKeeping((k) => ({ ...k, open: false }))}
+        finalFocus={() => document.getElementById(`ligne-${keeping.line?.key}`) ?? true}
+        onSaved={() => setKeeping((k) => ({ ...k, open: false }))}
+      />
       <DeleteDraftDialog quote={current} open={deleting} onClose={() => setDeleting(false)} />
 
       <SendDialog

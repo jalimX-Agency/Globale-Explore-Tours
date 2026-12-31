@@ -12,6 +12,7 @@ use App\Models\Backup;
 use App\Models\CommissionPayout;
 use App\Models\Contact;
 use App\Models\Partner;
+use App\Models\Product;
 use App\Models\Quote;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
@@ -42,6 +43,7 @@ class Journal
         'request.deleted' => 'a supprimé {n demandes}', 'request.updated' => 'a modifié {n demandes}', 'request.stage' => 'a changé l\'étape de {n demandes}',
         'quote.deleted' => 'a supprimé {n brouillons de devis}', 'quote.erased' => 'a supprimé {n devis}', 'trip.deleted' => 'a supprimé {n dossiers}', 'trip.assigned' => 'a confié {n dossiers}',
         'message.deleted' => 'a supprimé {n messages du site}', 'partner.archived' => 'a archivé {n agences}', 'partner.restored' => 'a restauré {n agences}', 'partner.deleted' => 'a supprimé {n agences}',
+        'product.deleted' => 'a supprimé {n prestations}', 'product.restored' => 'a remis {n prestations}',
         'user.signed_out' => 'a déconnecté {n personnes}',
     ];
 
@@ -88,6 +90,9 @@ class Journal
         'partner.updated' => ['voyages', null, 'a modifié l\'agence {s}'],
         'partner.archived' => ['voyages', null, 'a archivé l\'agence {s}'],
         'partner.restored' => ['voyages', null, 'a restauré l\'agence {s}'],
+        'product.created' => ['voyages', null, 'a ajouté la prestation {s}'],
+        'product.updated' => ['voyages', null, 'a modifié la prestation {s}'],
+        'product.restored' => ['voyages', null, 'a remis la prestation {s}'],
 
         'traveler.passport_viewed' => ['consultations', 'Passeport', 'a affiché le passeport de {name}, dossier {s}'],
         'document.passport_viewed' => ['consultations', 'Passeport', 'a ouvert la copie du passeport de {name}, dossier {s}'],
@@ -111,6 +116,7 @@ class Journal
         'message.deleted' => ['suppressions', 'Suppression', 'a supprimé un message du site'],
         'newsletter.deleted' => ['suppressions', 'Suppression', 'a supprimé {n adresse} de la newsletter'],
         'partner.deleted' => ['suppressions', 'Suppression', 'a supprimé l\'agence {s}'],
+        'product.deleted' => ['suppressions', 'Suppression', 'a supprimé la prestation {s}'],
 
         'user.created' => ['acces', 'Sensible', 'a ouvert un accès à {s}'],
         'user.updated' => ['acces', 'Sensible', 'a modifié le compte de {s}'],
@@ -144,7 +150,7 @@ class Journal
         'destination' => 'Destination', 'budget_cents' => 'Budget', 'desired_start' => 'Départ souhaité', 'desired_end' => 'Retour souhaité', 'travelers_count' => 'Voyageurs',
         'next_follow_up_at' => 'Prochaine relance', 'stage' => 'Étape', 'status' => 'État', 'total_cents' => 'Prix', 'departure_on' => 'Départ', 'return_on' => 'Retour',
         'amount_cents' => 'Montant', 'received_on' => 'Reçu le', 'method' => 'Moyen', 'role' => 'Rôle', 'commission_rate_bp' => 'Commission',
-        'conditions' => 'Conditions', 'runs_trips' => 'Organise des voyages', 'sends_clients' => 'Envoie des clients', 'iban' => 'IBAN', 'bic' => 'BIC', 'holder' => 'Titulaire', 'bank' => 'Banque',
+        'price_cents' => 'Prix de vente', 'type' => 'Type', 'unit' => 'Compté', 'vat_rate' => 'TVA', 'conditions' => 'Conditions', 'runs_trips' => 'Organise des voyages', 'sends_clients' => 'Envoie des clients', 'iban' => 'IBAN', 'bic' => 'BIC', 'holder' => 'Titulaire', 'bank' => 'Banque',
     ];
 
     // ---- Choisir ------------------------------------------------------------------------------------------------
@@ -198,6 +204,7 @@ class Journal
         $about(Apporteur::class, $people = $named(Apporteur::query()->get(['id', 'name'])));
         $about(CommissionPayout::class, CommissionPayout::query()->select('id')->whereIn('apporteur_id', $people));
         $about(Partner::class, $named(Partner::query()->get(['id', 'name'])));
+        $about(Product::class, $named(Product::withTrashed()->get(['id', 'name'])));
         if (! ctype_digit($word) || Contact::looksLikePhone($word)) {
             $about(TravelRequest::class, TravelRequest::query()->select('id')->whereIn('contact_id', $clients));
             $about(Quote::class, Quote::query()->select('id')->whereIn('travel_request_id', TravelRequest::query()->select('id')->whereIn('contact_id', $clients)));
@@ -398,6 +405,9 @@ class Journal
             $key === 'role' => Role::tryFrom($v)?->label() ?? $v,
             $key === 'source' => ContactSource::tryFrom($v)?->label() ?? $v,
             $key === 'method' => ['virement' => 'Virement', 'carte' => 'Carte', 'especes' => 'Espèces', 'cheque' => 'Chèque'][$v] ?? $v,
+            $key === 'unit' => 'Par '.$v,
+            $key === 'vat_rate' => $v.' %',
+            $key === 'type' => ['activite' => 'Activité', 'hebergement' => 'Hébergement'][$v] ?? Str::ucfirst($v),
             $key === 'language' => ['fr' => 'Français', 'en' => 'Anglais', 'es' => 'Espagnol'][$v] ?? $v,
             default => is_scalar($v) ? (string) $v : '…',
         };

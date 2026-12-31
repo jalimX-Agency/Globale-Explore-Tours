@@ -229,7 +229,7 @@ export function DataTable<T extends { id: string }>({
                   {rowHref ? (
                     <Link href={rowHref(row)} className={CARD}>{body}</Link>
                   ) : onRowClick ? (
-                    <button type="button" onClick={() => onRowClick(row)} className={CARD}>{body}</button>
+                    <button type="button" data-row={row.id} onClick={() => onRowClick(row)} className={CARD}>{body}</button>
                   ) : (
                     <div className={CARD}>{body}</div>
                   )}
@@ -286,7 +286,7 @@ export function DataTable<T extends { id: string }>({
                             <ChevronRight className="size-4" aria-hidden />
                           </Link>
                         ) : (
-                          <button type="button" onClick={() => onRowClick?.(row)} aria-label={`Ouvrir ${card(row).title}`} className={OPEN}>
+                          <button type="button" data-row={row.id} onClick={() => onRowClick?.(row)} aria-label={`Ouvrir ${card(row).title}`} className={OPEN}>
                             <ChevronRight className="size-4" aria-hidden />
                           </button>
                         )}

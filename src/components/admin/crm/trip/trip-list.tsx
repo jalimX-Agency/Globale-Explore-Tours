@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { unstable_rethrow } from "next/navigation";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import type { Person, TripRow } from "@/lib/crm-types";
@@ -14,9 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { cn } from "@/lib/utils";
 import { ConfirmDelete, listNames, SelectAll, SelectionBar, SelectRow, useSelection } from "../selection";
 import { TodoLine, TripChip } from "./trip-block";
-import { FAILED } from "./use-trip";
-
-type Result = Awaited<ReturnType<typeof bulkTrips>>;
+import { useTripBulk } from "./use-assign";
 
 /** Keeps the place in the list for the way back from a file, also when the list is empty. */
 export function RememberList() {
@@ -24,10 +21,21 @@ export function RememberList() {
   return null;
 }
 
+export function AssignMenu({ people, disabled, onPick }: { people: Person[]; disabled: boolean; onPick: (to: Person) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger disabled={disabled} render={<Button size="sm" variant="outline" />}>Confier à</DropdownMenuTrigger>
+      <DropdownMenuContent side="top" className="w-52">
+        {people.map((p) => <DropdownMenuItem key={p.id} onClick={() => onPick(p)}>{p.name}</DropdownMenuItem>)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export function TripTable({ rows, people, isAdmin }: { rows: TripRow[]; people: Person[]; isAdmin: boolean }) {
   const selection = useSelection(rows);
   const [deleting, setDeleting] = useState<TripRow[] | null>(null);
-  const [pending, start] = useTransition();
+  const { pending, act, assign } = useTripBulk(selection);
   // Both actions belong to administrators: without them, a box to tick would do nothing.
   const GRID = cn(
     "grid items-center gap-x-3 gap-y-1 px-3",
@@ -36,41 +44,6 @@ export function TripTable({ rows, people, isAdmin }: { rows: TripRow[]; people: 
       : "grid-cols-[minmax(0,1fr)_auto] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_5.5rem_minmax(0,1.3fr)_6.5rem]",
   );
   const under = cn("@3xl:col-auto", isAdmin ? "col-span-2 col-start-2" : "col-span-2");
-
-  const act = (work: () => Promise<Result>, done: (res: { done: number; kept: string[] }) => void) =>
-    start(async () => {
-      try {
-        const res = await work();
-        if (res.error !== undefined) return void toast.error(res.error);
-        done(res);
-        selection.clear();
-      } catch (e) {
-        unstable_rethrow(e);
-        toast.error(FAILED);
-      }
-    });
-
-  function assign(to: Person) {
-    const moved = selection.chosen.filter((t) => t.owner?.id !== to.id);
-    if (!moved.length) {
-      toast.info(`${to.name} suit déjà ${selection.chosen.length > 1 ? "ces dossiers" : "ce dossier"}.`);
-      return selection.clear();
-    }
-    // Each file goes back to whoever had it; one that nobody followed cannot be handed back.
-    const before = Map.groupBy(moved.filter((t) => t.owner), (t) => t.owner!.id);
-    act(() => bulkTrips(moved.map((t) => t.id), { action: "assign", owner_id: to.id }), (res) =>
-      toast.success(`${count(res.done, "dossier confié", "dossiers confiés")} à ${to.name}`, {
-        duration: 8000,
-        action: before.size > 0 ? {
-          label: "Défaire",
-          onClick: () => act(async () => {
-            let last: Result = { done: 0, kept: [] };
-            for (const [owner, list] of before) last = await bulkTrips(list.map((t) => t.id), { action: "assign", owner_id: owner });
-            return last;
-          }, () => toast.success("C'est défait.")),
-        } : undefined,
-      }));
-  }
 
   const remove = (ids: number[]) => act(() => bulkTrips(ids, { action: "delete" }), (res) => {
     if (res.done) toast.success(count(res.done, "dossier supprimé", "dossiers supprimés"));
@@ -109,12 +82,7 @@ export function TripTable({ rows, people, isAdmin }: { rows: TripRow[]; people: 
       </div>
 
       <SelectionBar selection={selection}>
-        <DropdownMenu>
-          <DropdownMenuTrigger disabled={pending} render={<Button size="sm" variant="outline" />}>Confier à</DropdownMenuTrigger>
-          <DropdownMenuContent side="top" className="w-52">
-            {people.map((p) => <DropdownMenuItem key={p.id} onClick={() => assign(p)}>{p.name}</DropdownMenuItem>)}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AssignMenu people={people} disabled={pending} onPick={assign} />
         <Button size="sm" variant="destructive" disabled={pending} onClick={() => setDeleting(selection.chosen)}>
           <Trash2 className="size-3.5" aria-hidden />
           Supprimer

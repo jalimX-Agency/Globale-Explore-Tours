@@ -3,12 +3,13 @@ import { getServerSession } from "next-auth";
 import { Search, X } from "lucide-react";
 import { authOptions } from "@/lib/auth";
 import { crmFetch, CrmApiError } from "@/lib/crm";
-import type { TripList } from "@/lib/crm-types";
+import type { Departure, Person, TripList } from "@/lib/crm-types";
 import { OnlyFrom } from "@/components/admin/crm/apporteur/brought-by";
 import { PageHeader } from "@/components/admin/page-header";
 import { buttonVariants } from "@/components/admin/ui/button";
 import { Input } from "@/components/admin/ui/input";
 import { NewTripButton } from "@/components/admin/crm/trip/new-trip";
+import { Departures } from "@/components/admin/crm/trip/departures";
 import { RememberList, TripTable } from "@/components/admin/crm/trip/trip-list";
 import { cn } from "@/lib/utils";
 
@@ -28,29 +29,57 @@ const listHref = (filter: string, q?: string, page = 1, apporteur?: number) => {
 };
 
 /** The website and the CRM deploy separately: for a few minutes an older CRM may not know this page yet. */
-async function load(query: Record<string, string | number | undefined>): Promise<TripList | null> {
+async function load<T>(path: string, query?: Record<string, string | number | undefined>): Promise<T | null> {
   try {
-    return await crmFetch<TripList>("/trip-files", { query });
+    return await crmFetch<T>(path, { query });
   } catch (e) {
     if (e instanceof CrmApiError && e.status === 404) return null;
     throw e;
   }
 }
 
-export default async function DossiersPage({ searchParams }: { searchParams: Promise<{ filter?: string; q?: string; page?: string; apporteur?: string }> }) {
-  const { filter: asked, q: typed, page: wanted, apporteur } = await searchParams;
+/** The same files, as a list to work through or by departure. */
+function Views({ departures }: { departures?: boolean }) {
+  return (
+    <nav aria-label="Affichage des dossiers" className="flex w-fit rounded-lg border border-line bg-sunken p-0.5 max-sm:w-full">
+      {([["/admin/crm/dossiers", "Dossiers", !departures], ["/admin/crm/dossiers?vue=departs", "Départs", !!departures]] as const).map(([href, label, on]) => (
+        <Link key={href} href={href} aria-current={on ? "page" : undefined}
+          className={cn("grid h-8 place-items-center rounded-md px-4 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:h-10 max-sm:flex-1", on ? "bg-card font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+const Updating = () => <p className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center text-sm">Le CRM se met à jour. Rechargez cette page dans quelques minutes.</p>;
+
+async function DeparturesView() {
+  const list = await load<{ data: Departure[]; people: Person[] }>("/departures");
+  return (
+    <div className="space-y-4">
+      <RememberList />
+      <PageHeader title="Dossiers de voyage" action={<NewTripButton className="max-sm:w-full" />} />
+      {list ? <Departures rows={list.data} people={list.people} switcher={<Views departures />} /> : <><Views departures /><Updating /></>}
+    </div>
+  );
+}
+
+export default async function DossiersPage({ searchParams }: { searchParams: Promise<{ filter?: string; q?: string; page?: string; apporteur?: string; vue?: string }> }) {
+  const { vue, filter: asked, q: typed, page: wanted, apporteur } = await searchParams;
+  if (vue === "departs") return <DeparturesView />;
   const q = typed?.trim() || undefined;
   // A search looks everywhere, unless a filter is chosen on top of it.
   const filter = FILTERS.some(([key]) => key === asked) ? asked! : q ? "tous" : "encours";
   const [session, list] = await Promise.all([
     getServerSession(authOptions),
-    load({ filter, q, apporteur, page: wanted ? Number(wanted) || 1 : undefined }),
+    load<TripList>("/trip-files", { filter, q, apporteur, page: wanted ? Number(wanted) || 1 : undefined }),
   ]);
   if (!list) {
     return (
       <div className="space-y-4">
         <PageHeader title="Dossiers de voyage" />
-        <p className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center text-sm">Le CRM se met à jour. Rechargez cette page dans quelques minutes.</p>
+        <Updating />
       </div>
     );
   }
@@ -64,6 +93,7 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
     <div className="space-y-4">
       <RememberList />
       <PageHeader title="Dossiers de voyage" action={<NewTripButton className="max-sm:w-full" />} />
+      <Views />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Filtrer les dossiers" className="flex flex-wrap gap-1.5">

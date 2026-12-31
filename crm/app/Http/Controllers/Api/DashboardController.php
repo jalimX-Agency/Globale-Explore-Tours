@@ -66,6 +66,7 @@ class DashboardController extends Controller
             'follow_ups_due' => (clone $active)->where('next_follow_up_at', '<=', now()->endOfDay())->distinct()->count('contact_id'),
             'by_stage' => collect(RequestStage::cases())->map(fn ($s) => ['value' => $s->value, 'label' => $s->label(), 'count' => (int) ($byStage[$s->value] ?? 0)])->values(),
             'upcoming_follow_ups' => $upcoming,
+            'departures' => DepartureController::next($user),
         ];
 
         // Chiffres financiers : le champ n'existe pas pour un apporteur (3.2), il n'est pas masqué.

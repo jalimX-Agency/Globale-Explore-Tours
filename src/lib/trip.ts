@@ -1,6 +1,6 @@
 // How a trip file is worded. What there is to do, and its state, are decided by the CRM
 // (crm/app/Models/TripFile.php): nothing here computes them again.
-import { daysUntil, frDate, type PaymentMethod, type RecordTrip, type TripStatus, type TripSummary } from "@/lib/crm-types";
+import { daysUntil, frDate, type Departure, type PaymentMethod, type RecordTrip, type TripMissing, type TripStatus, type TripSummary } from "@/lib/crm-types";
 import { frDay, today } from "@/lib/quote";
 
 export const TRIP_STATUS: Record<TripStatus, { label: string; tone: "neutral" | "info" | "money" | "warn" | "problem" }> = {
@@ -99,6 +99,32 @@ export function todoText(t: TripSummary): { title: string; detail: string; actio
         : { title: "Voyage en cours", detail: `Retour le ${frDay(t.return_on!)}.` };
     }
   }
+}
+
+/** One thing missing before a departure, in a few words. */
+export function missingText(m: TripMissing): string {
+  const amount = money(m.amount_cents ?? 0);
+  const many = (m.count ?? 1) > 1;
+  switch (m.code) {
+    case "dates": return "Dates à fixer";
+    case "payment": return `${amount} à régler`;
+    case "deposit": return `Acompte de ${amount} attendu`;
+    case "balance_late": return `Solde de ${amount} en retard`;
+    case "balance": return `Solde de ${amount}${m.date ? ` avant le ${frDay(m.date).slice(0, 5)}` : ""}`;
+    case "travelers": return `${count(m.count ?? 1, "voyageur")} à compléter`;
+    case "passport_expired": return many ? `${m.count} passeports expirent avant le retour` : `Le passeport${m.name ? ` de ${m.name}` : ""} expire avant le retour`;
+    case "passport": return many ? `${m.count} passeports à renouveler` : `Passeport${m.name ? ` de ${m.name}` : ""} à renouveler`;
+    case "documents_missing": return "Aucun document";
+    case "documents": return `${count(m.count ?? 1, "document")} à envoyer`;
+  }
+}
+
+/** "dans 5 j", "demain" ; for those away, when they come back. */
+export function whenText(d: Departure): string {
+  const day = d.group === "away" ? d.return_on : d.departure_on;
+  if (!day) return "";
+  const n = daysTo(day);
+  return `${d.group === "away" ? "rentre " : ""}${n === 0 ? "aujourd'hui" : n === 1 ? "demain" : `dans ${n} j`}`;
 }
 
 export const travelerName = (p: { first_name: string | null; last_name: string | null }) => [p.first_name, p.last_name].filter(Boolean).join(" ");

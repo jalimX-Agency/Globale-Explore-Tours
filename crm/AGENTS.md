@@ -67,3 +67,10 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Une nouvelle action se déclare dans `Journal::ACTIONS` (famille, étiquette, phrase) : un test échoue sinon.
 - L'administrateur technique laisse une ligne quand il ouvre des chiffres ou des commissions (`ActivityLog::consulted`), une fois par heure et par écran. Un nouvel écran de chiffres doit l'appeler.
 - L'adresse IP est celle de la personne : le site la transmet avec `CRM_INTAKE_KEY`. Sans cette clé, la ligne porterait celle du serveur du site.
+
+## Produits et départs
+- `products` ne contient que les prestations vendues à côté d'un voyage (assurance, transfert). Les voyages du site restent dans la base du site, qui les lit seule (`/admin/crm/voyages`) : ne jamais les copier ici.
+- Tout le monde lit les produits et s'en sert dans un devis ; seuls les administrateurs les ajoutent, les changent ou les suppriment. Un même nom (accents et majuscules ignorés) ne se crée pas deux fois.
+- Une ligne de devis recopie le nom, le prix et la TVA du produit : changer ou supprimer un produit ne touche aucun devis déjà écrit. Un prix vide se saisit dans le devis, il ne vaut pas zéro.
+- Un départ n'est pas une table : `DepartureController` lit les dossiers en cours, et `TripFile::missing()` dit ce qui manque. Une nouvelle chose à vérifier avant un départ s'ajoute là, avec son ton (`late`, `warn`, `quiet`).
+- Places, guides, prix d'achat et marges relèvent de la phase 2.
