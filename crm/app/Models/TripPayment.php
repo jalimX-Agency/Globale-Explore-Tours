@@ -10,6 +10,9 @@ class TripPayment extends Model
 {
     public const METHODS = ['virement', 'carte', 'especes', 'cheque'];
 
+    /** Repris d'un ancien fichier, qui ne le disait pas. Ne se choisit pas à la saisie. */
+    public const UNKNOWN = 'inconnu';
+
     protected $fillable = ['trip_file_id', 'amount_cents', 'received_on', 'method', 'note', 'created_by'];
 
     protected function casts(): array

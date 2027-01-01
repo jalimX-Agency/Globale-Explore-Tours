@@ -29,7 +29,7 @@ final class Reports
 
     private const REASONS = 5;
 
-    private const METHODS = ['virement' => 'Virement', 'carte' => 'Carte bancaire', 'especes' => 'Espèces', 'cheque' => 'Chèque'];
+    private const METHODS = ['virement' => 'Virement', 'carte' => 'Carte bancaire', 'especes' => 'Espèces', 'cheque' => 'Chèque', TripPayment::UNKNOWN => 'Non précisé'];
 
     public Carbon $from;
 
@@ -210,7 +210,7 @@ final class Reports
     /** Ce que les clients doivent aujourd'hui, quelle que soit la période : le plus urgent d'abord. */
     private static function owed(): array
     {
-        $lines = TripFile::query()->where('status', '!=', TripFileStatus::Cancelled)->whereColumn('paid_cents', '<', 'total_cents')
+        $lines = TripFile::query()->owing()
             ->with(['contact', 'quote:id,sent_at'])->get()->map(function (TripFile $f) {
                 $plan = $f->schedule();
                 $deposit = $f->paid_cents < $plan['deposit_cents'];
@@ -267,8 +267,8 @@ final class Reports
         $agency = fn (TripFile $f, string $role) => $f->partners->where('pivot.role', $role)->pluck('name')->implode(', ');
         $rows = $this->trips()->with(['contact', 'travelRequest:id,source', 'apporteur:id,name', 'partners'])->withCount('travelers')->oldest()->oldest('id')->get()->map(fn (TripFile $f) => [
             $f->reference, $f->created_at->toDateString(), $f->contact->fullName(), $f->contact->country, $f->circuit, Places::country($f->circuit),
-            $f->departure_on?->toDateString(), $f->return_on?->toDateString(), $f->travelers_count, $f->total_cents, $f->paid_cents,
-            $f->status === TripFileStatus::Cancelled ? 0 : $f->balanceCents(), $f->status->label(), $f->isSold() ? 'Oui' : 'Non',
+            $f->departure_on?->toDateString(), $f->return_on?->toDateString(), $f->travelers_count, $f->total_cents, $f->payment_unknown ? null : $f->paid_cents,
+            $f->payment_unknown ? null : ($f->status === TripFileStatus::Cancelled ? 0 : $f->balanceCents()), $f->status->label(), $f->isSold() ? 'Oui' : 'Non',
             self::belongs('source', $f)[0][1], $f->apporteur?->name, $agency($f, 'organise'), $agency($f, 'envoie'),
         ]);
 

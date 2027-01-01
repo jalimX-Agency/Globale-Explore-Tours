@@ -8,7 +8,7 @@ import { ArrowLeft, Mail, Pencil, Plus, Send } from "lucide-react";
 import type { TripDetail, TripPayment, TripStatus } from "@/lib/crm-types";
 import { groupOf } from "@/lib/documents";
 import { frDay } from "@/lib/quote";
-import { count, daysTo, METHODS, money, stepMessage, todoText, TRIP_STATUS, tripDates, type TodoAction } from "@/lib/trip";
+import { count, daysTo, methodLabel, money, stepMessage, todoText, TRIP_STATUS, tripDates, type TodoAction } from "@/lib/trip";
 import { markRefund } from "@/app/admin/(crm)/crm/dossiers/actions";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { TOUCH } from "@/components/admin/editor/touch";
@@ -47,7 +47,7 @@ function Track({ status }: { status: TripStatus }) {
 
 /** Where the trip stands on the calendar, after its dates. */
 function when(t: TripDetail): string {
-  if (t.status === "annule" || t.status === "termine" || !t.departure_on || !t.return_on || daysTo(t.return_on) < 0) return count(t.travelers_count, "voyageur");
+  if (t.status === "annule" || t.status === "termine" || !t.departure_on || daysTo(t.return_on ?? t.departure_on) < 0) return count(t.travelers_count, "voyageur");
   const days = daysTo(t.departure_on);
   return days > 0 ? `départ dans ${count(days, "jour")}` : days === 0 ? "départ aujourd'hui" : "en voyage";
 }
@@ -57,6 +57,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
   const over = trip.paid_cents - trip.total_cents;
   const last = cancel
     ? { label: "À rembourser", cents: cancel.refunded_on ? 0 : cancel.refund_cents }
+    : trip.payment_unknown ? { label: "Reste", cents: null }
     : over > 0 ? { label: "Trop-perçu", cents: over } : { label: "Reste", cents: trip.total_cents - trip.paid_cents };
   const row = "grid min-h-12 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 border-t border-line px-4 py-2 text-sm sm:grid-cols-[5.75rem_minmax(0,1fr)_auto_auto] sm:px-5";
   return (
@@ -67,10 +68,10 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
       </div>
       <div aria-hidden className="h-1.5 bg-sunken"><div className="h-full bg-money" style={{ width: `${trip.total_cents ? Math.min(100, (trip.paid_cents / trip.total_cents) * 100) : 0}%` }} /></div>
       <dl className="grid grid-cols-3 divide-x divide-line border-t border-line">
-        {[{ label: "Prix", cents: trip.total_cents }, { label: "Reçu", cents: trip.paid_cents }, last].map((m) => (
+        {[{ label: "Prix", cents: trip.total_cents }, { label: "Reçu", cents: trip.payment_unknown ? null : trip.paid_cents }, last].map((m) => (
           <div key={m.label} className="min-w-0 px-3 py-3 sm:px-5">
             <dt className="text-[13px] text-muted-foreground">{m.label}</dt>
-            <dd className="text-base font-semibold tabular-nums sm:text-[19px]">{money(m.cents)}</dd>
+            <dd className="text-base font-semibold tabular-nums sm:text-[19px]">{m.cents === null ? "Inconnu" : money(m.cents)}</dd>
           </div>
         ))}
       </dl>
@@ -78,7 +79,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
         {trip.payments.map((p) => (
           <li key={p.id} className={row}>
             <span className="text-muted-foreground tabular-nums max-sm:col-start-1 max-sm:row-start-2 max-sm:text-[13px]">{frDay(p.received_on)}</span>
-            <span className="min-w-0 break-words max-sm:col-start-1 max-sm:row-start-1">{METHODS.find((m) => m.value === p.method)?.label ?? p.method}{p.note && <span className="text-muted-foreground"> · {p.note}</span>}</span>
+            <span className="min-w-0 break-words max-sm:col-start-1 max-sm:row-start-1">{methodLabel(p.method)}{p.note && <span className="text-muted-foreground"> · {p.note}</span>}</span>
             <span className="font-semibold tabular-nums max-sm:row-span-2">{money(p.amount_cents)}</span>
             {cancel || !trip.can_pay ? <span /> : <Button variant="link" className="max-sm:row-span-2" aria-label={`Corriger le paiement de ${money(p.amount_cents)}`} onClick={() => onPay(p)}>Corriger</Button>}
           </li>
@@ -93,7 +94,7 @@ function Payments({ trip, onPay, onUndoRefund }: { trip: TripDetail; onPay: (p?:
         )}
         {trip.payments.length === 0 && (
           <li className="border-t border-line px-4 py-3.5 text-sm text-muted-foreground sm:px-5">
-            Aucun paiement noté.{cancel ? "" : trip.balance_due_on ? ` Acompte de 33 % : ${money(trip.deposit_cents)}, puis solde avant le ${frDay(trip.balance_due_on)}.` : " Le total est à régler maintenant."}
+            {trip.payment_unknown ? "Le fichier importé ne dit pas ce qui a été payé." : "Aucun paiement noté."}{cancel || trip.payment_unknown ? "" : trip.balance_due_on ? ` Acompte de 33 % : ${money(trip.deposit_cents)}, puis solde avant le ${frDay(trip.balance_due_on)}.` : " Le total est à régler maintenant."}
           </li>
         )}
       </ul>

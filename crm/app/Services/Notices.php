@@ -78,7 +78,7 @@ final class Notices
 
     private static function balances($trips): Collection
     {
-        $files = $trips->mayNeedWork()->whereColumn('paid_cents', '<', 'total_cents')->where('status', '!=', 'annule')
+        $files = $trips->owing()
             ->with(['contact', 'quote:id,sent_at', 'travelers'])->get();
         $asked = self::messaged('solde', $files);
 

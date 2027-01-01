@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DepartureController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\EmailTemplateController;
+use App\Http\Controllers\Api\ImportController;
 use App\Http\Controllers\Api\IntakeController;
 use App\Http\Controllers\Api\JournalController;
 use App\Http\Controllers\Api\MessageController;
@@ -118,6 +119,12 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/products', [ProductController::class, 'store']);
     Route::post('/products/bulk', [ProductController::class, 'bulk']);
     Route::put('/products/{product}', [ProductController::class, 'update']);
+
+    Route::get('/imports', [ImportController::class, 'index']);
+    Route::post('/imports', [ImportController::class, 'store']);
+    Route::post('/imports/check', [ImportController::class, 'check']);
+    Route::get('/imports/{import}/undo', [ImportController::class, 'undoing']);
+    Route::post('/imports/{import}/undo', [ImportController::class, 'undo']);
 
     Route::get('/departures', [DepartureController::class, 'index']);
     Route::get('/trip-files', [TripFileController::class, 'index']);

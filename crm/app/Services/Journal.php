@@ -54,6 +54,7 @@ class Journal
         'contact.archived' => ['clients', null, 'a archivé {s}'],
         'contact.restored' => ['clients', null, 'a restauré {s}'],
         'contact.attributed' => ['clients', null, 'a {to} {s}{by}'],
+        'import.created' => ['clients', 'Import', 'a importé le fichier {s}'],
         'contact.recovered' => ['clients', null, 'a repris {s} dans une sauvegarde'],
         'request.created' => ['clients', null, 'a ajouté une demande pour {s}'],
         'request.created_with_quote' => ['clients', null, 'a ajouté une demande pour {s}'],
@@ -114,6 +115,7 @@ class Journal
         'traveler.removed' => ['suppressions', 'Suppression', 'a retiré {name} du dossier {s}'],
         'document.removed' => ['suppressions', 'Suppression', 'a supprimé {files} du dossier {s}'],
         'message.deleted' => ['suppressions', 'Suppression', 'a supprimé un message du site'],
+        'import.cancelled' => ['suppressions', 'Annulation', 'a annulé l\'import du fichier {s}'],
         'newsletter.deleted' => ['suppressions', 'Suppression', 'a supprimé {n adresse} de la newsletter'],
         'partner.deleted' => ['suppressions', 'Suppression', 'a supprimé l\'agence {s}'],
         'product.deleted' => ['suppressions', 'Suppression', 'a supprimé la prestation {s}'],
@@ -420,6 +422,7 @@ class Journal
         return match ($l->action) {
             'trip.cancelled', 'quote.refused', 'request.stage' => $a['reason'] ?? null,
             'report.requested' => $a['message'] ?? null,
+            'import.created', 'import.cancelled' => $a['what'] ?? null,
             'quote.emailed' => isset($a['to']) ? 'Envoyé à '.$a['to'] : null,
             default => null,
         };

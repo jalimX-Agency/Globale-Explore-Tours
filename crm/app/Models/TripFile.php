@@ -35,6 +35,7 @@ class TripFile extends Model
         'deposit_cents' => 0,
         'paid_cents' => 0,
         'refund_cents' => 0,
+        'payment_unknown' => false,
     ];
 
     protected $fillable = [
@@ -47,7 +48,7 @@ class TripFile extends Model
     {
         return [
             'status' => TripFileStatus::class, 'departure_on' => 'date', 'return_on' => 'date',
-            'cancelled_on' => 'date', 'refunded_on' => 'date',
+            'cancelled_on' => 'date', 'refunded_on' => 'date', 'payment_unknown' => 'boolean',
         ];
     }
 
@@ -123,9 +124,15 @@ class TripFile extends Model
         return $this->hasMany(Exchange::class);
     }
 
+    public function import(): BelongsTo
+    {
+        return $this->belongsTo(Import::class);
+    }
+
+    /** Ce que le client doit encore. Un ancien voyage dont on ne sait pas s'il est payé n'est pas une dette. */
     public function balanceCents(): int
     {
-        return max(0, $this->total_cents - $this->paid_cents);
+        return $this->payment_unknown ? 0 : max(0, $this->total_cents - $this->paid_cents);
     }
 
     public function commissionCents(): int
@@ -150,10 +157,7 @@ class TripFile extends Model
     {
         $this->unsetRelation('travelers')->unsetRelation('payments');
         $before = $this->status;
-        $this->paid_cents = (int) $this->payments()->sum('amount_cents');
-        $this->deposit_cents = $this->schedule()['deposit_cents'];
-        $this->search_text = Contact::searchable($this->reference, $this->circuit, ...$this->travelers->map(fn (Traveler $t) => $t->name())->all());
-        $this->status = $this->deducedStatus();
+        $this->derive();
         $this->save();
         if ($before !== $this->status && ! in_array(TripFileStatus::Cancelled, [$before, $this->status], true)) {
             ActivityLog::record('trip.status', $this, ['status' => $before->value], ['status' => $this->status->value]);
@@ -164,22 +168,39 @@ class TripFile extends Model
         }
     }
 
+    /** Tout ce qui découle des voyageurs, des paiements et des dates, sans rien écrire. */
+    public function derive(): void
+    {
+        $this->paid_cents = (int) $this->payments->sum('amount_cents');
+        // Un paiement noté : on sait maintenant où en est le client.
+        $this->payment_unknown = $this->payment_unknown && $this->paid_cents === 0;
+        $this->deposit_cents = $this->schedule()['deposit_cents'];
+        $this->search_text = Contact::searchable($this->reference, $this->circuit, ...$this->travelers->map(fn (Traveler $t) => $t->name())->all());
+        $this->status = $this->deducedStatus();
+    }
+
     private function deducedStatus(): TripFileStatus
     {
         return match (true) {
             $this->cancelled_on !== null => TripFileStatus::Cancelled,
             // RG21 : terminé le lendemain du retour. Sans aucun paiement, rien ne dit que le voyage a eu lieu.
-            $this->isPast() && $this->paid_cents > 0 => TripFileStatus::Finished,
+            // Un ancien voyage repris d'un fichier, lui, a été vendu : seul son paiement est inconnu.
+            $this->isPast() && ($this->paid_cents > 0 || $this->payment_unknown) => TripFileStatus::Finished,
             // RG20 : jamais confirmé sans les voyageurs, ni sans l'acompte.
-            $this->incomplete()->isNotEmpty() || $this->travelers->isEmpty() || $this->paid_cents < $this->deposit_cents => TripFileStatus::Pending,
+            $this->incomplete()->isNotEmpty() || $this->travelers->isEmpty() || (! $this->payment_unknown && $this->paid_cents < $this->deposit_cents) => TripFileStatus::Pending,
             $this->paid_cents >= $this->total_cents => TripFileStatus::Paid,
             default => TripFileStatus::Confirmed,
         };
     }
 
+    /** Un fichier importé n'a pas toujours la date de retour : ce nombre de jours après le départ, le voyage est terminé. */
+    private const LONGEST_DAYS = 30;
+
     public function isPast(): bool
     {
-        return $this->return_on !== null && $this->return_on->lt(today());
+        $back = $this->return_on ?? ($this->import_id ? $this->departure_on?->copy()->addDays(self::LONGEST_DAYS) : null);
+
+        return $back !== null && $back->lt(today());
     }
 
     /** Les voyageurs dont il manque le nom, le prénom ou la date de naissance. */
@@ -202,6 +223,9 @@ class TripFile extends Model
             return $this->refund_cents > 0 && ! $this->refunded_on
                 ? $make('refund', 'warn', ['amount_cents' => $this->refund_cents])
                 : $make('cancelled', 'quiet', ['amount_cents' => $this->refund_cents]);
+        }
+        if ($this->payment_unknown) {
+            return $make('payment_unknown', $this->isPast() ? 'quiet' : 'warn', ['amount_cents' => $this->total_cents]);
         }
         if ($this->status === TripFileStatus::Finished) {
             return $rest ? $make('unpaid', 'late', ['amount_cents' => $rest]) : $make('finished', 'quiet');
@@ -255,13 +279,15 @@ class TripFile extends Model
         $out = [];
         $days = $this->departure_on ? (int) today()->diffInDays($this->departure_on, false) : null;
         if ($days === null || $this->return_on === null) {
-            $out[] = ['code' => 'dates', 'tone' => 'warn'];
+            $out[] = ['code' => 'dates', 'tone' => 'warn', 'date' => $this->departure_on?->toDateString()];
         }
 
         $schedule = $this->schedule();
         $rest = $this->balanceCents();
         $due = $schedule['balance_due_on'];
-        if ($this->paid_cents < $schedule['deposit_cents']) {
+        if ($this->payment_unknown) {
+            $out[] = ['code' => 'payment_unknown', 'tone' => 'warn'];
+        } elseif ($this->paid_cents < $schedule['deposit_cents']) {
             // À une semaine du départ, un voyage pas payé ne peut plus attendre.
             $out[] = ['code' => $rest === $schedule['deposit_cents'] - $this->paid_cents ? 'payment' : 'deposit', 'tone' => $days !== null && $days < 7 ? 'late' : 'warn', 'amount_cents' => $schedule['deposit_cents'] - $this->paid_cents];
         } elseif ($rest) {
@@ -303,14 +329,21 @@ class TripFile extends Model
     {
         return $query->where(fn ($w) => $w
             ->whereIn('trip_files.status', [TripFileStatus::Confirmed, TripFileStatus::Paid, TripFileStatus::Finished])
-            ->orWhere(fn ($q) => $q->where('trip_files.status', TripFileStatus::Pending)->where('paid_cents', '>', 0)->whereColumn('paid_cents', '>=', 'deposit_cents')));
+            ->orWhere(fn ($q) => $q->where('trip_files.status', TripFileStatus::Pending)->where('paid_cents', '>', 0)->whereColumn('paid_cents', '>=', 'deposit_cents'))
+            ->orWhere(fn ($q) => $q->where('trip_files.status', '!=', TripFileStatus::Cancelled)->where('payment_unknown', true)));
     }
 
     /** La même règle que scopeSold(), sur un dossier déjà chargé. */
     public function isSold(): bool
     {
         return $this->status !== TripFileStatus::Cancelled
-            && ($this->status !== TripFileStatus::Pending || ($this->paid_cents > 0 && $this->paid_cents >= $this->deposit_cents));
+            && ($this->status !== TripFileStatus::Pending || $this->payment_unknown || ($this->paid_cents > 0 && $this->paid_cents >= $this->deposit_cents));
+    }
+
+    /** Il reste quelque chose à payer, et on le sait. */
+    public function scopeOwing(Builder $query): Builder
+    {
+        return $query->where('trip_files.status', '!=', TripFileStatus::Cancelled)->where('payment_unknown', false)->whereColumn('paid_cents', '<', 'total_cents');
     }
 
     /** Les dossiers où il peut rester quelque chose à faire : le reste n'a pas besoin d'être chargé pour le savoir. */
@@ -318,7 +351,7 @@ class TripFile extends Model
     {
         return $query->where(fn ($w) => $w
             ->whereIn('status', [TripFileStatus::Pending, TripFileStatus::Confirmed, TripFileStatus::Paid])
-            ->orWhere(fn ($q) => $q->where('status', TripFileStatus::Finished)->whereColumn('paid_cents', '<', 'total_cents'))
+            ->orWhere(fn ($q) => $q->where('status', TripFileStatus::Finished)->where('payment_unknown', false)->whereColumn('paid_cents', '<', 'total_cents'))
             ->orWhere(fn ($q) => $q->where('status', TripFileStatus::Cancelled)->where('refund_cents', '>', 0)->whereNull('refunded_on')));
     }
 
@@ -327,6 +360,8 @@ class TripFile extends Model
     {
         return $query->where('trip_files.status', TripFileStatus::Finished)->whereColumn('paid_cents', '>=', 'total_cents')
             ->whereDate('return_on', '<=', today()->subDays(Notices::THANK_AFTER_DAYS))->whereDate('return_on', '>=', today()->subDays(Notices::THANK_UNTIL_DAYS))
+            // Déjà rentré quand son fichier a été importé : ce client-là, l'agence l'a déjà revu.
+            ->where(fn ($q) => $q->whereNull('trip_files.import_id')->orWhereHas('import', fn ($i) => $i->whereRaw('date(imports.created_at) <= date(trip_files.return_on)')))
             ->whereDoesntHave('messages', fn ($m) => $m->where('template', 'merci'));
     }
 
@@ -411,7 +446,9 @@ class TripFile extends Model
      */
     public static function upkeep(): void
     {
-        $over = static::query()->whereDate('return_on', '<', today())->where('paid_cents', '>', 0)
+        $over = static::query()->where(fn ($q) => $q->whereDate('return_on', '<', today())
+            ->orWhere(fn ($w) => $w->whereNull('return_on')->whereNotNull('import_id')->whereDate('departure_on', '<', today()->subDays(self::LONGEST_DAYS))))
+            ->where(fn ($q) => $q->where('paid_cents', '>', 0)->orWhere('payment_unknown', true))
             ->whereNotIn('status', [TripFileStatus::Finished, TripFileStatus::Cancelled])->pluck('id');
         foreach ($over as $id) {
             DB::transaction(fn () => static::lockForUpdate()->find($id)?->sync());

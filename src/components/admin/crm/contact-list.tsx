@@ -67,10 +67,13 @@ export function ContactList({ rows, meta, q, filter, isAdmin }: {
       <PageHeader
         title="Prospects & clients"
         action={
-          <Link href="/admin/crm/prospects/new" className={buttonVariants({ variant: "accent" })}>
-            <Plus className="size-4" aria-hidden />
-            Nouveau prospect
-          </Link>
+          <div className="flex flex-wrap gap-2 max-lg:[&>*]:min-h-11 max-sm:[&>*]:px-3">
+            {isAdmin && <Link href="/admin/crm/importer" className={buttonVariants({ variant: "outline" })}>Importer un fichier</Link>}
+            <Link href="/admin/crm/prospects/new" className={buttonVariants({ variant: "accent" })}>
+              <Plus className="size-4" aria-hidden />
+              Nouveau prospect
+            </Link>
+          </div>
         }
       />
 

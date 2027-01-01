@@ -103,9 +103,9 @@ function PayForm({ api, payment, onClose, busy, submit, error }: FormProps & { p
   const [editing] = useState(payment); // stays put while the window closes
   const [amount, setAmount] = useState(() => priceText(editing?.amount_cents ?? (trip.paid_cents < trip.deposit_cents ? trip.deposit_cents - trip.paid_cents : Math.max(0, trip.total_cents - trip.paid_cents))));
   const [on, setOn] = useState(editing?.received_on ?? today());
-  const [method, setMethod] = useState<PaymentMethod>(editing?.method ?? "virement");
+  const [method, setMethod] = useState<PaymentMethod | "">(editing ? (editing.method === "inconnu" ? "" : editing.method) : "virement");
   const [note, setNote] = useState(editing?.note ?? "");
-  const [errors, setErrors] = useState<Partial<Record<"amount" | "on", string>>>({});
+  const [errors, setErrors] = useState<Partial<Record<"amount" | "on" | "method", string>>>({});
   const value = cents(amount);
   const says = effect(trip, value, editing?.amount_cents ?? 0);
 
@@ -115,8 +115,9 @@ function PayForm({ api, payment, onClose, busy, submit, error }: FormProps & { p
     const found = {
       amount: value === null ? "Ce montant ne se lit pas." : value <= 0 ? "Écrivez un montant." : undefined,
       on: !on || on > today() ? "Choisissez une date passée ou aujourd'hui." : undefined,
+      method: method ? undefined : "Choisissez le moyen de paiement.",
     };
-    if (refuse(form.current, found, setErrors)) return;
+    if (refuse(form.current, found, setErrors) || !method) return;
     const values = { amount_cents: value!, received_on: on, method, note: note.trim() || null };
     submit(() => savePayment(trip.id, values, editing?.id), (res) => {
       const added = res.trip.payments.find((p) => !res.before.payments.some((b) => b.id === p.id));
@@ -136,11 +137,14 @@ function PayForm({ api, payment, onClose, busy, submit, error }: FormProps & { p
           {(a) => <Input {...a} type="date" max={today()} value={on} onChange={(e) => { setOn(e.target.value); setErrors((p) => ({ ...p, on: undefined })); }} />}
         </Row>
       </div>
-      <Label text="Moyen">
-        <select value={method} onChange={(e) => setMethod(e.target.value as PaymentMethod)} className={cn(fieldBase, "h-9 max-lg:h-11 max-lg:text-base")}>
-          {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-        </select>
-      </Label>
+      <Row label="Moyen" error={errors.method}>
+        {(a) => (
+          <select {...a} value={method} onChange={(e) => { setMethod(e.target.value as PaymentMethod); setErrors((p) => ({ ...p, method: undefined })); }} className={cn(fieldBase, "h-9 max-lg:h-11 max-lg:text-base")}>
+            {!method && <option value="" disabled>Non précisé</option>}
+            {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+          </select>
+        )}
+      </Row>
       <Label text="Note (facultatif)"><Input value={note} maxLength={255} onChange={(e) => setNote(e.target.value)} /></Label>
       <p role="status" className={cn(NOTE, says.wrong && "bg-[var(--color-status-warning-soft)] text-[var(--color-status-warning-text)]")}>{says.text}</p>
       {editing && (

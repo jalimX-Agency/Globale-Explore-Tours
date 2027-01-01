@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { crmFetch, CrmApiError } from "@/lib/crm";
-import type { PaymentValues, TripDetail } from "@/lib/crm-types";
+import type { PaymentValues, TripDetail, TripPayment } from "@/lib/crm-types";
 import { change, sentence, type TripResult } from "./change";
 
 export type TripValues = { destination: string; departure_on: string; return_on: string; total_cents: number };
@@ -35,7 +35,7 @@ export async function saveTrip(id: number, values: TripValues): Promise<TripResu
 }
 
 /** Without `paymentId`, a new payment. */
-export async function savePayment(id: number, values: PaymentValues, paymentId?: number): Promise<TripResult> {
+export async function savePayment(id: number, values: PaymentValues | Omit<TripPayment, "id">, paymentId?: number): Promise<TripResult> {
   return change(`${id}/payments${paymentId ? `/${paymentId}` : ""}`, paymentId ? "PUT" : "POST", values);
 }
 

@@ -74,3 +74,10 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Une ligne de devis recopie le nom, le prix et la TVA du produit : changer ou supprimer un produit ne touche aucun devis déjà écrit. Un prix vide se saisit dans le devis, il ne vaut pas zéro.
 - Un départ n'est pas une table : `DepartureController` lit les dossiers en cours, et `TripFile::missing()` dit ce qui manque. Une nouvelle chose à vérifier avant un départ s'ajoute là, avec son ton (`late`, `warn`, `quiet`).
 - Places, guides, prix d'achat et marges relèvent de la phase 2.
+
+## Import de fichiers
+- Le navigateur lit le fichier Excel ou CSV (`src/lib/import/` : `read` ouvre le fichier, `columns` devine le sens des colonnes, `rows` lit chaque ligne). Le fichier n'est envoyé nulle part : seules les lignes importées arrivent ici, déjà lues.
+- `app/Services/Importer.php` : `check()` dit quels clients existent déjà (email ou téléphone ; un même nom se demande), `run()` écrit tout ou rien, `undo()` retire ce que l'équipe n'a pas utilisé depuis. Le même `uid` rend le même import, jamais deux.
+- Réservé aux administrateurs. Aucun email, aucune inscription, aucune commission. La fiche d'un client déjà connu n'est jamais modifiée.
+- `trip_files.payment_unknown` : le fichier ne dit pas ce qui a été payé. Ce n'est pas une dette (`balanceCents()`, `scopeOwing()`), et le premier paiement noté l'enlève. Un nouvel écran qui compte des impayés passe par `scopeOwing()`.
+- Sans date de retour, un voyage importé est terminé 30 jours après le départ. Sans date de vente, il compte dans les rapports le jour du départ.

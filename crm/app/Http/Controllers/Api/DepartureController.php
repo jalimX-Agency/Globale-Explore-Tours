@@ -20,7 +20,7 @@ class DepartureController extends Controller
 
         return [
             'data' => self::running($user)->where(fn ($q) => $q->whereNull('return_on')->orWhereDate('return_on', '>=', today()))
-                ->get()->map(fn (TripFile $f) => self::row($f))->values(),
+                ->get()->reject(fn (TripFile $f) => $f->isPast())->map(fn (TripFile $f) => self::row($f))->values(),
             'people' => $user->isAdmin() ? User::query()->where('active', true)->orderBy('name')->get(['id', 'name']) : [],
         ];
     }

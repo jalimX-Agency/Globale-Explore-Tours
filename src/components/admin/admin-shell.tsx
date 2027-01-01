@@ -53,6 +53,7 @@ const CRM_NAV_ITEMS = [
 ];
 // A view of the trip files: found by the search, not a menu entry of its own.
 const DEPARTURES = { href: "/admin/crm/dossiers?vue=departs", label: "Départs" };
+const IMPORT = { href: "/admin/crm/importer", label: "Importer un fichier" };
 
 const PARTNERS: NavItem = { href: "/admin/crm/apporteurs", label: "Apporteurs", icon: Handshake, exact: false };
 const AGENCIES: NavItem = { href: "/admin/crm/agences", label: "Agences partenaires", icon: Building2, exact: false };
@@ -87,6 +88,7 @@ const WORDS: Record<string, string> = {
   "/admin/crm/prospects": "contacts fiches",
   "/admin/crm/dossiers": "réservations voyages vendus",
   "/admin/crm/dossiers?vue=departs": "calendrier prochains voyages retours",
+  "/admin/crm/importer": "excel csv anciens clients ventes reprise",
   "/admin/crm/produits": "prestations catalogue tarifs prix assurance transfert",
   "/admin/crm/apporteurs": "commissions",
   "/admin/crm/rapports": "chiffres statistiques export excel",
@@ -220,7 +222,7 @@ export function AdminShell({
 
   const agency = [...AGENCY_ITEMS, JOURNAL, ...(canBackUp ? [BACKUPS] : [])];
   const crmItems = [...CRM_NAV_ITEMS, ...(canSite ? [PARTNERS, AGENCIES, REPORTS, ...SITE_INBOX_ITEMS] : [MY_COMMISSIONS, REPORTS])];
-  const pages: SearchPage[] = [...crmItems, DEPARTURES, ...(canSite ? [SETTINGS_HOME, ...agency, ...SITE_NAV_ITEMS] : []), PROFILE].map((i) => ({ href: i.href, label: i.label, words: WORDS[i.href] ?? "" }));
+  const pages: SearchPage[] = [...crmItems, DEPARTURES, ...(canSite ? [IMPORT, SETTINGS_HOME, ...agency, ...SITE_NAV_ITEMS] : []), PROFILE].map((i) => ({ href: i.href, label: i.label, words: WORDS[i.href] ?? "" }));
   const [searching, setSearching] = useState(false);
   const searchedFrom = useRef<HTMLElement | null>(null);
   const search = (e: React.MouseEvent<HTMLElement>) => { searchedFrom.current = e.currentTarget; setSearching(true); };

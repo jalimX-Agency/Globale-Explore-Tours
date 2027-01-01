@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Enums\TripFileStatus;
 use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\Quote;
@@ -119,7 +118,7 @@ final class BankAccount
         }
 
         $only = fn ($q) => $q->whereNull('archived_at')->when($contactId, fn ($w) => $w->whereKey($contactId));
-        $trips = TripFile::query()->where('status', '!=', TripFileStatus::Cancelled)->whereColumn('paid_cents', '<', 'total_cents')
+        $trips = TripFile::query()->owing()
             ->whereHas('contact', $only)->with(['contact', 'quote'])->orderBy('departure_on')->get()
             ->map(fn (TripFile $f) => self::owes($f->contact, $f->paid_cents < $f->schedule()['deposit_cents']
                 ? ['trip_file_id' => $f->id, 'kind' => 'deposit', 'amount_cents' => $f->schedule()['deposit_cents'] - $f->paid_cents]

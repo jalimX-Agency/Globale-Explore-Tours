@@ -270,7 +270,7 @@ export type TripStatus = "en_attente" | "confirme" | "solde" | "termine" | "annu
 
 /** The one next thing to do on a trip file (crm/app/Models/TripFile.php, todo()). Worded in lib/trip.ts. */
 export type TripTodo = {
-  code: "deposit" | "balance_late" | "travelers" | "passport" | "balance" | "documents_missing" | "documents" | "ready" | "past" | "unpaid" | "finished" | "refund" | "cancelled";
+  code: "deposit" | "balance_late" | "travelers" | "passport" | "balance" | "documents_missing" | "documents" | "ready" | "past" | "unpaid" | "finished" | "refund" | "cancelled" | "payment_unknown";
   tone: "late" | "warn" | "quiet";
   /** Travelers to complete, and passports that expire too soon. */
   missing: number;
@@ -301,6 +301,8 @@ export type TripSummary = {
   todo: TripTodo;
   /** Recording what the client paid, or changing the price once sold, is for administrators: both can make a commission due. */
   can_pay?: boolean;
+  /** Taken from an imported file that did not say what was paid: not a debt. */
+  payment_unknown?: boolean;
 };
 
 export type Person = { id: number; name: string };
@@ -308,7 +310,7 @@ export type Person = { id: number; name: string };
 export type TripRow = TripSummary & { contact_name: string; owner: Person | null };
 
 export type TripMissing = {
-  code: "dates" | "payment" | "deposit" | "balance_late" | "balance" | "travelers" | "passport_expired" | "passport" | "documents_missing" | "documents";
+  code: "dates" | "payment" | "payment_unknown" | "deposit" | "balance_late" | "balance" | "travelers" | "passport_expired" | "passport" | "documents_missing" | "documents";
   /** `quiet`: good to know, nothing to do yet. */
   tone: "late" | "warn" | "quiet";
   amount_cents?: number;
@@ -386,7 +388,8 @@ export type PaymentMethod = "virement" | "carte" | "especes" | "cheque";
 
 export type PaymentValues = { amount_cents: number; received_on: string; method: PaymentMethod; note: string | null };
 
-export type TripPayment = PaymentValues & { id: number };
+/** "inconnu": an imported file said how much, not how. Read only: nobody can choose it. */
+export type TripPayment = Omit<PaymentValues, "method"> & { id: number; method: PaymentMethod | "inconnu" };
 
 /** What has been written to the client about a trip. Missing while an older CRM is still deployed. */
 export type TripWritten = {

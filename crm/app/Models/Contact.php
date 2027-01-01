@@ -40,8 +40,9 @@ class Contact extends Model
             $c->phone_e164 = ContactNormalizer::phone($c->phone);
             $c->search_text = self::searchable($c->first_name, $c->last_name, $c->email, $c->country);
 
-            // RG1 : email ou téléphone obligatoire.
-            if ($c->email_normalized === null && $c->phone_e164 === null) {
+            // RG1 : email ou téléphone obligatoire, sauf pour un ancien client repris d'un fichier qui n'en avait pas.
+            $never = $c->exists ? $c->getOriginal('email_normalized') === null && $c->getOriginal('phone_e164') === null : $c->import_id !== null;
+            if ($c->email_normalized === null && $c->phone_e164 === null && ! $never) {
                 throw new \InvalidArgumentException('Un email ou un téléphone est obligatoire.');
             }
         });

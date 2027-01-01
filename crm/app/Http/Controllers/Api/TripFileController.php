@@ -42,6 +42,7 @@ class TripFileController extends Controller
             'return_on' => $f->return_on?->toDateString(),
             'total_cents' => $f->total_cents,
             'paid_cents' => $f->paid_cents,
+            'payment_unknown' => $f->payment_unknown,
             'travelers_count' => $f->travelers->count(),
             'travelers_done' => $f->travelers->count() - $f->incomplete()->count(),
             'todo' => $f->todo(),
@@ -306,7 +307,7 @@ class TripFileController extends Controller
     public function addPayment(Request $request, TripFile $tripFile)
     {
         $this->paymentsByAdmins();
-        $data = $this->paymentData($request);
+        $data = $this->paymentData($request, $tripFile);
 
         return $this->change($tripFile, function (TripFile $f) use ($data) {
             $p = $f->payments()->create($data + ['created_by' => auth()->id()]);
@@ -318,7 +319,7 @@ class TripFileController extends Controller
     {
         $this->paymentsByAdmins();
         abort_unless($payment->trip_file_id === $tripFile->id, 404);
-        $data = $this->paymentData($request);
+        $data = $this->paymentData($request, $tripFile);
 
         return $this->change($tripFile, function (TripFile $f) use ($data, $payment) {
             $before = self::payment($payment);
@@ -338,12 +339,13 @@ class TripFileController extends Controller
         });
     }
 
-    private function paymentData(Request $request): array
+    private function paymentData(Request $request, TripFile $f): array
     {
         $data = $request->validate([
             'amount_cents' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'received_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
-            'method' => ['required', Rule::in(TripPayment::METHODS)],
+            // « Inconnu » ne se choisit pas : seul un paiement repris d'un fichier le retrouve, quand on défait une correction.
+            'method' => ['required', Rule::in([...TripPayment::METHODS, ...($f->import_id ? [TripPayment::UNKNOWN] : [])])],
             'note' => ['nullable', 'string', 'max:255'],
         ], ['received_on.before_or_equal' => 'Choisissez une date passée ou aujourd\'hui.']);
 

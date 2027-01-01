@@ -478,7 +478,8 @@ class ContactController extends Controller
 
         $email = array_key_exists('email', $data) ? $data['email'] : $contact->email;
         $phone = array_key_exists('phone', $data) ? $data['phone'] : $contact->phone;
-        if (blank($email) && blank($phone)) {
+        // Repris d'un ancien fichier sans l'un ni l'autre, un client se corrige quand même.
+        if (blank($email) && blank($phone) && ($contact->email_normalized || $contact->phone_e164)) {
             return response()->json(['message' => 'Un email ou un téléphone est obligatoire.'], 422);
         }
         if (Contact::findDuplicate($email, $phone, $contact->id)) {
