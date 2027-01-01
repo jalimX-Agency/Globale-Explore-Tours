@@ -12,11 +12,10 @@ use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\Quote;
-use App\Models\SiteMessage;
-use App\Models\Task;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
+use App\Services\PersonalData;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -41,6 +40,9 @@ class ContactController extends Controller
             'apporteur_id' => $c->apporteur_id,
             'tags' => $c->tags ?? [],
             'archived' => $c->archived_at !== null,
+            'anonymized_at' => $c->anonymized_at?->toIso8601String(),
+            'opted_out' => $c->opted_out,
+            'opted_out_at' => $c->opted_out_at?->toIso8601String(),
             'created_at' => $c->created_at?->toIso8601String(),
         ];
     }
@@ -73,10 +75,10 @@ class ContactController extends Controller
             $counts[$key] = $scope(clone $base)->count();
         }
 
-        $counts['archives'] = $isAdmin ? (clone $all)->whereNotNull('archived_at')->count() : 0;
+        $counts['archives'] = $isAdmin ? (clone $all)->whereNotNull('archived_at')->whereNull('anonymized_at')->count() : 0;
 
         $list = match (true) {
-            $archives => (clone $all)->whereNotNull('archived_at'),
+            $archives => (clone $all)->whereNotNull('archived_at')->whereNull('anonymized_at'),
             isset($scopes[$filter]) => $scopes[$filter](clone $base),
             default => clone $base,
         };
@@ -175,7 +177,7 @@ class ContactController extends Controller
             ])->values(),
             'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f) + TripFileController::written($f, $contact->archived_at === null))->values(),
             'history' => self::history($contact),
-        ] + ($request->user()->isAdmin() ? ['brought_by' => self::broughtBy($contact)] : []); // le champ n'existe pas pour un apporteur
+        ] + ($request->user()->isAdmin() ? ['brought_by' => self::broughtBy($contact), 'erasure' => PersonalData::waiting($contact)] : []); // le champ n'existe pas pour un apporteur
     }
 
     /** Qui a apporté ce client, qui peut le reprendre, et les voyages vendus dont la commission peut encore changer de main. */
@@ -204,6 +206,7 @@ class ContactController extends Controller
     public function attribute(Request $request, Contact $contact)
     {
         abort_unless($request->user()->isAdmin(), 403, 'Seule la direction attribue un client.');
+        abort_if($contact->anonymized_at !== null, 422, 'Les données de ce client sont effacées.');
         $data = $request->validate([
             'apporteur_id' => ['nullable', 'integer', Rule::exists('apporteurs', 'id')->where('active', true)],
             'trip_ids' => ['array'],
@@ -351,6 +354,7 @@ class ContactController extends Controller
             'next_follow_up_at' => ['required_if:action,follow_up', 'date'],
         ]);
         $contacts = Contact::query()->visibleTo($request->user())->whereIn('id', $data['ids'])->get();
+        abort_if($data['action'] === 'restore' && $contacts->contains(fn (Contact $c) => $c->anonymized_at !== null), 422, 'Une fiche anonymisée ne revient pas dans les listes.');
         // Tout est vérifié avant la première écriture : pas d'action faite à moitié par manque de droits.
         foreach ($contacts as $contact) {
             $this->authorize($data['action'] === 'follow_up' ? 'update' : 'delete', $contact);
@@ -426,29 +430,7 @@ class ContactController extends Controller
         if ($this->hasPayment($contact)) {
             return false;
         }
-        $requests = $contact->travelRequests()->pluck('id');
-        foreach ($contact->tripFiles()->get() as $file) {
-            ActivityLog::record('trip.deleted', $file, null, ['reference' => $file->reference]);
-            $file->delete();
-            ActivityLog::forget(TripFile::class, [$file->id]);
-        }
-        foreach (Quote::query()->whereIn('travel_request_id', $requests)->get() as $quote) {
-            // Un numéro déjà chez un client ne doit pas resservir : le journal le retient (ReferenceGenerator).
-            ActivityLog::record($quote->status === QuoteStatus::Draft ? 'quote.deleted' : 'quote.erased', $quote, null, $quote->only(['reference', 'version', 'total_cents']));
-            $quote->delete();
-            ActivityLog::forget(Quote::class, [$quote->id]);
-        }
-
-        $owned = fn ($query, string $morph) => $query->where(fn ($w) => $w->whereMorphedTo($morph, $contact))
-            ->orWhere(fn ($w) => $w->where($morph.'_type', (new TravelRequest)->getMorphClass())->whereIn($morph.'_id', $requests));
-        Exchange::query()->where(fn ($q) => $owned($q, 'exchangeable'))->delete();
-        Task::query()->where(fn ($q) => $owned($q, 'taskable'))->delete();
-        // Les messages du site portent ses coordonnées : ils partent avec la fiche.
-        SiteMessage::query()->where('contact_id', $contact->id)->orWhereIn('travel_request_id', $requests)->delete();
-        $contact->delete(); // les demandes suivent (cascade)
-        ActivityLog::record('contact.deleted', $contact);
-        ActivityLog::forget(TravelRequest::class, $requests);
-        ActivityLog::forget(Contact::class, [$contact->id]);
+        PersonalData::wipe($contact, 'contact.deleted');
 
         return true;
     }

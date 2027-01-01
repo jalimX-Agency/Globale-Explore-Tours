@@ -22,6 +22,7 @@ import { LANGUAGES } from "./fields";
 import { NewQuoteDialog } from "./quote/new-quote";
 import { VersionDialog } from "./quote/quote-parts";
 import { SoldTripDialog } from "./trip/new-trip";
+import { AnonymousRecord } from "./record/anonymous-record";
 import { AttributeDialog } from "./record/attribute-dialog";
 import { ContactDialog } from "./record/contact-dialog";
 import { More, RecordContext, type Asked, type RecordApi } from "./record/context";
@@ -30,6 +31,8 @@ import { Follow, isQuiet } from "./record/follow";
 import { NoteDialog, RemindDialog, type Outcome } from "./record/note-dialog";
 import { ActButton, NowCard } from "./record/now-card";
 import { isOpen, LATER, voyagesOf } from "./record/steps";
+import { PrivacyDialog } from "./record/privacy-dialog";
+import { Waiting } from "./record/waiting";
 import { VoyageDialog } from "./record/voyage-dialog";
 import { PastVoyages, VoyageCard } from "./record/voyages";
 
@@ -42,6 +45,7 @@ type Props = { c: ContactDetail; erreur?: string; isAdmin: boolean };
 
 export function ContactRecord(props: Props) {
   const { c } = props;
+  if (c.anonymized_at) return <AnonymousRecord c={c} />;
   return (
     <ComposeProvider contactId={c.id} name={[c.first_name, c.last_name].filter(Boolean).join(" ")} enabled={!c.archived}>
       <Record {...props} />
@@ -168,6 +172,7 @@ function Record({ c, erreur, isAdmin }: Props) {
     { label: "Nationalité", value: c.nationality },
     { label: "Langue", value: LANGUAGE[c.language] ?? c.language },
     { label: "Venu par", value: SOURCES.find((s) => s.value === c.source)?.label ?? c.source },
+    { label: "Offres et newsletter", value: c.opted_out === undefined ? null : c.opted_out ? `Refusées${c.opted_out_at ? ` le ${frDate(c.opted_out_at)}` : ""}` : "Acceptées" },
     { label: "Ajouté le", value: c.created_at ? frDate(c.created_at) : null },
   ].filter((d) => d.value) as { label: string; value: string; copy?: boolean }[];
 
@@ -195,6 +200,7 @@ function Record({ c, erreur, isAdmin }: Props) {
             <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-[25px] leading-tight font-medium sm:text-[30px]">
               <span className="min-w-0 break-words">{name}</span>
               <Chip tone={c.state === "client" ? "money" : c.state === "prospect" ? "info" : "neutral"} className="font-sans">{STATE_LABEL[c.state]}</Chip>
+              {c.opted_out && <Chip className="font-sans">Pas d&apos;offres</Chip>}
             </h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm tabular-nums">
               {c.phone && <Copyable value={c.phone} label="le téléphone" />}
@@ -215,6 +221,7 @@ function Record({ c, erreur, isAdmin }: Props) {
               items={[
                 { label: "Modifier les coordonnées", run: (from) => ask({ kind: "contact" }, from) },
                 ...(isAdmin ? [
+                  { label: "Données personnelles (RGPD)", run: (from: HTMLElement | null) => ask({ kind: "privacy" }, from) },
                   ...(c.archived ? [] : [{ label: "Archiver la fiche", run: () => bulk.run([c.id], "archive") }]),
                   "-" as const,
                   { label: "Supprimer définitivement", danger: true, run: (from: HTMLElement | null) => ask({ kind: "delete" }, from) },
@@ -225,6 +232,8 @@ function Record({ c, erreur, isAdmin }: Props) {
         </header>
 
         {erreur && <div role="alert" className="mt-4 rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">{erreur}</div>}
+
+        {c.erasure && <Waiting contactId={c.id} erasure={c.erasure} onErase={() => ask({ kind: "privacy", start: "erase" })} />}
 
         <div className="mt-4">
           {c.archived ? (
@@ -323,6 +332,7 @@ function Record({ c, erreur, isAdmin }: Props) {
       {asked?.kind === "edit" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} request={asked.request} onSaved={close} />}
       {asked?.kind === "voyage" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} onSaved={done} />}
       {asked?.kind === "contact" && <ContactDialog key={dialog!.n} {...box} c={c} focus={asked.focus} />}
+      {asked?.kind === "privacy" && <PrivacyDialog key={dialog!.n} {...box} c={c} start={asked.start} />}
       {asked?.kind === "attribute" && c.brought_by && <AttributeDialog key={dialog!.n} {...box} contactId={c.id} by={c.brought_by} />}
       {asked?.kind === "lost" && <LostDialog key={dialog!.n} {...box} request={asked.request} onSaved={done} />}
       {asked?.kind === "accept" && <AcceptDialog key={dialog!.n} {...box} quote={asked.quote} name={asked.name} onSaved={done} />}

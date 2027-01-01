@@ -73,13 +73,13 @@ export function toXlsx(sheets: SheetData[]): Buffer {
   ]);
 }
 
-function zip(files: [name: string, text: string][]): Buffer {
+export function zip(files: [name: string, content: string | Buffer][]): Buffer {
   const DAY = 0x21; // 1 January 1980: the format needs a date, and nobody reads this one
   const body: Buffer[] = [];
   const index: Buffer[] = [];
   let at = 0;
-  for (const [name, text] of files) {
-    const raw = Buffer.from(text, "utf8");
+  for (const [name, content] of files) {
+    const raw = typeof content === "string" ? Buffer.from(content, "utf8") : content;
     const packed = deflateRawSync(raw);
     const path = Buffer.from(name, "utf8");
     const about = Buffer.alloc(26); // what the entry and the index both say

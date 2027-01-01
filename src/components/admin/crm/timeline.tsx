@@ -13,6 +13,11 @@ const ACTIONS: Record<string, string> = {
   "request.updated": "Voyage ou rappel modifié",
   "request.stage": "Étape",
   "contact.restored": "Fiche restaurée",
+  "contact.exported": "Copie des données préparée",
+  "contact.offers_refused": "Plus d'offres",
+  "contact.offers_allowed": "Offres de nouveau permises",
+  "contact.erasure_asked": "Effacement demandé",
+  "contact.kept": "Fiche gardée un an de plus",
 };
 
 /** Losing a trip, or getting it back, is news; the other moves are only steps. */

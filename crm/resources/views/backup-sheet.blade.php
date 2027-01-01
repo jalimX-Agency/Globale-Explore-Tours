@@ -48,6 +48,7 @@
     <li>Tapez <code>php artisan crm:restore</code>. La liste des copies s'affiche et la dernière est choisie. Pour une autre : <code>php artisan crm:restore --copy=12</code>.</li>
     <li>Si la commande vous donne une <code>APP_KEY</code>, mettez-la dans les variables, attendez le redémarrage et recommencez.</li>
     <li>Répondez <code>yes</code>. Les clients, les dossiers, les documents et les comptes reviennent.</li>
+    <li>La copie ne sait pas ce qui s'est passé après elle. Si des personnes ont fait effacer leurs données depuis, effacez-les de nouveau : vos réponses envoyées par email en gardent la liste.</li>
 </ol>
 <p>L'espace des copies est perdu aussi ? Déposez un fichier <code>.tar</code> téléchargé depuis le CRM sur le service, puis : <code>php artisan crm:restore --file=chemin/du/fichier.tar</code>.</p>
 

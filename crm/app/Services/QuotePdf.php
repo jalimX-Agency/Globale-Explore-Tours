@@ -25,16 +25,7 @@ final class QuotePdf
         $contact = $quote->travelRequest->contact;
         $draft = $quote->status === QuoteStatus::Draft;
 
-        $options = new Options;
-        $options->setIsRemoteEnabled(false); // le texte saisi ne peut faire charger aucune ressource
-        $options->setIsPhpEnabled(false);
-        $options->setDefaultFont('Helvetica');
-        $options->setFontCache(storage_path('framework/cache'));
-        $options->setTempDir(sys_get_temp_dir());
-
-        $pdf = new Dompdf($options);
-        $pdf->setPaper('A4');
-        $pdf->loadHtml(view('quote-pdf', [
+        return self::print(view('quote-pdf', [
             'quote' => $quote,
             'agency' => config('agency'),
             'account' => BankAccount::current(),
@@ -47,9 +38,24 @@ final class QuotePdf
             'extras' => $quote->lines->slice(1)->filter(fn ($l) => $l->totalCents() !== 0),
             'schedule' => $quote->schedule(),
             'vat' => $quote->vatIncluded(),
-        ])->render(), 'UTF-8');
+        ])->render(), 'Devis '.$quote->reference);
+    }
+
+    /** Une page en PDF, quelle qu'elle soit. */
+    public static function print(string $html, string $title): string
+    {
+        $options = new Options;
+        $options->setIsRemoteEnabled(false); // le texte saisi ne peut faire charger aucune ressource
+        $options->setIsPhpEnabled(false);
+        $options->setDefaultFont('Helvetica');
+        $options->setFontCache(storage_path('framework/cache'));
+        $options->setTempDir(sys_get_temp_dir());
+
+        $pdf = new Dompdf($options);
+        $pdf->setPaper('A4');
+        $pdf->loadHtml($html, 'UTF-8');
         $pdf->render();
-        $pdf->addInfo('Title', 'Devis '.$quote->reference);
+        $pdf->addInfo('Title', $title);
 
         return $pdf->output();
     }

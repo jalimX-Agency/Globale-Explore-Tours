@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import type { TripDetail } from "@/lib/crm-types";
+import { AnonymousTrip } from "@/components/admin/crm/trip/anonymous-trip";
 import { TripPage } from "@/components/admin/crm/trip/trip-page";
 
 export default async function DossierPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,5 +19,6 @@ export default async function DossierPage({ params }: { params: Promise<{ id: st
     if (e instanceof CrmApiError && (e.status === 403 || e.status === 404)) notFound();
     throw e;
   }
+  if (trip.contact.anonymized) return <AnonymousTrip trip={trip} />;
   return <TripPage key={trip.id} initial={trip} admin={isAdmin} />;
 }

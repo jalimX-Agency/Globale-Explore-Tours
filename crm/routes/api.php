@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\MessageController;
 use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PartnerController;
+use App\Http\Controllers\Api\PersonalDataController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\ReportController;
@@ -93,6 +94,17 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/contacts/{contact}', [ContactController::class, 'update']);
     Route::put('/contacts/{contact}/apporteur', [ContactController::class, 'attribute']);
     Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);
+
+    Route::get('/contacts/{contact}/personal-data', [PersonalDataController::class, 'show']);
+    Route::post('/contacts/{contact}/personal-data/copy', [PersonalDataController::class, 'copy']);
+    Route::put('/contacts/{contact}/personal-data/offers', [PersonalDataController::class, 'offers']);
+    Route::post('/contacts/{contact}/personal-data/later', [PersonalDataController::class, 'later']);
+    Route::delete('/contacts/{contact}/personal-data/later', [PersonalDataController::class, 'notLater']);
+    Route::post('/contacts/{contact}/personal-data/erase', [PersonalDataController::class, 'erase']);
+    Route::get('/personal-data', [PersonalDataController::class, 'index']);
+    Route::post('/personal-data/keep', [PersonalDataController::class, 'keep']);
+    Route::post('/personal-data/anonymize', [PersonalDataController::class, 'anonymize']);
+    Route::put('/personal-data/durations', [PersonalDataController::class, 'durations']);
 
     Route::get('/requests', [TravelRequestController::class, 'index']);
     Route::post('/requests', [TravelRequestController::class, 'store']);

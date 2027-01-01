@@ -6,6 +6,8 @@ use App\Models\ActivityLog;
 use App\Models\Contact;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
+use App\Services\PersonalData;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
@@ -130,16 +132,22 @@ final class Snapshot
      */
     public static function restore(Copy $copy, bool $everything = false, array $without = []): void
     {
+        $since = fn (string $action) => $everything ? [] : ActivityLog::query()->where('action', $action)->where('created_at', '>=', self::takenAt($copy))->pluck('created_at', 'subject_id')->all();
+        // Effacé à la demande de la personne, ou parce que le délai est passé : aucun retour ne le ramène.
+        $without = array_values(array_unique([...$without, ...array_keys($since('contact.erased'))]));
+        $nameless = $since('contact.anonymized');
         $gone = $without ? self::owned($copy, $without) : [];
         $skip = [];
+        $addresses = [];
         foreach ($gone as [, $t, $row]) {
             $skip[$t][$row['id']] = true;
+            $t === 'contacts' && filled($row['email_normalized'] ?? null) && $addresses[] = $row['email_normalized'];
         }
 
-        DB::transaction(function () use ($copy, $everything, $skip) {
+        DB::transaction(function () use ($copy, $everything, $skip, $nameless, $addresses) {
             $all = self::tables();
             $tables = $everything ? $all : array_values(array_diff($all, self::PRESENT));
-            $optedOut = $everything ? [] : DB::table('contacts')->where('opted_out', true)->pluck('id')->all();
+            $optedOut = $everything ? [] : DB::table('contacts')->where('opted_out', true)->pluck('opted_out_at', 'id')->all();
             $references = $everything ? [] : self::todaysReferences();
 
             foreach (array_reverse($tables) as $t) {
@@ -152,7 +160,15 @@ final class Snapshot
                 return;
             }
 
-            DB::table('contacts')->whereIn('id', $optedOut)->update(['opted_out' => true]);
+            foreach ($optedOut as $id => $at) {
+                DB::table('contacts')->where('id', $id)->update(['opted_out' => true, 'opted_out_at' => $at]);
+            }
+            // Les messages du site que personne n'avait reliés à leur fiche portent la même adresse.
+            DB::table('site_messages')->whereNull('contact_id')->whereNull('travel_request_id')->whereIn(DB::raw('lower(email)'), $addresses)->delete();
+            foreach (Contact::query()->whereKey(array_keys($nameless))->whereNull('anonymized_at')->get() as $c) {
+                $c->anonymized_at = $nameless[$c->id];
+                PersonalData::strip($c, again: true);
+            }
             // Le compte dit qui peut entrer aujourd'hui : la fiche d'apporteur suit. Sans fiche, plus d'accès.
             DB::table('apporteurs')->whereIn('user_id', DB::table('users')->where('active', false)->select('id'))->update(['active' => false]);
             DB::table('users')->where('role', 'apporteur')->whereNotIn('id', DB::table('apporteurs')->whereNotNull('user_id')->select('user_id'))->update(['active' => false]);
@@ -238,12 +254,18 @@ final class Snapshot
             $now = DB::table($t)->when($t === 'documents', fn ($q) => $q->whereNotNull('saved_at')->whereNull('deleted_at'))->pluck('id');
             $lost[$kind] = $now->reject(fn ($id) => isset($then[$t][$id]))->count();
             if ($t === 'contacts') {
-                $erased = ActivityLog::query()->where('action', 'contact.deleted')->where('created_at', '>=', $copy->header['at'])->pluck('subject_id')
+                $erased = ActivityLog::query()->where('action', 'contact.deleted')->where('created_at', '>=', self::takenAt($copy))->pluck('subject_id')
                     ->map(fn ($id) => (int) $id)->unique()->diff($now)->filter(fn ($id) => isset($then[$t][$id]))->values()->all();
             }
         }
 
         return ['lost' => $lost, 'erased' => array_map(fn ($id, $c) => ['id' => $id, 'name' => $c['name']], array_keys($d = self::describe($copy, $erased)), $d)];
+    }
+
+    /** L'heure de la copie, écrite comme la base écrit les siennes. */
+    private static function takenAt(Copy $copy): Carbon
+    {
+        return Carbon::parse($copy->header['at'])->timezone(config('app.timezone'));
     }
 
     /** @return list<array{0: int, 1: string, 2: array}> [client, table, ligne] : les lignes qui partent avec ces clients */

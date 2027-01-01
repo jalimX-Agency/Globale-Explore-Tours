@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { getServerSession } from "next-auth";
-import { ArrowUpRight, ChevronRight, DatabaseBackup, History, Landmark, PenLine, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, ChevronRight, DatabaseBackup, Fingerprint, History, Landmark, PenLine, ShieldCheck } from "lucide-react";
 import { authOptions, hasCrmAccess } from "@/lib/auth";
 import { unprotected, type Person } from "@/lib/account";
 import { copyDay, hour, lower, type BackupStatus } from "@/lib/backup";
@@ -9,6 +9,7 @@ import { crmFetch } from "@/lib/crm";
 import { canBackUp, settle } from "@/lib/crm-admin";
 import type { BankSettings, EmailTemplateList } from "@/lib/crm-types";
 import { db } from "@/lib/db";
+import { RETENTION, type RetentionPage } from "@/lib/personal-data";
 import { cn } from "@/lib/utils";
 import { Chip } from "@/components/admin/ds/chip";
 import { PageHeader } from "@/components/admin/page-header";
@@ -40,6 +41,7 @@ export default async function SettingsPage() {
             <Row href="/admin/reglages/equipe" icon={ShieldCheck} title="Équipe et accès" detail={<Suspense fallback="…"><Team /></Suspense>} />
             <Row href="/admin/crm/modeles" icon={PenLine} title="Modèles d'emails" detail={<Suspense fallback="…"><Templates /></Suspense>} />
             <Row href={keeper ? "/admin/reglages/sauvegardes" : undefined} icon={DatabaseBackup} title="Sauvegardes" detail={<Suspense fallback="…"><Backups keeper={keeper} /></Suspense>} />
+            <Row href={RETENTION} icon={Fingerprint} title="Données personnelles" detail={<Suspense fallback="…"><Privacy /></Suspense>} />
             <Row href="/admin/reglages/journal" icon={History} title="Journal" detail="Qui a fait quoi, et quand." />
           </ul>
         </section>
@@ -117,6 +119,13 @@ async function Backups({ keeper }: { keeper: boolean }) {
       {health === "ok" ? <Chip tone="money">Tout va bien</Chip> : health === "setup" ? <Chip tone="warn">À préparer</Chip> : <Chip tone="problem">{health === "failed" ? "Échec" : "En retard"}</Chip>}
     </>
   );
+}
+
+async function Privacy() {
+  const { data, error } = await settle(crmFetch<RetentionPage>("/personal-data"));
+  if (error) return "Le CRM ne répond pas.";
+  const n = data!.meta.total;
+  return <>Demandes RGPD et durées de conservation.{n > 0 && <Chip tone="warn">{n} fiche{n > 1 ? "s" : ""} à décider</Chip>}</>;
 }
 
 async function Templates() {

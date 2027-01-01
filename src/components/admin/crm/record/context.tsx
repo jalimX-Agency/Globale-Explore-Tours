@@ -7,6 +7,7 @@ import { Button } from "@/components/admin/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
 import type { ContactKey } from "./contact-dialog";
 import type { Outcome } from "./note-dialog";
+import type { PrivacyStep } from "./privacy-dialog";
 import type { Act } from "./steps";
 
 export type Asked =
@@ -15,6 +16,7 @@ export type Asked =
   | { kind: "accept" | "refuse"; quote: QuoteSummary; name: string }
   | { kind: "version"; quote: QuoteSummary }
   | { kind: "voyage" | "quote" | "delete" | "attribute" }
+  | { kind: "privacy"; start?: PrivacyStep }
   | { kind: "contact"; focus?: ContactKey };
 
 export type RecordApi = {

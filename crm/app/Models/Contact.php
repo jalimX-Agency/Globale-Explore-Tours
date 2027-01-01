@@ -27,6 +27,10 @@ class Contact extends Model
         return [
             'tags' => 'array',
             'opted_out' => 'boolean',
+            'opted_out_at' => 'datetime',
+            'erasure_asked_at' => 'datetime',
+            'keep_until' => 'date',
+            'anonymized_at' => 'datetime',
             'consent_at' => 'datetime',
             'last_activity_at' => 'datetime',
             'archived_at' => 'datetime',
@@ -42,7 +46,7 @@ class Contact extends Model
 
             // RG1 : email ou téléphone obligatoire, sauf pour un ancien client repris d'un fichier qui n'en avait pas.
             $never = $c->exists ? $c->getOriginal('email_normalized') === null && $c->getOriginal('phone_e164') === null : $c->import_id !== null;
-            if ($c->email_normalized === null && $c->phone_e164 === null && ! $never) {
+            if ($c->email_normalized === null && $c->phone_e164 === null && ! $never && $c->anonymized_at === null) {
                 throw new \InvalidArgumentException('Un email ou un téléphone est obligatoire.');
             }
         });

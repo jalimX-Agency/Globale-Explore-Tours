@@ -2,6 +2,10 @@
 
 namespace App\Policies;
 
+use App\Models\Contact;
+use App\Models\Quote;
+use App\Models\TravelRequest;
+use App\Models\TripFile;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 
@@ -29,7 +33,18 @@ abstract class ApporteurScopedPolicy
 
     public function update(User $user, Model $model): bool
     {
-        return $user->active && $this->owns($user, $model);
+        // Un client anonymisé l'est pour toujours : plus rien ne s'écrit sur lui, ni sur ses voyages.
+        return $user->active && $this->owns($user, $model) && self::client($model)?->anonymized_at === null;
+    }
+
+    private static function client(Model $model): ?Contact
+    {
+        return match (true) {
+            $model instanceof Contact => $model,
+            $model instanceof Quote => $model->travelRequest?->contact,
+            $model instanceof TripFile, $model instanceof TravelRequest => $model->contact,
+            default => null,
+        };
     }
 
     public function delete(User $user, Model $model): bool

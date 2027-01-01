@@ -64,6 +64,12 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   trip_files?: RecordTrip[];
   /** For administrators only. */
   brought_by?: BroughtBy;
+  /** Nobody is behind this record any more. */
+  anonymized_at?: string | null;
+  opted_out?: boolean;
+  opted_out_at?: string | null;
+  /** Asked for, not possible on that day. For administrators only. */
+  erasure?: { asked_at: string; remind_on: string | null; possible: boolean } | null;
 };
 
 export type Dashboard = {
@@ -410,7 +416,7 @@ export type TripDetail = RecordTrip & {
   balance_due_on: string | null;
   owner: Person | null;
   quote: { id: number; reference: string; version: number } | null;
-  contact: { id: number; name: string; first_name: string | null; last_name: string; email: string | null; phone: string | null; whatsapp: string | null };
+  contact: { id: number; name: string; first_name: string | null; last_name: string; email: string | null; phone: string | null; whatsapp: string | null; anonymized?: boolean };
   travelers: TripTraveler[];
   payments: TripPayment[];
   /** Missing while an older CRM is still deployed. */
@@ -443,7 +449,7 @@ export type PartnerTrip = {
 
 export type PartnerDetail = Partner & { conditions: string | null; notes: string | null; running_trips: PartnerTrip[]; past_trips: PartnerTrip[] };
 
-export type NoticeTarget = { type: "trip" | "contact"; id: number; quote?: number } | { type: "apporteur"; id: number } | { type: "messages" };
+export type NoticeTarget = { type: "trip" | "contact"; id: number; quote?: number } | { type: "apporteur"; id: number } | { type: "messages" } | { type: "retention" };
 
 /** Something that deserves attention, worked out by the CRM (crm/app/Services/Notices.php). */
 export type Notice = {
@@ -465,6 +471,7 @@ export type NoticeList = { data: Notice[]; unread: number; choices: EmailChoices
 
 export function noticeHref(target: NoticeTarget, write = false): string {
   if (target.type === "messages") return "/admin/crm/messages";
+  if (target.type === "retention") return "/admin/reglages/donnees-personnelles";
   if (target.type === "apporteur") return `/admin/crm/apporteurs/${target.id}`;
   const page = `/admin/crm/${target.type === "trip" ? "dossiers" : "prospects"}/${target.id}`;
   return write ? `${page}?ecrire=${target.quote ? `devis-${target.quote}` : "1"}` : page;
@@ -608,4 +615,4 @@ export type ReportLines = {
   trips?: { id: number; client: string; destination: string | null; date: string; total_cents: number }[];
 };
 
-export type SheetData = { key: ReportSheet | "journal"; name: string; columns: [string, "text" | "date" | "money" | "number"][]; rows: (string | number | null)[][] };
+export type SheetData = { key: string; name: string; columns: [string, "text" | "date" | "money" | "number"][]; rows: (string | number | null)[][] };

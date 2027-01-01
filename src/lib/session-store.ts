@@ -21,6 +21,14 @@ export function recall(key: string): string | null {
   }
 }
 
+/** Nothing typed about someone stays in this tab once their data is erased. Every key starts with "what:number|". */
+export function forgetDrafts(contactId: number) {
+  try {
+    for (const key of Object.keys(sessionStorage)) if (key.split("|")[0].endsWith(`:${contactId}`)) sessionStorage.removeItem(key);
+  } catch {}
+  window.dispatchEvent(new Event(CHANGED));
+}
+
 const subscribe = (run: () => void) => {
   window.addEventListener(CHANGED, run);
   return () => window.removeEventListener(CHANGED, run);

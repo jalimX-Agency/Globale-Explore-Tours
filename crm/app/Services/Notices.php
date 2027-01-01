@@ -152,8 +152,8 @@ final class Notices
     private static function tasks(User $user, Carbon $until): Collection
     {
         return Task::query()->where('owner_id', $user->id)->where('status', 'a_faire')->where('due_at', '<=', $until)->with('taskable')->get()
-            ->map(fn (Task $t) => self::make("tache:{$t->id}:".$t->due_at->toDateString(), 'task', $t->title, $t->origin === 'automatique' ? 'Rappel que vous avez demandé' : 'Tâche', $t->due_at,
-                ['late' => $t->due_at->lt(today()), 'action' => $t->link() ? 'Écrire' : null, 'target' => $t->link()]))->toBase();
+            ->map(fn (Task $t) => self::make("tache:{$t->id}:".$t->due_at->toDateString(), 'task', $t->title, in_array($t->origin, ['automatique', PersonalData::REMINDER], true) ? 'Rappel que vous avez demandé' : 'Tâche', $t->due_at,
+                ['late' => $t->due_at->lt(today()), 'action' => $t->link() && $t->origin !== PersonalData::REMINDER ? 'Écrire' : null, 'target' => $t->link()]))->toBase();
     }
 
     /** Rentré depuis une semaine, tout est réglé, et personne n'a encore écrit. */
@@ -197,7 +197,12 @@ final class Notices
                 $m->name.' · « '.Str::limit(trim(preg_replace('/\s+/', ' ', $m->subject ?: $m->message)), 60, '…').' »', $m->received_at,
                 ['read' => $m->read, 'target' => ['type' => 'messages']]));
 
-        return $out->concat($requests)->concat($messages)->concat($reports);
+        // Une fois par mois au plus : rien ne presse, et la liste attend dans les réglages.
+        $old = PersonalData::due()->count();
+        $kept = $old ? [self::make('conservation:'.today()->format('Y-m'), 'retention', $old > 1 ? "$old fiches gardées assez longtemps" : 'Une fiche gardée assez longtemps',
+            'À garder un an de plus ou à anonymiser', today()->startOfMonth()->setTime(8, 0), ['target' => ['type' => 'retention']])] : [];
+
+        return $out->concat($requests)->concat($messages)->concat($reports)->concat($kept);
     }
 
     /** Chacun choisit ses emails (RG10). La demande du site arrive déjà dans la boîte commune : en copie sur demande. */

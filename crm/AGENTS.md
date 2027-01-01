@@ -81,3 +81,12 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Réservé aux administrateurs. Aucun email, aucune inscription, aucune commission. La fiche d'un client déjà connu n'est jamais modifiée.
 - `trip_files.payment_unknown` : le fichier ne dit pas ce qui a été payé. Ce n'est pas une dette (`balanceCents()`, `scopeOwing()`), et le premier paiement noté l'enlève. Un nouvel écran qui compte des impayés passe par `scopeOwing()`.
 - Sans date de retour, un voyage importé est terminé 30 jours après le départ. Sans date de vente, il compte dans les rapports le jour du départ.
+
+## Données personnelles (RGPD)
+- Tout passe par `app/Services/PersonalData.php` : `copy()` (la copie remise à la personne, notes de l'équipe comprises), `erase()` (sur demande), `due()` (fiches gardées assez longtemps). Réservé aux administrateurs.
+- Rien ne s'efface seul, sauf les passeports (6 mois après le retour) : le CRM liste, un administrateur décide. Une notification par mois au plus.
+- Sans vente, la fiche est supprimée (`wipe()`, partagé avec la suppression définitive). Avec une vente, elle est anonymisée (`strip()`) : voyages, paiements et commissions restent pour les rapports, et plus rien ne se modifie (`ApporteurScopedPolicy`).
+- Un voyage à venir ou un compte non réglé bloque l'effacement (`blocking()`) : la demande est notée, avec un rappel.
+- Une nouvelle colonne ou table qui porte une donnée personnelle se vide dans `strip()` et se lit dans `copy()`.
+- Une personne effacée ou anonymisée ne revient jamais d'une sauvegarde (`Snapshot`, d'après les lignes `contact.erased` et `contact.anonymized` du journal).
+- Durées (`durations()`) : prospect 3 ans après le dernier échange, comme l'annonce la page de confidentialité du site ; client 5 ans après le retour. Changer l'une demande de relire cette page.

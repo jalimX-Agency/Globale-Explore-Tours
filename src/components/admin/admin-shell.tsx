@@ -23,6 +23,7 @@ import {
   ChartColumn,
   Columns3,
   FileText,
+  Fingerprint,
   Handshake,
   History,
   Luggage,
@@ -77,6 +78,7 @@ const AGENCY_ITEMS: NavItem[] = [
 ];
 /** For the technical administrator only. */
 const BACKUPS: NavItem = { href: "/admin/reglages/sauvegardes", label: "Sauvegardes", icon: DatabaseBackup, exact: false };
+const PRIVACY: NavItem = { href: "/admin/reglages/donnees-personnelles", label: "Données personnelles", icon: Fingerprint, exact: false };
 const JOURNAL: NavItem = { href: "/admin/reglages/journal", label: "Journal", icon: History, exact: false };
 const PROFILE = { href: "/admin/profil", label: "Mon profil" };
 const inSettings = (pathname: string) => [SETTINGS_HOME, ...AGENCY_ITEMS, ...SITE_NAV_ITEMS].some((i) => pathname.startsWith(i.href));
@@ -98,6 +100,7 @@ const WORDS: Record<string, string> = {
   "/admin/reglages/banque": "rib iban virement",
   "/admin/reglages/equipe": "utilisateurs comptes mot de passe droits",
   "/admin/crm/modeles": "messages",
+  "/admin/reglages/donnees-personnelles": "rgpd effacer effacement anonymiser conservation durée copie",
   "/admin/reglages/journal": "historique qui a fait quoi supprimé",
   "/admin/reglages/sauvegardes": "copie restaurer",
   "/admin/tours": "circuits site",
@@ -220,7 +223,7 @@ export function AdminShell({
     });
   }
 
-  const agency = [...AGENCY_ITEMS, JOURNAL, ...(canBackUp ? [BACKUPS] : [])];
+  const agency = [...AGENCY_ITEMS, PRIVACY, JOURNAL, ...(canBackUp ? [BACKUPS] : [])];
   const crmItems = [...CRM_NAV_ITEMS, ...(canSite ? [PARTNERS, AGENCIES, REPORTS, ...SITE_INBOX_ITEMS] : [MY_COMMISSIONS, REPORTS])];
   const pages: SearchPage[] = [...crmItems, DEPARTURES, ...(canSite ? [IMPORT, SETTINGS_HOME, ...agency, ...SITE_NAV_ITEMS] : []), PROFILE].map((i) => ({ href: i.href, label: i.label, words: WORDS[i.href] ?? "" }));
   const [searching, setSearching] = useState(false);

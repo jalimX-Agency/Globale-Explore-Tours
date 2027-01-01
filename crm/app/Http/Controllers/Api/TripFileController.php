@@ -71,7 +71,7 @@ class TripFileController extends Controller
             'balance_due_on' => $f->schedule()['balance_due_on'],
             'owner' => $f->owner?->only(['id', 'name']),
             'quote' => $f->quote?->only(['id', 'reference', 'version']),
-            'contact' => $c->only(['id', 'first_name', 'last_name', 'email', 'phone', 'whatsapp']) + ['name' => $c->fullName()],
+            'contact' => $c->only(['id', 'first_name', 'last_name', 'email', 'phone', 'whatsapp']) + ['name' => $c->fullName(), 'anonymized' => $c->anonymized_at !== null],
             'travelers' => $f->travelers->map(fn (Traveler $t) => self::traveler($t, $f))->values(),
             'payments' => $f->payments->map(fn (TripPayment $p) => self::payment($p))->values(),
             'documents' => $f->documents()->visibleTo(auth()->user())->with('author:id,name')->get()->map(fn (Document $d) => DocumentController::shape($d))->values(),

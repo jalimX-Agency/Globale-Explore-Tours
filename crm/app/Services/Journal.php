@@ -40,6 +40,7 @@ class Journal
     private const TOGETHER = [
         'contact.archived' => 'a archivé {n fiches}', 'contact.restored' => 'a restauré {n fiches}', 'contact.deleted' => 'a supprimé définitivement {n fiches client}',
         'contact.attributed' => 'a changé l\'apporteur de {n clients}', 'contact.recovered' => 'a repris {n clients} dans une sauvegarde',
+        'contact.erased' => 'a effacé les données de {n personnes}', 'contact.anonymized' => 'a anonymisé {n clients}', 'contact.kept' => 'a gardé un an de plus {n fiches}',
         'request.deleted' => 'a supprimé {n demandes}', 'request.updated' => 'a modifié {n demandes}', 'request.stage' => 'a changé l\'étape de {n demandes}',
         'quote.deleted' => 'a supprimé {n brouillons de devis}', 'quote.erased' => 'a supprimé {n devis}', 'trip.deleted' => 'a supprimé {n dossiers}', 'trip.assigned' => 'a confié {n dossiers}',
         'message.deleted' => 'a supprimé {n messages du site}', 'partner.archived' => 'a archivé {n agences}', 'partner.restored' => 'a restauré {n agences}', 'partner.deleted' => 'a supprimé {n agences}',
@@ -54,6 +55,10 @@ class Journal
         'contact.archived' => ['clients', null, 'a archivé {s}'],
         'contact.restored' => ['clients', null, 'a restauré {s}'],
         'contact.attributed' => ['clients', null, 'a {to} {s}{by}'],
+        'contact.offers_refused' => ['clients', null, 'a noté que {s} ne veut plus d\'offres'],
+        'contact.offers_allowed' => ['clients', null, 'a de nouveau permis les offres à {s}'],
+        'contact.erasure_asked' => ['clients', 'RGPD', 'a noté une demande d\'effacement de {s}, rappel le {until}'],
+        'contact.kept' => ['clients', 'RGPD', 'a gardé {s} jusqu\'au {until}'],
         'import.created' => ['clients', 'Import', 'a importé le fichier {s}'],
         'contact.recovered' => ['clients', null, 'a repris {s} dans une sauvegarde'],
         'request.created' => ['clients', null, 'a ajouté une demande pour {s}'],
@@ -100,10 +105,13 @@ class Journal
         'figures.viewed' => ['consultations', 'Consultation', 'a consulté {what}'],
         'report.exported' => ['consultations', 'Export', 'a exporté les rapports du {period}'],
         'report.requested' => ['consultations', null, 'a demandé un rapport à la direction'],
+        'contact.exported' => ['consultations', 'RGPD', 'a préparé une copie des données de {s}'],
         'newsletter.exported' => ['consultations', 'Export', 'a exporté {n adresse} de la newsletter'],
         'journal.exported' => ['consultations', 'Export', 'a exporté {n ligne} du journal'],
         'backup.downloaded' => ['consultations', 'Export', 'a téléchargé une sauvegarde complète'],
 
+        'contact.erased' => ['suppressions', 'RGPD', 'a effacé toutes les données du client {s}, {why}'],
+        'contact.anonymized' => ['suppressions', 'RGPD', 'a effacé le nom et les coordonnées de {s}, {why}'],
         'contact.deleted' => ['suppressions', 'Suppression', 'a supprimé définitivement la fiche client {s}'],
         'request.deleted' => ['suppressions', 'Suppression', 'a supprimé une demande'],
         'quote.deleted' => ['suppressions', 'Suppression', 'a supprimé le brouillon du devis {s}'],
@@ -140,6 +148,7 @@ class Journal
         'apporteur.disabled' => ['acces', 'Sensible', 'a désactivé l\'apporteur {s}'],
         'bank_account.updated' => ['acces', 'Sensible', 'a changé le compte bancaire de l\'agence'],
         'email_template.updated' => ['acces', null, 'a modifié un modèle d\'email'],
+        'retention.updated' => ['acces', 'Sensible', 'a changé la durée de conservation des fiches'],
         'backup.key_checked' => ['acces', null, 'a vérifié la clé des sauvegardes'],
         'backup.returned' => ['acces', 'Sensible', 'a ramené le CRM à la copie du {copy}'],
     ];
@@ -147,7 +156,7 @@ class Journal
     private const WHAT = ['accueil' => 'le chiffre d\'affaires (vue d\'ensemble)', 'rapports' => 'les rapports', 'commissions' => 'les commissions des apporteurs'];
 
     private const FIELDS = [
-        'civility' => 'Civilité', 'first_name' => 'Prénom', 'last_name' => 'Nom', 'name' => 'Nom', 'email' => 'Email', 'phone' => 'Téléphone', 'whatsapp' => 'WhatsApp',
+        'civility' => 'Civilité', 'first_name' => 'Prénom', 'last_name' => 'Nom', 'name' => 'Nom', 'prospect' => 'Prospect (ans)', 'client' => 'Client (ans)', 'email' => 'Email', 'phone' => 'Téléphone', 'whatsapp' => 'WhatsApp',
         'address' => 'Adresse', 'country' => 'Pays', 'nationality' => 'Nationalité', 'language' => 'Langue', 'source' => 'Arrivé par', 'apporteur_id' => 'Apporteur', 'notes' => 'Notes', 'note' => 'Note',
         'destination' => 'Destination', 'budget_cents' => 'Budget', 'desired_start' => 'Départ souhaité', 'desired_end' => 'Retour souhaité', 'travelers_count' => 'Voyageurs',
         'next_follow_up_at' => 'Prochaine relance', 'stage' => 'Étape', 'status' => 'État', 'total_cents' => 'Prix', 'departure_on' => 'Départ', 'return_on' => 'Retour',
@@ -310,7 +319,7 @@ class Journal
         $client = fn (?Contact $c) => trim(($c?->first_name ?? '').' '.($c?->last_name ?? '')) ?: 'un client effacé';
 
         return match ($l->subject_type) {
-            (new Contact)->getMorphClass() => $s && $l->action !== 'contact.deleted' ? $client($s) : ($l->action === 'contact.deleted' ? 'n° '.$l->subject_id : 'un client effacé (n° '.$l->subject_id.')'),
+            (new Contact)->getMorphClass() => $s && $l->action !== 'contact.deleted' ? $client($s) : (in_array($l->action, ['contact.deleted', 'contact.erased'], true) ? 'n° '.$l->subject_id : 'un client effacé (n° '.$l->subject_id.')'),
             (new TravelRequest)->getMorphClass() => $s ? $client($s->contact) : 'un client effacé',
             (new Quote)->getMorphClass() => $a['name'] ?? $s?->reference ?? $a['reference'] ?? 'supprimé depuis',
             (new TripFile)->getMorphClass() => $s?->reference ?? $a['reference'] ?? 'supprimé depuis',
@@ -342,6 +351,8 @@ class Journal
             'owner' => filled($a['name'] ?? null) ? ' à '.$a['name'] : '',
             'what' => $l->subject_id ? 'les commissions de '.$bold($this->label($l)) : $bold(self::WHAT[$a['what'] ?? ''] ?? 'les chiffres'),
             'period' => $bold($day($a['from'] ?? null).' au '.$day($a['to'] ?? null)),
+            'until' => $bold($day($a['until'] ?? null)),
+            'why' => ($a['why'] ?? null) === 'delai' ? 'gardées assez longtemps' : 'à sa demande',
             'copy' => $bold($day($a['to'] ?? null)),
             'n' => $bold(($n = (int) ($a['count'] ?? 0)).$m[2].($n > 1 ? 's' : '')),
             default => $m[0],

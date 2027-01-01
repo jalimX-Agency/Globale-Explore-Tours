@@ -442,11 +442,11 @@ final class Backups
         return ['step' => 'done'];
     }
 
-    /** Les fichiers des documents disparus avec le retour ; la copie d'avant les garde 30 jours. */
+    /** Les fichiers des documents disparus avec le retour, et ceux ramenés pour un client resté effacé ; les copies les gardent 30 jours. */
     private static function clearFiles(Backup $before, Backup $to): void
     {
         $here = Document::withTrashed()->pluck('path')->flip();
-        foreach ($before->documents as [$path, $parts]) {
+        foreach ([...$before->documents, ...$to->documents] as [$path, $parts]) {
             for ($p = 0; ! $here->has($path) && $p < $parts; $p++) {
                 Storage::disk('documents')->delete("$path/$p");
             }

@@ -16,7 +16,7 @@ class ActivityLog extends Model
     /** Ce qui reste d'une fiche effacée : des montants, des dates et des numéros, jamais une personne. */
     private const NOT_PERSONAL = [
         'reference', 'version', 'total_cents', 'stage', 'status', 'amount_cents', 'refund_cents', 'received_on', 'method', 'payment_id',
-        'count', 'type', 'role', 'by', 'apporteur_id', 'without_quote', 'private', 'departure_on', 'return_on',
+        'count', 'type', 'role', 'by', 'apporteur_id', 'without_quote', 'private', 'departure_on', 'return_on', 'why', 'until',
     ];
 
     protected $fillable = ['user_id', 'action', 'subject_type', 'subject_id', 'before', 'after', 'ip'];
