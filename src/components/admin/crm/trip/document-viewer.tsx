@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Download, ExternalLink, RotateCw, Send, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { frDate, type DocumentType, type TripDocument } from "@/lib/crm-types";
-import { DOCUMENT_TYPES, fileHref, firstNameOf, groupOf, passportsGoneOn, sizeText, travelerLabel } from "@/lib/documents";
+import { DOCUMENT_TYPES, fileHref, firstNameOf, groupOf, passportsGoneOn, sizeText, travelerLabel, tripPath } from "@/lib/documents";
 import { frDay } from "@/lib/quote";
 import { UploadError } from "@/lib/upload";
 import { changeDocuments, saveDocuments, updateDocument } from "@/app/admin/(crm)/crm/dossiers/documents-actions";
@@ -65,7 +65,7 @@ function Photo({ src, name }: { src: string; name: string }) {
   );
 }
 
-function Preview({ src, d }: { src: string; d: TripDocument }) {
+export function Preview({ src, d }: { src: string; d: Pick<TripDocument, "name" | "ext"> }) {
   if (d.ext !== "pdf") return <Photo src={src} name={d.name} />;
   // Phones do not show a PDF inside a page: it opens in their own reader.
   if (window.innerWidth >= 1024 && navigator.pdfViewerEnabled !== false) return <iframe src={src} title={d.name} className="absolute inset-0 size-full" />;
@@ -181,7 +181,7 @@ export function DocumentViewer({ api, documents, id, admin, onShow, onSend, fina
     setWork("Envoi…");
     const uid = crypto.randomUUID();
     try {
-      const sent = await sendFile(trip.id, uid, file, (share) => setWork(`Envoi… ${Math.round(share * 100)}\u00a0%`), new AbortController().signal);
+      const sent = await sendFile(tripPath(trip.id), uid, file, (share) => setWork(`Envoi… ${Math.round(share * 100)}\u00a0%`), new AbortController().signal);
       const res = await apply(() => saveDocuments(trip.id, [{ uid, size: sent.size, name: d.name, type: d.type, traveler_id: d.traveler_id }], d.id));
       if (!res.trip) return setError(res.error);
       const fresh = res.trip.document_ids![0];

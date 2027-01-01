@@ -8,6 +8,7 @@ use App\Services\CommissionCalculator;
 use App\Services\DocumentStore;
 use App\Services\Notices;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -109,6 +110,38 @@ class TripFile extends Model
     }
 
     /** Les documents rangés ; les plus anciens d'abord. */
+    /** RG14 : six mois après le retour, aucun passeport ne reste. */
+    public function keepsPassports(): bool
+    {
+        return $this->return_on === null || $this->return_on->gte(today()->subMonths(self::PASSPORT_MONTHS));
+    }
+
+    /**
+     * Ce qui attend sur la fiche du client et peut servir à ce voyage. `for` : le voyageur que le nom du passeport désigne.
+     *
+     * @return Collection<int, Document>
+     */
+    public function onRecord(): Collection
+    {
+        if ($this->status === TripFileStatus::Cancelled) {
+            return new Collection;
+        }
+        $waiting = Document::query()->waiting()->where('contact_id', $this->contact_id)->when(! $this->keepsPassports(), fn ($q) => $q->where('type', '!=', Document::PASSPORT))->orderBy('id')->get();
+        $have = $waiting->contains('type', Document::PASSPORT) ? $this->documents()->where('type', Document::PASSPORT)->pluck('traveler_id')->all() : [];
+        $words = fn (?string $s) => preg_split('/[^a-z0-9]+/', Contact::searchable($s), -1, PREG_SPLIT_NO_EMPTY);
+        foreach ($waiting->where('type', Document::PASSPORT) as $d) {
+            $said = $words($d->holder());
+            $named = $this->travelers->filter(fn (Traveler $t) => $said && ($first = $words($t->first_name)) && ! array_diff($first, $said));
+            $who = $said === [] && $this->travelers->count() === 1 ? $this->travelers->first() : ($named->count() === 1 ? $named->first() : null);
+            if ($who && ! in_array($who->id, $have, true)) {
+                $d->setAttribute('for', $who->id);
+                $have[] = $who->id;
+            }
+        }
+
+        return $waiting;
+    }
+
     public function documents(): HasMany
     {
         return $this->hasMany(Document::class)->whereNotNull('saved_at')->orderBy('id');
@@ -462,6 +495,7 @@ class TripFile extends Model
             Document::erase(Document::query()->where('trip_file_id', $file->id)->where('type', Document::PASSPORT));
             ActivityLog::record('trip.passports_purged', $file);
         }
+        Document::purgeWaiting();
         Document::sweep();
     }
 }

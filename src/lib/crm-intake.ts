@@ -6,6 +6,7 @@
 // in place until the old tables are dropped.
 import { db } from "@/lib/db";
 import type { BackupAlert } from "@/lib/backup-alert";
+import { passAlerts } from "@/lib/crm-alerts";
 import type { Morning } from "@/lib/morning-email";
 
 export const QUEUE_PREFIX = "q_";
@@ -19,13 +20,15 @@ export async function askCrm(path: string, body: unknown, timeout = 5000): Promi
   const key = process.env.CRM_INTAKE_KEY;
   if (!base || !key) return null;
   try {
-    return await fetch(`${base.replace(/\/$/, "")}/api/intake/${path}`, {
+    const res = await fetch(`${base.replace(/\/$/, "")}/api/intake/${path}`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json", "x-intake-key": key },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeout),
       cache: "no-store",
     });
+    if (!path.startsWith("alerts")) passAlerts(res);
+    return res;
   } catch (error) {
     console.error(`CRM intake ${path} unreachable`, error);
     return null;

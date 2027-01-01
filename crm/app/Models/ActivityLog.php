@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Alerts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -28,6 +29,7 @@ class ActivityLog extends Model
 
     protected static function booted(): void
     {
+        static::created(fn (self $log) => Alerts::watch($log));
         static::updating(fn () => throw new \DomainException('Le journal est non modifiable.'));
         static::deleting(fn () => throw new \DomainException('Le journal est non modifiable.'));
     }

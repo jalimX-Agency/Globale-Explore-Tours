@@ -42,6 +42,7 @@ function Consequences({ d }: { d: Deletion }) {
     count(d.requests, "demande ou voyage", "demandes ou voyages"),
     d.quotes > 0 && `${d.quotes} devis${d.sent === 0 ? "" : `${d.sent === d.quotes ? "" : `, dont ${d.sent}`} déjà envoyé${d.sent > 1 ? "s" : ""} au client`}`,
     count(d.files, "dossier de voyage", "dossiers de voyage"),
+    !!d.documents && count(d.documents, "document sans voyage", "documents sans voyage"),
   ].filter(Boolean);
   return (
     <>

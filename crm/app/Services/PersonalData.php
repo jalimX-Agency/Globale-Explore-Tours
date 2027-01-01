@@ -102,16 +102,20 @@ final class PersonalData
             'documents' => $own->count(),
             'passport' => $own->contains('type', Document::PASSPORT),
             // Des pièces de la comptabilité partent avec le reste : à télécharger avant.
-            'papers' => Document::query()->saved()->whereIn('trip_file_id', $sold->modelKeys())->whereIn('type', [Document::SUPPLIER_INVOICE, 'preuve'])->count(),
+            'papers' => Document::query()->saved()->where(fn ($q) => $q->whereIn('trip_file_id', $sold->modelKeys())->orWhere('contact_id', $c->id))->whereIn('type', [Document::SUPPLIER_INVOICE, 'preuve'])->count(),
         ];
     }
 
     /** Ses documents à elle : jamais le passeport ni le billet d'un autre voyageur, ni les factures des fournisseurs. */
     private static function documents(Contact $c): Collection
     {
-        return Document::query()->saved()->whereIn('trip_file_id', $c->tripFiles()->select('id'))->where('type', '!=', Document::SUPPLIER_INVOICE)
-            ->with(['traveler', 'tripFile:id,reference'])->orderBy('id')->get()
-            ->filter(fn (Document $d) => $d->traveler ? $d->traveler->is_main || $d->traveler->contact_id === $c->id : $d->type !== Document::PASSPORT)->values();
+        $first = Contact::searchable($c->first_name ?: $c->last_name);
+        // Sur la fiche, seul le nom du document dit à qui est un passeport.
+        $named = fn (Document $d) => $d->trip_file_id === null && ($d->holder() === null || preg_match('/\b'.preg_quote($first, '/').'\b/', Contact::searchable($d->holder())) === 1);
+
+        return Document::query()->saved()->where(fn ($q) => $q->whereIn('trip_file_id', $c->tripFiles()->select('id'))->orWhere(fn ($w) => $w->waiting()->where('contact_id', $c->id)))
+            ->where('type', '!=', Document::SUPPLIER_INVOICE)->with(['traveler', 'tripFile:id,reference'])->orderBy('id')->get()
+            ->filter(fn (Document $d) => $d->traveler ? $d->traveler->is_main || $d->traveler->contact_id === $c->id : $d->type !== Document::PASSPORT || $named($d))->values();
     }
 
     // ---- Une copie de ses données ---------------------------------------------------------------------------------
@@ -167,7 +171,7 @@ final class PersonalData
                         ->concat($messages->map(fn (SiteMessage $m) => [$day($m->received_at), 'Message reçu par le site', $m->subject, $m->message]))
                         ->concat(Task::query()->whereMorphedTo('taskable', $c)->where('origin', Task::TYPED)->where('status', '!=', Task::REMOVED)->get()->map(fn (Task $t) => [$day($t->created_at), 'Tâche de l\'équipe', $t->title, null]))->sortBy(fn ($r) => $r[0])),
             ], fn ($s) => $s['rows'] !== [])),
-            'documents' => self::documents($c)->map(fn (Document $d) => ['id' => $d->id, 'trip_file_id' => $d->trip_file_id, 'name' => $d->tripFile->reference.' '.$d->filename()])->all(),
+            'documents' => self::documents($c)->map(fn (Document $d) => ['id' => $d->id, 'trip_file_id' => $d->trip_file_id, 'name' => trim($d->tripFile?->reference.' '.$d->filename())])->all(),
             'durations' => self::durations(),
         ];
     }
@@ -275,6 +279,7 @@ final class PersonalData
         self::dropTasks($c, $requests);
         // Les messages du site portent ses coordonnées : ils partent avec la fiche.
         self::messages($c)->delete();
+        Document::erase(Document::query()->where('contact_id', $c->id));
         $c->delete(); // les demandes suivent (cascade)
         ActivityLog::record($action, $c, null, $after);
         ActivityLog::forget(TravelRequest::class, $requests);
@@ -318,6 +323,7 @@ final class PersonalData
             $f->setRelation('travelers', $f->travelers()->get())->derive();
             $f->save();
         }
+        Document::erase(Document::query()->where('contact_id', $c->id));
         foreach ($requests as $r) {
             $keep->contains($r->id)
                 ? $r->forceFill(['notes' => null, 'lost_reason' => null, 'next_follow_up_at' => null, 'external_uid' => null, 'destination' => $r->destination ? $neutral($r->destination) : null])->save()

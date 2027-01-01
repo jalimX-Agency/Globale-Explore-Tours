@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { renewSession } from "@/lib/session-cookie";
 import { LOCALES, DEFAULT_LOCALE } from "@/lib/i18n/locales";
 
 function detectLocale(request: NextRequest): string {
@@ -7,15 +8,17 @@ function detectLocale(request: NextRequest): string {
   return (LOCALES as readonly string[]).includes(preferred ?? "") ? preferred! : DEFAULT_LOCALE;
 }
 
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) return renewSession(request, NextResponse.next());
 
   // The matcher below is meant to already exclude these, but Next.js 16.3's Turbopack
   // production build has been observed to leave the proxy matcher unregistered on Vercel
   // (empty middleware-manifest.json despite a compiled bundle), which makes Vercel fall
-  // back to invoking this function on every request. Checking again here means admin/api/
+  // back to invoking this function on every request. Checking again here means api/
   // asset routes stay untouched even if the matcher itself never gets applied.
-  if (pathname.startsWith("/admin") || pathname.startsWith("/api") || pathname.startsWith("/_next") || /\.[^/]+$/.test(pathname)) {
+  if (pathname.startsWith("/api") || pathname.startsWith("/_next") || /\.[^/]+$/.test(pathname)) {
     return NextResponse.next();
   }
 
@@ -33,6 +36,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip admin, api, and static/asset files — only the public multilingual site gets a locale prefix.
-  matcher: ["/((?!admin|api|_next|.*\\..*).*)"],
+  // Skip api and static/asset files — only the public multilingual site gets a locale prefix. Admin pages renew their session.
+  matcher: ["/admin/:path*", "/((?!admin|api|_next|.*\\..*).*)"],
 };

@@ -92,6 +92,10 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   /** For administrators only. */
   brought_by?: BroughtBy;
   preferences?: Preferences | null;
+  /** Missing while an older CRM is still deployed, like the two below. */
+  documents?: ClientDocument[];
+  documents_ready?: boolean;
+  document_trips?: DocumentTrip[];
   /** Still to do for this client. An apporteur only gets their own. */
   tasks?: CrmTask[];
   /** Who a task can be given to. For administrators only. */
@@ -426,7 +430,22 @@ export type TripDocument = {
   /** The file was replaced after the client received it. */
   client_has_old: boolean;
   can_delete: boolean;
+  /** It was on the client's record before the trip was sold. */
+  from_record?: boolean;
 };
+
+/** Waiting on the client's record; for a passport, the traveler its name points to. */
+export type RecordPaper = { id: number; type: DocumentType; name: string; ext: TripDocument["ext"]; traveler_id: number | null; added_at: string };
+
+/** A document seen from the client's record: without a trip, or in one of them. */
+export type ClientDocument = TripDocument & {
+  trip_file_id: number | null;
+  /** For a passport without a trip: the day it erases itself. `sold`: a trip keeps it longer; no day until that trip has dates. */
+  kept: { until: string | null; sold: boolean } | null;
+};
+
+/** Where a document can be put. `passports`: false once back for six months. */
+export type DocumentTrip = { id: number; name: string; passports: boolean; travelers: { id: number; first_name: string | null; last_name: string | null }[] };
 
 export type PaymentMethod = "virement" | "carte" | "especes" | "cheque";
 
@@ -463,6 +482,7 @@ export type TripDetail = RecordTrip & {
   partners?: TripPartner[];
   /** False until the private storage is connected. */
   documents_ready?: boolean;
+  on_record?: RecordPaper[];
   cancel: { by: "client" | "agence"; reason: string; on: string | null; refund_cents: number; refunded_on: string | null } | null;
   /** What the terms of sale keep if the client cancels today; no percent when it is a flat fee. */
   terms: { days: number | null; percent: number | null; fee_cents: number };

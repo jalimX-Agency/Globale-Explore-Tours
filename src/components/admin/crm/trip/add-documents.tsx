@@ -26,7 +26,7 @@ export function Thumb({ ext, className }: { ext: string; className?: string }) {
   );
 }
 
-const extOf = (f: File) => (isPdf(f) ? "pdf" : (/\.(\w{3,4})$/.exec(f.name)?.[1] ?? "jpg").toLowerCase().replace("jpeg", "jpg"));
+export const extOf = (f: File) => (isPdf(f) ? "pdf" : (/\.(\w{3,4})$/.exec(f.name)?.[1] ?? "jpg").toLowerCase().replace("jpeg", "jpg"));
 
 /** What each file is, and for whom. They are already on their way: only this is left to say. */
 export function AddDocuments({ api, uploads, admin, finalFocus }: { api: TripApi; uploads: Uploads; admin: boolean; finalFocus: () => HTMLElement | true }) {

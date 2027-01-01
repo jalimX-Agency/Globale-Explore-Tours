@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\TripFileStatus;
 use App\Models\ActivityLog;
 use App\Models\Contact;
+use App\Models\Document;
 use App\Models\Exchange;
 use App\Models\Import;
 use App\Models\Task;
@@ -297,6 +298,7 @@ final class Importer
             ->concat(TravelRequest::query()->whereIn('contact_id', $mine('contacts'))->pluck('contact_id'))
             ->concat(Exchange::query()->where('exchangeable_type', $of(Contact::class))->whereIn('exchangeable_id', $mine('contacts'))->where('direction', '!=', 'interne')->pluck('exchangeable_id'))
             ->concat(TripFile::query()->whereIn('contact_id', $mine('contacts'))->where(fn ($q) => $q->whereNull('import_id')->orWhere('import_id', '!=', $import->id))->pluck('contact_id'))
+            ->concat(Document::query()->whereIn('contact_id', $mine('contacts'))->pluck('contact_id'))
             ->concat($usedTrips->map(fn ($id) => $trips[$id]))->unique()->flip();
         $usedTrips = $usedTrips->unique()->flip();
 

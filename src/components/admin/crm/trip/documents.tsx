@@ -3,19 +3,20 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Download, Plus, Send, Trash2 } from "lucide-react";
-import { frDate, type TripDocument, type TripTraveler } from "@/lib/crm-types";
-import { DOCUMENT_TYPES, fileHref, firstNameOf, groupOf, passportMissing, passportsGoneOn, toCopy, travelerLabel } from "@/lib/documents";
+import { frDate, type RecordPaper, type TripDocument, type TripTraveler } from "@/lib/crm-types";
+import { DOCUMENT_TYPES, fileHref, firstNameOf, groupOf, passportMissing, passportsGoneOn, toCopy, travelerLabel, tripPath } from "@/lib/documents";
 import { frDay } from "@/lib/quote";
 import { download, UploadError } from "@/lib/upload";
 import { count, daysTo } from "@/lib/trip";
-import { changeDocuments, saveDocuments } from "@/app/admin/(crm)/crm/dossiers/documents-actions";
+import { changeDocuments, moveFromRecord, saveDocuments } from "@/app/admin/(crm)/crm/dossiers/documents-actions";
 import { Button } from "@/components/admin/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { SelectionBar, SelectRow, type useSelection } from "../selection";
 import { AddDocuments, Thumb } from "./add-documents";
 import { ACCEPT, DocumentViewer } from "./document-viewer";
 import type { TripApi } from "./use-trip";
-import { sendFile, useUploads } from "./use-uploads";
+import { sendFile, typesFor, useUploads } from "./use-uploads";
 
 const ROW = "relative grid min-h-14 items-center gap-x-3 border-t border-line px-4 py-2 sm:px-5";
 const WARN = "font-semibold text-[var(--color-status-warning-text)]";
@@ -42,7 +43,7 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
 }) {
   const { trip, apply, say } = api;
   const documents = trip.documents ?? [];
-  const uploads = useUploads(trip, admin);
+  const uploads = useUploads({ path: tripPath(trip.id), travelers: trip.travelers, types: typesFor(admin) });
   const title = useRef<HTMLHeadingElement>(null);
   const passPicker = useRef<HTMLInputElement>(null);
   const passFor = useRef<number | null>(null);
@@ -62,6 +63,11 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
   const lost = documents.filter((d) => d.type === "passeport" && !own(d));
   const ordered = [...client, ...passports, ...lost, ...internal];
   const gone = passportsGoneOn(trip);
+  // Already on the client's record: nothing to ask for, one tap brings it here.
+  const waiting = trip.on_record ?? [];
+  const held = (t: TripTraveler) => waiting.find((p) => p.type === "passeport" && p.traveler_id === t.id);
+  const spare = waiting.filter((p) => p.type !== "passeport" || p.traveler_id === null);
+  const firstHeld = trip.travelers.map(held).find(Boolean) ?? spare[0];
   const erased = ended && !!gone && daysTo(gone) <= 0 && !passports.length;
 
   function add(files: File[]) {
@@ -130,7 +136,7 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
     put({ share: 0 });
     const uid = crypto.randomUUID();
     try {
-      const sent = await sendFile(trip.id, uid, file, (share) => put({ share }), new AbortController().signal);
+      const sent = await sendFile(tripPath(trip.id), uid, file, (share) => put({ share }), new AbortController().signal);
       const res = await apply(() => saveDocuments(trip.id, [{ uid, size: sent.size, type: "passeport", name: `Passeport de ${firstNameOf(trip, traveler)}`, traveler_id: traveler }]));
       if (!res.trip) return put({ error: res.error });
       put();
@@ -139,6 +145,15 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
     } catch (e) {
       put({ error: e instanceof UploadError ? e.message : "L'envoi a échoué. Réessayez." });
     }
+  }
+
+  async function take(p: RecordPaper, traveler: number | null) {
+    setBusy(true);
+    const res = await apply(() => moveFromRecord(trip.id, { take: p.id, traveler_id: traveler }));
+    setBusy(false);
+    if (!res.trip) return void toast.error(res.error);
+    title.current?.focus({ preventScroll: true });
+    say(p.type === "passeport" ? "Passeport rangé dans le dossier." : `« ${p.name} » rangé dans le dossier.`, res, () => moveFromRecord(trip.id, { give_back: p.id }));
   }
 
   async function bulkDownload() {
@@ -174,7 +189,7 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
         <button type="button" onClick={() => show(d.id)} className="block max-w-full cursor-pointer truncate rounded-sm text-left text-sm font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-brand-accent focus-visible:after:ring-inset">{d.name}</button>
         <p className="truncate text-[13px] text-muted-foreground tabular-nums">
           {d.type === "passeport" ? "" : `${DOCUMENT_TYPES[d.type].label}${d.traveler_id ? ` de ${firstNameOf(trip, d.traveler_id)}` : groupOf(d) === "client" ? " pour tous" : ""} · `}
-          {d.type === "passeport" ? "Ajouté" : "ajouté"} le {frDate(d.added_at).slice(0, 5)}
+          {d.type === "passeport" ? (d.from_record ? "Reçu, venu de sa fiche" : "Ajouté le ") : "ajouté le "}{!(d.type === "passeport" && d.from_record) && frDate(d.added_at).slice(0, 5)}
         </p>
       </div>
       <span className="text-[13px] text-muted-foreground tabular-nums max-sm:col-start-3 sm:text-right">{status(d, own(d))}</span>
@@ -184,6 +199,19 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
   const missing = (t: TripTraveler) => {
     const pass = passes[t.id];
     const name = firstNameOf(trip, t.id);
+    const here = held(t);
+    if (here && !pass) {
+      return (
+        <li key={t.id} className={cn(ROW, "grid-cols-[2rem_minmax(0,1fr)_auto] sm:pl-[3.125rem]")}>
+          <Thumb ext={here.ext} />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium">Passeport de {name}</p>
+            <p className="text-[13px] text-muted-foreground">Déjà sur sa fiche client</p>
+          </div>
+          <Button variant={here === firstHeld ? "default" : "outline"} disabled={busy} aria-label={`Utiliser le passeport de ${travelerLabel(trip, t.id)}`} onClick={() => take(here, t.id)}>Utiliser</Button>
+        </li>
+      );
+    }
     return (
       <li key={t.id} className={cn(ROW, "grid-cols-[2rem_minmax(0,1fr)_auto] sm:pl-[3.125rem]")}>
         <span aria-hidden className="h-10 w-8 rounded border border-dashed border-line-strong" />
@@ -231,7 +259,7 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
         {client.length > 0 && <>{heading("Pour le client")}<ul>{client.map(row)}</ul></>}
         {(ready || passports.length > 0) && (!ended || passports.length > 0 || erased) && (
           <>
-            {heading("Passeports", !ended && onAsk && trip.travelers.some((t) => passportMissing(t, documents)) && <Button variant="link" onClick={onAsk}>Demander au client</Button>)}
+            {heading("Passeports", !ended && onAsk && trip.travelers.some((t) => passportMissing(t, documents) && !held(t)) && <Button variant="link" onClick={onAsk}>Demander au client</Button>)}
             {erased ? <p className="border-t border-line px-4 py-3 text-sm text-muted-foreground sm:px-5">Copies effacées le {frDay(gone!)}, 6 mois après le retour.</p> : (
               <ul>
                 {trip.travelers.map((t) => {
@@ -244,6 +272,30 @@ export function Documents({ api, admin, selection, picker, onAsk, onSend, onView
           </>
         )}
         {internal.length > 0 && <>{heading("Internes, jamais envoyés au client")}<ul>{internal.map(row)}</ul></>}
+        {!ended && spare.length > 0 && (
+          <>
+            {heading("Sur la fiche du client")}
+            <ul>
+              {spare.map((p) => (
+                <li key={p.id} className={cn(ROW, "grid-cols-[2rem_minmax(0,1fr)_auto] sm:pl-[3.125rem]")}>
+                  <Thumb ext={p.ext} />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">{p.name}</p>
+                    <p className="text-[13px] text-muted-foreground">{p.type === "passeport" ? "À qui est-il ?" : `${DOCUMENT_TYPES[p.type].label}, ajouté le ${frDate(p.added_at).slice(0, 5)}`}</p>
+                  </div>
+                  {p.type === "passeport" ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger render={<Button variant={p === firstHeld ? "default" : "outline"} disabled={busy} aria-label={`Utiliser « ${p.name} »`} />}>Utiliser</DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-auto min-w-44">
+                        {trip.travelers.map((t) => <DropdownMenuItem key={t.id} className="min-h-9 cursor-pointer px-2.5 max-lg:min-h-11 max-lg:text-base" onClick={() => take(p, t.id)}>{travelerLabel(trip, t.id)}</DropdownMenuItem>)}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : <Button variant={p === firstHeld ? "default" : "outline"} disabled={busy} aria-label={`Utiliser « ${p.name} »`} onClick={() => take(p, null)}>Utiliser</Button>}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
 
         <SelectionBar selection={selection}>

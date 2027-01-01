@@ -1,6 +1,7 @@
 import { NextAuthOptions, type Session } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { deviceName, type CrmRole } from "./account";
+import { SESSION_SECONDS } from "./session-cookie";
 
 const api = (path: string) => `${process.env.CRM_API_URL!.replace(/\/$/, "")}/api${path}`;
 
@@ -51,7 +52,8 @@ export const authOptions: NextAuthOptions = {
       },
     }),
   ],
-  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
+  // Counted from the last page opened: src/proxy.ts renews the cookie, and the CRM its own token.
+  session: { strategy: "jwt", maxAge: SESSION_SECONDS },
   callbacks: {
     jwt({ token, user }) {
       if (user) {

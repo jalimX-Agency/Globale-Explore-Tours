@@ -77,12 +77,12 @@ function send(url: string, body: Blob, onProgress: (sent: number) => void, signa
   });
 }
 
-/** Sends a file to the CRM in parts. The same `uid` after a cut goes on without doubling anything. */
-export function upload(tripId: number, uid: string, file: File, onProgress: (share: number) => void, signal: AbortSignal): Promise<void> {
+/** Sends a file to the CRM in parts, to the trip or the client at `path`. The same `uid` after a cut goes on without doubling anything. */
+export function upload(path: string, uid: string, file: File, onProgress: (share: number) => void, signal: AbortSignal): Promise<void> {
   return turn(async () => {
     for (let part = 0; part * PART < file.size; part++) {
       const from = part * PART;
-      await send(`/admin/crm/dossiers/${tripId}/envoi/${uid}/${part}`, file.slice(from, from + PART), (n) => onProgress(Math.min(1, (from + n) / file.size)), signal);
+      await send(`${path}/envoi/${uid}/${part}`, file.slice(from, from + PART), (n) => onProgress(Math.min(1, (from + n) / file.size)), signal);
     }
   });
 }

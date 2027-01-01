@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Api\AccessController;
+use App\Http\Controllers\Api\AlertController;
 use App\Http\Controllers\Api\ApporteurController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackupController;
 use App\Http\Controllers\Api\BankAccountController;
 use App\Http\Controllers\Api\ContactController;
+use App\Http\Controllers\Api\ContactDocumentController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\DepartureController;
 use App\Http\Controllers\Api\DocumentController;
@@ -21,6 +23,7 @@ use App\Http\Controllers\Api\PersonalDataController;
 use App\Http\Controllers\Api\PreferenceController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\QuoteController;
+use App\Http\Controllers\Api\RegisterController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SavedFilterController;
 use App\Http\Controllers\Api\SearchController;
@@ -49,6 +52,8 @@ Route::middleware(['throttle:600,1', 'intake.key', 'crm.open'])->prefix('intake'
     Route::post('/messages', [IntakeController::class, 'message']);
     Route::post('/missing', [IntakeController::class, 'missing']);
     Route::post('/acknowledged', [IntakeController::class, 'acknowledged']);
+    Route::post('/alerts', [AlertController::class, 'index']);
+    Route::post('/alerts/sent', [AlertController::class, 'sent']);
     Route::post('/morning', [NotificationController::class, 'morning']);
     Route::post('/newsletter', [NewsletterController::class, 'subscribe']);
     Route::post('/newsletter/sent', [NewsletterController::class, 'sent']);
@@ -100,6 +105,11 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);
     Route::put('/contacts/{contact}/tags', [TagController::class, 'set']);
     Route::put('/contacts/{contact}/preferences', PreferenceController::class);
+    Route::post('/contacts/{contact}/uploads/{uid}/{part}', [ContactDocumentController::class, 'part'])->whereNumber('part');
+    Route::post('/contacts/{contact}/documents', [ContactDocumentController::class, 'store']);
+    Route::post('/contacts/{contact}/documents/change', [ContactDocumentController::class, 'change']);
+    Route::patch('/contacts/{contact}/documents/{document}', [ContactDocumentController::class, 'update'])->whereNumber('document');
+    Route::get('/contacts/{contact}/documents/{document}/file', [ContactDocumentController::class, 'file']);
     Route::get('/tags', [TagController::class, 'index']);
     Route::put('/tags', [TagController::class, 'change']);
     Route::post('/saved-filters', [SavedFilterController::class, 'store']);
@@ -115,6 +125,9 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::get('/personal-data', [PersonalDataController::class, 'index']);
     Route::post('/personal-data/keep', [PersonalDataController::class, 'keep']);
     Route::post('/personal-data/anonymize', [PersonalDataController::class, 'anonymize']);
+    Route::get('/personal-data/register', [RegisterController::class, 'index']);
+    Route::get('/personal-data/register/pdf', [RegisterController::class, 'pdf']);
+    Route::put('/personal-data/register/{company}', [RegisterController::class, 'update']);
     Route::put('/personal-data/durations', [PersonalDataController::class, 'durations']);
 
     Route::get('/requests', [TravelRequestController::class, 'index']);
@@ -172,6 +185,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::post('/trip-files/{tripFile}/uploads/{uid}/{part}', [DocumentController::class, 'part'])->whereNumber('part');
     Route::post('/trip-files/{tripFile}/documents', [DocumentController::class, 'store']);
+    Route::put('/trip-files/{tripFile}/documents/record', [DocumentController::class, 'record']);
     Route::post('/trip-files/{tripFile}/documents/change', [DocumentController::class, 'change']);
     Route::patch('/trip-files/{tripFile}/documents/{document}', [DocumentController::class, 'update']);
     Route::get('/trip-files/{tripFile}/documents/{document}/file', [DocumentController::class, 'file']);

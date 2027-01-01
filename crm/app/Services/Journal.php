@@ -34,7 +34,7 @@ class Journal
     public const KINDS = ['clients', 'voyages', 'consultations', 'suppressions', 'acces'];
 
     /** Faites par le calendrier, même quand c'est l'ouverture d'une page qui les déclenche. */
-    private const AUTOMATIC = ['trip.passports_purged', 'trip.status'];
+    private const AUTOMATIC = ['trip.passports_purged', 'contact.passports_purged', 'trip.status'];
 
     /** Faites en même temps sur plusieurs fiches, elles se lisent en une ligne. {n} : combien. */
     private const TOGETHER = [
@@ -95,6 +95,8 @@ class Journal
         'document.added' => ['voyages', null, 'a ajouté {files} au dossier {s}'],
         'document.replaced' => ['voyages', null, 'a remplacé {files} dans le dossier {s}'],
         'document.restored' => ['voyages', null, 'a remis {files} dans le dossier {s}'],
+        'document.moved' => ['voyages', null, 'a rangé {files} dans le dossier {s}'],
+        'document.returned' => ['voyages', null, 'a remis {files} sur la fiche de {s}'],
         'commission.paid' => ['voyages', null, 'a noté un versement de {amount} à {s}'],
         'commission.unpaid' => ['voyages', 'Sensible', 'a annulé un versement de {amount} à {s}'],
         'partner.created' => ['voyages', null, 'a créé l\'agence {s}'],
@@ -124,6 +126,7 @@ class Journal
         'trip.deleted' => ['suppressions', 'Suppression', 'a supprimé le dossier {s}'],
         'trip.cancelled' => ['suppressions', 'Annulation', 'a annulé le dossier {s}'],
         'trip.passports_purged' => ['suppressions', null, 'a effacé les passeports du dossier {s}, 6 mois après le retour'],
+        'contact.passports_purged' => ['suppressions', null, 'a effacé {n passeport} de la fiche de {s}, 6 mois sans voyage'],
         'payment.deleted' => ['suppressions', 'Suppression', 'a supprimé un paiement de {amount} du dossier {s}'],
         'traveler.removed' => ['suppressions', 'Suppression', 'a retiré {name} du dossier {s}'],
         'document.removed' => ['suppressions', 'Suppression', 'a supprimé {files} du dossier {s}'],
@@ -153,9 +156,16 @@ class Journal
         'apporteur.disabled' => ['acces', 'Sensible', 'a désactivé l\'apporteur {s}'],
         'bank_account.updated' => ['acces', 'Sensible', 'a changé le compte bancaire de l\'agence'],
         'email_template.updated' => ['acces', null, 'a modifié un modèle d\'email'],
+        'register.updated' => ['acces', 'Sensible', 'a modifié {name} dans le registre des données'],
         'retention.updated' => ['acces', 'Sensible', 'a changé la durée de conservation des fiches'],
         'backup.key_checked' => ['acces', null, 'a vérifié la clé des sauvegardes'],
         'backup.returned' => ['acces', 'Sensible', 'a ramené le CRM à la copie du {copy}'],
+    ];
+
+    /** La même action, sur la fiche d'un client et pas encore dans un voyage. */
+    private const ON_RECORD = [
+        'document.added' => 'a ajouté {files} à la fiche de {s}', 'document.restored' => 'a remis {files} sur la fiche de {s}', 'document.removed' => 'a supprimé {files} de la fiche de {s}',
+        'document.passport_viewed' => 'a ouvert la copie du passeport de {name}, fiche de {s}',
     ];
 
     private const WHAT = ['accueil' => 'le chiffre d\'affaires (vue d\'ensemble)', 'rapports' => 'les rapports', 'commissions' => 'les commissions des apporteurs'];
@@ -166,7 +176,7 @@ class Journal
         'destination' => 'Destination', 'budget_cents' => 'Budget', 'desired_start' => 'Départ souhaité', 'desired_end' => 'Retour souhaité', 'travelers_count' => 'Voyageurs',
         'next_follow_up_at' => 'Prochaine relance', 'stage' => 'Étape', 'status' => 'État', 'total_cents' => 'Prix', 'departure_on' => 'Départ', 'return_on' => 'Retour',
         'amount_cents' => 'Montant', 'received_on' => 'Reçu le', 'method' => 'Moyen', 'role' => 'Rôle', 'commission_rate_bp' => 'Commission',
-        'price_cents' => 'Prix de vente', 'type' => 'Type', 'unit' => 'Compté', 'vat_rate' => 'TVA', 'conditions' => 'Conditions', 'runs_trips' => 'Organise des voyages', 'sends_clients' => 'Envoie des clients', 'iban' => 'IBAN', 'bic' => 'BIC', 'holder' => 'Titulaire', 'bank' => 'Banque',
+        'price_cents' => 'Prix de vente', 'type' => 'Type', 'unit' => 'Compté', 'vat_rate' => 'TVA', 'conditions' => 'Conditions', 'runs_trips' => 'Organise des voyages', 'sends_clients' => 'Envoie des clients', 'iban' => 'IBAN', 'bic' => 'BIC', 'holder' => 'Titulaire', 'agreed_on' => 'Accord signé', 'bank' => 'Banque',
     ];
 
     // ---- Choisir ------------------------------------------------------------------------------------------------
@@ -361,7 +371,7 @@ class Journal
             'copy' => $bold($day($a['to'] ?? null)),
             'n' => $bold(($n = (int) ($a['count'] ?? 0)).$m[2].($n > 1 ? 's' : '')),
             default => $m[0],
-        }, self::ACTIONS[$l->action][2]));
+        }, ($l->subject_type === (new Contact)->getMorphClass() ? self::ON_RECORD[$l->action] ?? null : null) ?? self::ACTIONS[$l->action][2]));
     }
 
     /** Un morceau sur deux est à mettre en gras. */

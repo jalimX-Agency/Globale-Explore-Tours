@@ -8,6 +8,7 @@ use App\Models\NewsletterSubscriber;
 use App\Models\Task;
 use App\Models\TripFile;
 use App\Models\User;
+use App\Services\Alerts;
 use App\Services\Backup\Backups;
 use App\Services\Notices;
 use Illuminate\Http\Request;
@@ -61,6 +62,7 @@ class NotificationController extends Controller
         rescue(fn () => NewsletterSubscriber::tidy());
         rescue(fn () => Task::tidy());
         rescue(fn () => ActivityLog::tidy());
+        rescue(fn () => Alerts::tidy());
 
         return ['date' => today()->toDateString(), 'backup' => rescue(fn () => Backups::missed()), 'people' => User::query()->where('active', true)->with('apporteur')->get()
             ->map(fn (User $u) => [

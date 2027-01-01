@@ -14,6 +14,11 @@ export async function updateDocument(id: number, documentId: number, values: { n
   return change(`${id}/documents/${documentId}`, "PATCH", values);
 }
 
+/** Brings in what was waiting on the client's record, or gives it back. */
+export async function moveFromRecord(id: number, what: { take: number; traveler_id: number | null } | { give_back: number }): Promise<TripResult> {
+  return change(`${id}/documents/record`, "PUT", what);
+}
+
 /** Removes and puts back: "Défaire" is the same call the other way round. */
 export async function changeDocuments(id: number, what: { delete?: number[]; restore?: number[] }): Promise<TripResult> {
   return change(`${id}/documents/change`, "POST", what);

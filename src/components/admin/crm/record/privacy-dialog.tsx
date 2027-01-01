@@ -209,7 +209,7 @@ export function PrivacyDialog({ open, onClose, finalFocus, c, start = "menu" }: 
       <>
         {heading("Dossier téléchargé")}
         <p><strong className="font-semibold break-all">donnees-{slug(name)}.zip</strong><span className="block text-[13px] text-muted-foreground">Un PDF à lire, un fichier Excel{facts?.documents ? " et ses documents" : ""}.</span></p>
-        {missing.length > 0 && <p role="alert" className="rounded-lg bg-[var(--color-status-warning-soft)] px-3 py-2 text-[var(--color-status-warning-text)]">{count(missing.length, "document n'a", "documents n'ont")} pas pu être ajouté{missing.length > 1 ? "s" : ""} : {missing.join(", ")}. Téléchargez à nouveau, ou ajoutez-{missing.length > 1 ? "les" : "le"} depuis le dossier de voyage.</p>}
+        {missing.length > 0 && <p role="alert" className="rounded-lg bg-[var(--color-status-warning-soft)] px-3 py-2 text-[var(--color-status-warning-text)]">{count(missing.length, "document n'a", "documents n'ont")} pas pu être ajouté{missing.length > 1 ? "s" : ""} : {missing.join(", ")}. Téléchargez à nouveau, ou ajoutez-{missing.length > 1 ? "les" : "le"} depuis {c.trip_files?.length ? "son dossier de voyage ou " : ""}sa fiche.</p>}
         <p>Rien n&apos;a été envoyé. {person.email ? <>Joignez-le vous-même à un email pour <span className="break-all">{person.email}</span></> : "Remettez-le vous-même à la personne"}, puis supprimez-le de votre ordinateur.</p>
         <DialogFooter>{shut}</DialogFooter>
       </>

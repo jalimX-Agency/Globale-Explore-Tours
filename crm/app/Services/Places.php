@@ -15,8 +15,22 @@ final class Places
     /** @var array<string, string>|null nom => pays, les plus longs d'abord : « guinee equatoriale » avant « guinee » */
     private static ?array $names = null;
 
+    /** @var array<string, string|null> ce qui vient d'être cherché : un rapport repose la même question des milliers de fois */
+    private static array $known = [];
+
     /** Le pays, « Autres » si aucun n'est reconnu, null si rien n'est écrit. */
     public static function country(?string $text): ?string
+    {
+        $text = (string) $text;
+        if (! array_key_exists($text, self::$known)) {
+            self::$known = count(self::$known) < 2000 ? self::$known : [];
+            self::$known[$text] = self::read($text);
+        }
+
+        return self::$known[$text];
+    }
+
+    private static function read(string $text): ?string
     {
         $words = trim(preg_replace('/[^a-z0-9]+/', ' ', Contact::searchable($text)));
         if ($words === '') {

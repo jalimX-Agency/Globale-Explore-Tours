@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Apporteur;
 use App\Models\Contact;
+use App\Models\Document;
 use App\Models\Exchange;
 use App\Models\Quote;
 use App\Models\SavedFilter;
@@ -176,6 +177,7 @@ class ContactController extends Controller
             'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f) + TripFileController::written($f, $contact->archived_at === null))->values(),
             'history' => self::history($contact),
             'preferences' => $contact->preferences,
+            ...ContactDocumentController::payload($contact, $request->user()),
             'tasks' => TaskController::of($contact, $request->user()),
         ] + ($request->user()->isAdmin() ? ['team' => TaskController::team(), 'brought_by' => self::broughtBy($contact), 'erasure' => PersonalData::waiting($contact)] : []); // le champ n'existe pas pour un apporteur
     }
@@ -421,6 +423,7 @@ class ContactController extends Controller
             'quotes' => (clone $quotes)->distinct()->count('reference'),
             'sent' => (clone $quotes)->where('status', '!=', QuoteStatus::Draft)->distinct()->count('reference'),
             'files' => TripFile::query()->whereIn('contact_id', $gone->modelKeys())->count(),
+            'documents' => Document::query()->waiting()->whereIn('contact_id', $gone->modelKeys())->count(),
             'kept' => $kept->map(fn (Contact $c) => $c->fullName())->values(),
         ];
     }

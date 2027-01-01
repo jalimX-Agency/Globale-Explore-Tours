@@ -48,6 +48,7 @@ class ReportController extends Controller
         $sheets = array_values(array_unique(explode(',', $data['sheets'])));
         abort_if(array_diff($sheets, Reports::sheetsFor($request->user())) !== [], 403, 'Ce contenu est réservé aux administrateurs.');
 
+        ini_set('memory_limit', '384M'); // des années de ventes dans un seul fichier : rare, et le temps d'une requête
         $report = $this->report($request);
         $out = array_map(fn ($s) => $report->sheet($s), $sheets);
         ActivityLog::record('report.exported', null, null, [

@@ -247,7 +247,9 @@ final class EmailTemplates
     public static function missingFromTravelers(TripFile $f, string $language = 'fr'): string
     {
         [$who, $name, $birth, $photo, $renew, $colon] = self::NEEDS[$language];
-        $received = $f->documents->where('type', Document::PASSPORT)->pluck('traveler_id');
+        $received = $f->documents->where('type', Document::PASSPORT)->pluck('traveler_id')
+            // Déjà sur la fiche du client : on ne le redemande pas.
+            ->concat($f->onRecord()->pluck('for'))->filter();
 
         return $f->travelers->values()->map(function ($t, int $i) use ($f, $language, $who, $name, $birth, $photo, $renew, $colon, $received) {
             $needs = array_filter([

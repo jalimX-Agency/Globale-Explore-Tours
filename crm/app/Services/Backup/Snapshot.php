@@ -20,7 +20,7 @@ final class Snapshot
 {
     /** Ce qui se refait seul, les sessions, et le registre des copies. */
     private const LEFT_OUT = ['migrations', 'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'sessions', 'password_reset_tokens',
-        'personal_access_tokens', 'login_tickets', 'trusted_devices', 'backups'];
+        'personal_access_tokens', 'login_tickets', 'trusted_devices', 'backups', 'alerts'];
 
     /**
      * Ce qu'un retour ne touche pas. Un mot de passe changé, un accès coupé, un compte bancaire corrigé ou une
@@ -276,7 +276,8 @@ final class Snapshot
         $parents = ['travel_requests' => ['contact_id' => 'contacts'], 'quotes' => ['travel_request_id' => 'travel_requests'], 'quote_lines' => ['quote_id' => 'quotes'],
             'trip_files' => ['contact_id' => 'contacts'], 'site_messages' => ['contact_id' => 'contacts', 'travel_request_id' => 'travel_requests'],
             'exchanges' => ['trip_file_id' => 'trip_files', 'travel_request_id' => 'travel_requests'], 'tasks' => []]
-            + array_fill_keys(['trip_payments', 'travelers', 'documents', 'partner_trip_file', 'commission_payout_lines'], ['trip_file_id' => 'trip_files']);
+            + ['documents' => ['trip_file_id' => 'trip_files', 'contact_id' => 'contacts']]
+            + array_fill_keys(['trip_payments', 'travelers', 'partner_trip_file', 'commission_payout_lines'], ['trip_file_id' => 'trip_files']);
         $out = [];
         foreach ($copy->rows() as [$t, $row]) {
             $owner = $t === 'contacts' ? ($of['contacts'][$row['id']] ?? null) : null;

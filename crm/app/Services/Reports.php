@@ -15,6 +15,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -28,6 +29,11 @@ final class Reports
     private const MONTHS = [12, 24];
 
     private const REASONS = 5;
+
+    /** Un long rapport se lit par morceaux : tout charger d'un coup dépasserait la mémoire du serveur. */
+    private const CHUNK = 1000;
+
+    private const CLIENT = 'contact:id,civility,first_name,last_name,country,source';
 
     private const METHODS = ['virement' => 'Virement', 'carte' => 'Carte bancaire', 'especes' => 'Espèces', 'cheque' => 'Chèque', TripPayment::UNKNOWN => 'Non précisé'];
 
@@ -44,31 +50,32 @@ final class Reports
 
     public function summary(): array
     {
-        $requests = $this->requests()->with('contact:id,country')->get();
+        $requests = $this->tally();
         $out = [
             'from' => $this->from->toDateString(), 'to' => $this->to->toDateString(), 'month' => $this->month,
             'requests' => self::outcome($requests),
             'exports' => $this->exports(),
         ];
         if (! $this->user->isAdmin()) {
-            return $out + ['groups' => array_map(fn ($by) => $this->group($by, $requests, null), ['destination' => 'destination', 'source' => 'source', 'country' => 'country'])];
+            return $out + ['groups' => $this->groups(['destination', 'source', 'country'], $requests, null)];
         }
 
-        $trips = $this->trips()->sold()->with(['contact:id,country,source', 'travelRequest:id,source', 'apporteur:id,name', 'partners:id,name'])->get();
-        $pending = $this->trips()->where('status', TripFileStatus::Pending)->whereKeyNot($trips->modelKeys())->get(['id', 'total_cents']);
+        $sum = fn (Builder $q) => $q->toBase()->selectRaw('count(*) as n, coalesce(sum(total_cents), 0) as cents')->first();
+        $sold = $sum($this->trips()->sold());
+        $waiting = $sum($this->trips()->where('status', TripFileStatus::Pending));
+        $counted = $sum($this->trips()->sold()->where('status', TripFileStatus::Pending)); // déjà dans « Vendu »
         $before = [$this->from->copy()->subYearNoOverflow(), $this->to->copy()->subYearNoOverflow()->endOfDay()];
-        $by = ['destination', 'source', 'apporteur', 'country', 'partner'];
 
         return $out + [
             'sold' => [
-                'cents' => (int) $trips->sum('total_cents'), 'count' => $trips->count(),
-                'pending_cents' => (int) $pending->sum('total_cents'), 'pending_count' => $pending->count(),
+                'cents' => (int) $sold->cents, 'count' => (int) $sold->n,
+                'pending_cents' => (int) ($waiting->cents - $counted->cents), 'pending_count' => (int) ($waiting->n - $counted->n),
                 'year_before_cents' => (int) TripFile::query()->sold()->whereBetween('created_at', $before)->sum('total_cents'),
             ],
             'received' => ['cents' => self::cash($this->from, $this->to)->sum('cents'), 'year_before_cents' => self::cash(...$before)->sum('cents')],
             'owed' => self::owed(),
             'months' => $this->months(),
-            'groups' => array_combine($by, array_map(fn ($b) => $this->group($b, $requests, $trips), $by)),
+            'groups' => $this->groups(['destination', 'source', 'apporteur', 'country'], $requests, $this->tripTally()) + ['partner' => $this->byPartner()],
         ];
     }
 
@@ -76,17 +83,17 @@ final class Reports
     public function lines(string $by, string $key): array
     {
         $is = fn ($x) => in_array($key, array_map(fn ($g) => (string) $g[0], self::belongs($by, $x)), true);
-        $requests = $by === 'partner' ? collect() : $this->requests()->with(['contact', 'apporteur:id,name'])->latest()->latest('id')->get()->filter($is);
+        $requests = $by === 'partner' ? collect() : $this->requests()->with([self::CLIENT, 'apporteur:id,name'])->latest()->latest('id')->lazy(self::CHUNK)->filter($is);
         $out = ['requests' => $requests->map(fn (TravelRequest $r) => [
             'id' => $r->id, 'contact_id' => $r->contact_id, 'client' => $r->contact->fullName(), 'destination' => $r->destination,
             'date' => $r->created_at->toDateString(), 'state' => self::state($r), 'reason' => $r->lost_reason,
-        ])->values()];
+        ])->values()->collect()];
         if ($this->user->isAdmin()) {
-            $trips = $this->trips()->sold()->with(['contact', 'travelRequest:id,source', 'apporteur:id,name', 'partners:id,name'])->latest()->latest('id')->get();
+            $trips = $this->trips()->sold()->with([self::CLIENT, 'travelRequest:id,source', 'apporteur:id,name', 'partners:id,name'])->latest()->latest('id')->lazy(self::CHUNK);
             $out['trips'] = $trips->filter($is)->map(fn (TripFile $f) => [
                 'id' => $f->id, 'client' => $f->contact->fullName(), 'destination' => $f->circuit,
                 'date' => $f->created_at->toDateString(), 'total_cents' => $f->total_cents,
-            ])->values();
+            ])->values()->collect();
         }
 
         return $out;
@@ -95,6 +102,42 @@ final class Reports
     private function requests(): Builder
     {
         return TravelRequest::query()->visibleTo($this->user)->whereBetween('created_at', [$this->from, $this->to]);
+    }
+
+    /** Les demandes, comptées par la base : une ligne par combinaison, `n` demandes dedans. Une agence peut en avoir des milliers. */
+    private function tally(): Collection
+    {
+        $one = $this->requests()->select(['travel_requests.id', 'stage', 'source', 'destination', 'lost_reason', 'apporteur_id'])
+            ->selectSub(Contact::query()->select('country')->whereColumn('contacts.id', 'travel_requests.contact_id')->toBase(), 'country');
+        $columns = ['stage', 'source', 'destination', 'lost_reason', 'apporteur_id', 'country'];
+
+        return TravelRequest::query()->fromSub($one, 'r')->select($columns)->selectRaw('count(*) as n')->groupBy($columns)->orderByRaw('min(id)')->with('apporteur:id,name')->get()
+            ->each(fn (TravelRequest $r) => $r->setRelation('contact', (new Contact)->forceFill(['country' => $r->country])));
+    }
+
+    /** Les voyages vendus, comptés de la même façon : `n` voyages et `cents` par combinaison. */
+    private function tripTally(): Collection
+    {
+        $of = fn (string $model, string $column, string $key) => $model::query()->select($column)->whereColumn((new $model)->getTable().'.id', "trip_files.$key")->toBase();
+        $one = $this->trips()->sold()->select(['trip_files.id', 'circuit', 'apporteur_id', 'total_cents'])->selectSub($of(Contact::class, 'country', 'contact_id'), 'country')
+            ->selectSub($of(TravelRequest::class, 'source', 'travel_request_id'), 'asked')->selectSub($of(Contact::class, 'source', 'contact_id'), 'source');
+        $columns = ['circuit', 'apporteur_id', 'country', 'asked', 'source'];
+
+        return TripFile::query()->fromSub($one, 'f')->select($columns)->selectRaw('count(*) as n, sum(total_cents) as cents')->groupBy($columns)->orderByRaw('min(id)')->with('apporteur:id,name')->get()
+            ->each(fn (TripFile $f) => $f->setRelation('contact', (new Contact)->forceFill(['country' => $f->country, 'source' => $f->source]))
+                ->setRelation('travelRequest', $f->asked === null ? null : (new TravelRequest)->forceFill(['source' => $f->asked])));
+    }
+
+    /** Une même agence peut avoir envoyé le client et organiser le voyage : elle compte une fois. */
+    private function byPartner(): array
+    {
+        $links = DB::query()->fromSub($this->trips()->sold()->select(['trip_files.id', 'total_cents']), 't')
+            ->leftJoin('partner_trip_file as link', 'link.trip_file_id', '=', 't.id')->leftJoin('partners', 'partners.id', '=', 'link.partner_id')
+            ->distinct()->select(['t.id as trip', 't.total_cents', 'partners.id as partner', 'partners.name']);
+        $rows = DB::query()->fromSub($links, 'l')->groupBy('partner', 'name')->selectRaw('partner, name, count(*) as n, sum(total_cents) as cents')->get()
+            ->map(fn ($l) => ['key' => (string) ($l->partner ?? 0), 'label' => $l->name ?? 'Sans agence', 'requests' => 0, 'won' => 0, 'trips' => (int) $l->n, 'cents' => (int) $l->cents]);
+
+        return self::ranked($rows);
     }
 
     private function trips(): Builder
@@ -111,16 +154,16 @@ final class Reports
 
     private static function outcome(Collection $requests): array
     {
-        $n = $requests->countBy(fn (TravelRequest $r) => self::state($r));
+        $n = $requests->groupBy(fn (TravelRequest $r) => self::state($r))->map(fn (Collection $g) => (int) $g->sum('n'));
         // « Trop cher » et « trop cher » sont le même motif.
         $reasons = $requests->where('stage', RequestStage::Lost)->groupBy(fn (TravelRequest $r) => mb_strtolower(trim($r->lost_reason ?? '')) ?: 'sans motif')
-            ->map(fn (Collection $g, string $k) => ['label' => Str::ucfirst(trim($g->first()->lost_reason ?? '')) ?: 'Sans motif', 'count' => $g->count()])
+            ->map(fn (Collection $g, string $k) => ['label' => Str::ucfirst(trim($g->first()->lost_reason ?? '')) ?: 'Sans motif', 'count' => (int) $g->sum('n')])
             ->sortByDesc('count')->values();
         if ($reasons->count() > self::REASONS + 1) {
             $reasons = $reasons->take(self::REASONS)->push(['label' => 'Autres motifs', 'count' => $reasons->skip(self::REASONS)->sum('count')]);
         }
 
-        return ['total' => $requests->count(), 'won' => $n['won'] ?? 0, 'live' => $n['live'] ?? 0, 'lost' => $n['lost'] ?? 0, 'reasons' => $reasons->values()];
+        return ['total' => (int) $requests->sum('n'), 'won' => $n['won'] ?? 0, 'live' => $n['live'] ?? 0, 'lost' => $n['lost'] ?? 0, 'reasons' => $reasons->values()];
     }
 
     /** @return list<array{0: string|int, 1: string}> la clé et le nom de chaque ligne où il compte */
@@ -151,32 +194,48 @@ final class Reports
         return $known === Places::UNKNOWN ? trim($country) : $known;
     }
 
-    private function group(string $by, Collection $requests, ?Collection $trips): array
+    /**
+     * @param  list<string>  $by
+     * @param  Collection<int, TravelRequest>  $requests  ceux de `tally`
+     * @param  Collection<int, TripFile>|null  $trips  ceux de `tripTally`
+     */
+    private function groups(array $by, Collection $requests, ?Collection $trips): array
     {
-        $rows = [];
-        $add = function (array $keys, array $with) use (&$rows, $trips) {
-            foreach ($keys as [$key, $label]) {
+        $all = array_fill_keys($by, []);
+        $add = function (string $b, TripFile|TravelRequest $x, array $with) use (&$all, $trips) {
+            $rows = &$all[$b];
+            foreach (self::belongs($b, $x) as [$key, $label]) {
                 $rows[$key] ??= ['key' => (string) $key, 'label' => $label, 'requests' => 0, 'won' => 0] + ($trips ? ['trips' => 0, 'cents' => 0] : []);
                 foreach ($with as $field => $n) {
                     $rows[$key][$field] += $n;
                 }
             }
         };
-        if ($by !== 'partner') {
-            $by === 'apporteur' && $requests->loadMissing('apporteur:id,name');
-            $requests->each(fn (TravelRequest $r) => $add(self::belongs($by, $r), ['requests' => 1, 'won' => (int) ($r->stage === RequestStage::Won)]));
+        foreach ($requests as $r) {
+            foreach ($by as $b) {
+                $add($b, $r, ['requests' => (int) $r->n, 'won' => $r->stage === RequestStage::Won ? (int) $r->n : 0]);
+            }
         }
-        $trips?->each(fn (TripFile $f) => $add(self::belongs($by, $f), ['trips' => 1, 'cents' => $f->total_cents]));
+        foreach ($trips ?? [] as $f) {
+            foreach ($by as $b) {
+                $add($b, $f, ['trips' => (int) $f->n, 'cents' => (int) $f->cents]);
+            }
+        }
 
-        return collect($rows)->sortBy([fn ($a, $b) => ($b['cents'] ?? 0) <=> ($a['cents'] ?? 0), fn ($a, $b) => $b['requests'] <=> $a['requests'], fn ($a, $b) => Contact::searchable($a['label']) <=> Contact::searchable($b['label'])])->values()->all();
+        return array_map(fn (array $rows) => self::ranked(collect($rows)), $all);
+    }
+
+    private static function ranked(Collection $rows): array
+    {
+        return $rows->sortBy([fn ($a, $b) => ($b['cents'] ?? 0) <=> ($a['cents'] ?? 0), fn ($a, $b) => $b['requests'] <=> $a['requests'], fn ($a, $b) => Contact::searchable($a['label']) <=> Contact::searchable($b['label'])])->values()->all();
     }
 
     /** @return Collection<int, array{day: string, cents: int}> l'argent entré, et rendu en négatif */
     private static function cash(Carbon $from, Carbon $to): Collection
     {
         // whereDate : ces colonnes sont des jours, sans heure.
-        $in = TripPayment::query()->whereDate('received_on', '>=', $from)->whereDate('received_on', '<=', $to)->get(['received_on', 'amount_cents'])
-            ->map(fn (TripPayment $p) => ['day' => $p->received_on->toDateString(), 'cents' => $p->amount_cents])->toBase();
+        $in = TripPayment::query()->whereDate('received_on', '>=', $from)->whereDate('received_on', '<=', $to)->toBase()->get(['received_on', 'amount_cents'])
+            ->map(fn ($p) => ['day' => substr($p->received_on, 0, 10), 'cents' => (int) $p->amount_cents]);
         $out = self::refunds($from, $to)->get(['refunded_on', 'refund_cents'])->map(fn (TripFile $f) => ['day' => $f->refunded_on->toDateString(), 'cents' => -$f->refund_cents])->toBase();
 
         return $in->concat($out);
@@ -194,8 +253,8 @@ final class Reports
         $last = $this->end->copy()->startOfMonth();
         $asked = (int) round($this->start->copy()->startOfMonth()->diffInMonths($last)) + 1;
         $first = $last->copy()->subMonthsNoOverflow(min($most, max($least, $asked)) - 1);
-        $sold = TripFile::query()->sold()->whereBetween('created_at', [$first, $last->copy()->endOfMonth()])->get(['id', 'created_at', 'total_cents'])
-            ->groupBy(fn (TripFile $f) => $f->created_at->format('Y-m'))->map->sum('total_cents');
+        $sold = TripFile::query()->sold()->whereBetween('created_at', [$first, $last->copy()->endOfMonth()])->toBase()->get(['created_at', 'total_cents'])
+            ->groupBy(fn ($f) => substr($f->created_at, 0, 7))->map->sum('total_cents');
         $cash = self::cash($first, $last->copy()->endOfMonth())->groupBy(fn ($c) => substr($c['day'], 0, 7))->map->sum('cents');
 
         $out = [];
@@ -265,7 +324,7 @@ final class Reports
     private function salesSheet(): array
     {
         $agency = fn (TripFile $f, string $role) => $f->partners->where('pivot.role', $role)->pluck('name')->implode(', ');
-        $rows = $this->trips()->with(['contact', 'travelRequest:id,source', 'apporteur:id,name', 'partners'])->withCount('travelers')->oldest()->oldest('id')->get()->map(fn (TripFile $f) => [
+        $rows = $this->trips()->with(['contact', 'travelRequest:id,source', 'apporteur:id,name', 'partners'])->withCount('travelers')->oldest()->oldest('id')->lazy(self::CHUNK)->map(fn (TripFile $f) => [
             $f->reference, $f->created_at->toDateString(), $f->contact->fullName(), $f->contact->country, $f->circuit, Places::country($f->circuit),
             $f->departure_on?->toDateString(), $f->return_on?->toDateString(), $f->travelers_count, $f->total_cents, $f->payment_unknown ? null : $f->paid_cents,
             $f->payment_unknown ? null : ($f->status === TripFileStatus::Cancelled ? 0 : $f->balanceCents()), $f->status->label(), $f->isSold() ? 'Oui' : 'Non',
@@ -282,8 +341,8 @@ final class Reports
     /** La somme de la colonne « Montant » est l'« Encaissé » de la page : les remboursements y sont en négatif. */
     private function paymentsSheet(): array
     {
-        $in = TripPayment::query()->whereDate('received_on', '>=', $this->from)->whereDate('received_on', '<=', $this->to)->with('tripFile.contact')->get()
-            ->map(fn (TripPayment $p) => [$p->received_on->toDateString(), $p->tripFile->contact->fullName(), $p->tripFile->reference, 'Paiement', $p->amount_cents, self::METHODS[$p->method] ?? $p->method, $p->note])->toBase();
+        $in = TripPayment::query()->whereDate('received_on', '>=', $this->from)->whereDate('received_on', '<=', $this->to)->with('tripFile.contact')->lazyById(self::CHUNK)
+            ->map(fn (TripPayment $p) => [$p->received_on->toDateString(), $p->tripFile->contact->fullName(), $p->tripFile->reference, 'Paiement', $p->amount_cents, self::METHODS[$p->method] ?? $p->method, $p->note])->collect();
         $out = self::refunds($this->from, $this->to)->with('contact')->get()
             ->map(fn (TripFile $f) => [$f->refunded_on->toDateString(), $f->contact->fullName(), $f->reference, 'Remboursement', -$f->refund_cents, null, null])->toBase();
 
@@ -293,7 +352,8 @@ final class Reports
     /** Les voyages vendus dans la période, et ceux annulés ou réattribués après un versement : ce qui est à déduire en fait partie. */
     private function commissions(): array
     {
-        $files = $this->trips()->with(['contact', 'apporteur:id,name', 'commissionLines.payout'])->oldest()->oldest('id')->get();
+        $files = $this->trips()->where(fn ($q) => $q->whereNotNull('apporteur_id')->orWhereHas('commissionLines'))
+            ->with(['contact', 'apporteur:id,name', 'commissionLines.payout'])->oldest()->oldest('id')->lazy(self::CHUNK);
         $names = Apporteur::query()->pluck('name', 'id');
         $rows = [];
         foreach ($files as $f) {
@@ -317,7 +377,7 @@ final class Reports
     private function requestsSheet(): array
     {
         $admin = $this->user->isAdmin();
-        $rows = $this->requests()->with(['contact', 'apporteur:id,name'])->oldest()->oldest('id')->get()->map(fn (TravelRequest $r) => array_merge([
+        $rows = $this->requests()->with(['contact', 'apporteur:id,name'])->oldest()->oldest('id')->lazy(self::CHUNK)->map(fn (TravelRequest $r) => array_merge([
             $r->created_at->toDateString(), $r->contact->fullName(), $r->contact->country, $r->destination, Places::country($r->destination), $r->desired_start?->toDateString(), $r->travelers_count,
             self::belongs('source', $r)[0][1], $r->stage->label(), $r->lost_reason,
         ], $admin ? [$r->apporteur?->name] : []));

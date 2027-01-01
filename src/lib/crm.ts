@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { decode } from "next-auth/jwt";
 import { redirect } from "next/navigation";
+import { passAlerts } from "./crm-alerts";
 
 // Server-only helper (never import from a "use client" file): it reads the Laravel API token from
 // the encrypted NextAuth cookie and calls the CRM. The browser never sees the token or the CRM URL.
@@ -75,7 +76,8 @@ export async function crmRaw(path: string, init: CrmInit = {}): Promise<Response
     cache: "no-store", // CRM data is private and live: never cached, never shared between users
   });
 
-  if (res.status === 401) redirect("/admin/login"); // token expired (8 h)
+  passAlerts(res);
+  if (res.status === 401) redirect("/admin/login"); // 8 h without any use
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new CrmApiError(res.status, (data as { message?: string }).message ?? `Erreur CRM (${res.status})`, data);

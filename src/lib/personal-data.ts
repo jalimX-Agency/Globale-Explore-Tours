@@ -50,3 +50,9 @@ export const erasedReply = (at: string, invoices: boolean) =>
   `Bonjour,\n\nVos données personnelles ont été effacées de notre logiciel le ${fullDay(at)}. Elles disparaîtront de nos copies de sauvegarde sous 30 jours.` +
   (invoices ? "\n\nNous conservons vos factures, comme la loi nous y oblige." : "") +
   "\n\nGlobale Explore Tours";
+
+export type Company = { key: string; name: string; role: string; data: string; country: string | null; agreed_on: string | null };
+/** The record of processing the law asks for (crm/app/Services/Register.php). */
+export type RegisterPage = { companies: Company[]; kept: { name: string; why: string; data: string; basis: string; time: string }[] };
+
+export const REGISTER = `${RETENTION}/registre`;

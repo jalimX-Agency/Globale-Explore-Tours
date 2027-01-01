@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\LoginTicket;
+use App\Models\PersonalAccessToken;
 use App\Models\TripFile;
 use App\Models\TrustedDevice;
 use App\Models\User;
@@ -104,7 +105,7 @@ class AuthController extends Controller
             : response()->json(['message' => 'La double vérification est maintenant obligatoire.'], 422));
     }
 
-    /** Dernière étape : le ticket devient une session de 8 h. */
+    /** Dernière étape : le ticket devient une session, qui finit après 8 h sans activité. */
     public function session(Request $request)
     {
         $data = $request->validate(['ticket' => ['required', 'string', 'max:64'], 'device' => ['nullable', 'string', 'max:100']]);
@@ -112,7 +113,7 @@ class AuthController extends Controller
         return $this->step($data['ticket'], 'done', function (User $user, LoginTicket $ticket) use ($data) {
             $user->forceFill(['last_login_at' => now()])->save();
             rescue(fn () => TripFile::upkeep()); // jamais une raison de refuser la connexion
-            $token = $user->createToken($data['device'] ?? 'Appareil inconnu', ['*'], now()->addHours(8));
+            $token = $user->createToken($data['device'] ?? 'Appareil inconnu', ['*'], now()->addHours(PersonalAccessToken::HOURS));
             $token->accessToken->forceFill(['trusted_device_id' => $ticket->trusted_device_id])->save();
 
             return ['token' => $token->plainTextToken, 'user' => $this->userPayload($user)];

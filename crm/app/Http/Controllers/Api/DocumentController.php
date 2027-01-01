@@ -2,19 +2,20 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Concerns\HandlesFiles;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Document;
 use App\Models\TripFile;
-use App\Services\DocumentStore;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 /** Les documents d'un dossier : un fichier arrive par morceaux, puis on dit ce qu'il est. */
 class DocumentController extends Controller
 {
+    use HandlesFiles;
+
     public static function shape(Document $d): array
     {
         return $d->only(['id', 'type', 'name', 'size', 'traveler_id', 'client_has_old']) + [
@@ -22,36 +23,16 @@ class DocumentController extends Controller
             'added_at' => $d->saved_at->toIso8601String(),
             'added_by' => $d->author?->name,
             'sent_at' => $d->sent_at?->toIso8601String(),
+            'from_record' => $d->contact_id !== null,
             'can_delete' => $d->removableBy(auth()->user()),
         ];
     }
 
-    /** Un morceau, dans l'ordre. Le renvoyer après une coupure ne change rien. */
     public function part(Request $request, TripFile $tripFile, string $uid, int $part)
     {
         $this->authorize('update', $tripFile);
-        abort_unless(DocumentStore::ready(), 503, 'Le stockage des documents n\'est pas encore branché.');
-        abort_unless(Str::isUuid($uid), 404);
-        $bytes = $request->getContent();
-        $length = strlen($bytes);
-        abort_if($length === 0 || $length > DocumentStore::PART_BYTES, 422, 'Ce morceau de fichier est incomplet. Réessayez.');
 
-        $d = Document::withTrashed()->firstOrCreate(['uid' => $uid], ['trip_file_id' => $tripFile->id, 'created_by' => $request->user()->id, 'path' => Str::random(40)]);
-        abort_unless($d->trip_file_id === $tripFile->id && $d->created_by === $request->user()->id && $d->saved_at === null && ! $d->trashed(), 409, 'Ce fichier est déjà rangé.');
-        if ($part < $d->parts) {
-            return response()->noContent();
-        }
-        abort_unless($part === $d->parts, 409, 'Il manque le début du fichier. Réessayez.');
-        if ($part === 0) {
-            $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
-            abort_unless(isset(Document::FORMATS[$mime]), 422, 'Format refusé. Ajoutez un PDF ou une photo.');
-            $d->mime = $mime;
-        }
-        abort_if($d->size + $length > Document::MAX_BYTES, 422, 'Trop lourd : 15 Mo au plus.');
-        DocumentStore::putPart($d, $part, $bytes);
-        $d->fill(['size' => $d->size + $length, 'parts' => $part + 1])->save();
-
-        return response()->noContent();
+        return $this->receive($request, 'trip_file_id', $tripFile->id, $uid, $part);
     }
 
     /** Range les fichiers reçus. `replaces` : le nouveau prend la place, le nom et la personne de l'ancien. */
@@ -148,33 +129,29 @@ class DocumentController extends Controller
         return TripFileController::payload($tripFile->fresh());
     }
 
-    /** Le fichier lui-même. Ouvrir un passeport laisse une trace, comme afficher son numéro (RG12). */
+    /** Prend un document qui attendait sur la fiche du client, ou l'y remet. */
+    public function record(Request $request, TripFile $tripFile)
+    {
+        $this->authorize('update', $tripFile);
+        $contact = $tripFile->contact;
+        $this->authorize('update', $contact);
+        $data = $request->validate(['take' => ['required_without:give_back', 'integer'], 'traveler_id' => ['nullable', 'integer'], 'give_back' => ['integer']]);
+        DB::transaction(function () use ($data, $tripFile, $contact) {
+            $of = Document::query()->saved()->where('contact_id', $contact->id)->lockForUpdate();
+            $d = isset($data['give_back']) ? $of->where('trip_file_id', $tripFile->id)->find($data['give_back']) : $of->whereNull('trip_file_id')->find($data['take']);
+            abort_unless($d, 422, 'Ce document n\'est plus là. Rechargez la page.');
+            isset($data['give_back']) ? $d->backTo($contact) : $d->moveTo($tripFile, $data['traveler_id'] ?? null);
+            ActivityLog::record(isset($data['give_back']) ? 'document.returned' : 'document.moved', isset($data['give_back']) ? $contact : $tripFile, null, $d->only(['type', 'name']));
+        });
+
+        return TripFileController::payload($tripFile->fresh());
+    }
+
     public function file(Request $request, TripFile $tripFile, Document $document)
     {
         $this->reach($request, $tripFile, $document, 'view');
-        // Lu avant de répondre : une panne du stockage donne une erreur, pas un fichier coupé.
-        $first = DocumentStore::part($document, 0);
-        if ($document->type === Document::PASSPORT) {
-            $name = $document->traveler?->name();
-            $again = ActivityLog::query()->where('action', 'document.passport_viewed')->where('user_id', $request->user()->id)->where('subject_type', $tripFile->getMorphClass())
-                ->where('subject_id', $tripFile->id)->where('created_at', '>', now()->subMinutes(10))->get()->contains(fn ($l) => ($l->after['document_id'] ?? null) === $document->id);
-            if (! $again) {
-                ActivityLog::record('document.passport_viewed', $tripFile, null, ['document_id' => $document->id, 'name' => $name]);
-            }
-        }
 
-        return response()->stream(function () use ($document, $first) {
-            echo $first;
-            for ($i = 1; $i < $document->parts; $i++) {
-                echo DocumentStore::part($document, $i);
-                flush();
-            }
-        }, 200, [
-            'Content-Type' => $document->mime,
-            'Content-Length' => $document->size,
-            'Cache-Control' => 'private, no-store',
-            'X-Filename' => rawurlencode($document->filename()),
-        ]);
+        return $this->send($request, $tripFile, $document);
     }
 
     private function reach(Request $request, TripFile $tripFile, Document $document, string $ability): void

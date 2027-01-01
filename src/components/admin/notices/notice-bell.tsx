@@ -20,8 +20,10 @@ const group = (n: Notice) => {
   const days = daysUntil(n.at);
   return days >= 0 ? "Aujourd'hui" : days === -1 ? "Hier" : "Plus tôt";
 };
-const time = (n: Notice) =>
-  new Date(n.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", ...(daysUntil(n.at) >= -1 ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "long" }) });
+const time = (n: Notice) => {
+  const shown = new Date(n.at).toLocaleString("fr-FR", { timeZone: "Europe/Paris", ...(daysUntil(n.at) >= -1 ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "long" }) });
+  return shown === "00:00" ? "Dans la journée" : shown; // a task has a day, not an hour
+};
 
 function Face({ unread, ...props }: { unread: number } & React.ComponentProps<"button">) {
   return (

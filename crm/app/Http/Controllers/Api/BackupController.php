@@ -39,8 +39,8 @@ class BackupController extends Controller
             rescue(fn () => Backups::sync());
         }
         $copies = Backup::query()->latest('taken_at')->latest('id')->get();
-        $names = Document::query()->with('tripFile:id,reference')->whereIn('path', $copies->flatMap(fn (Backup $b) => Backups::lost($b))->unique())->get()
-            ->mapWithKeys(fn (Document $d) => [$d->path => "{$d->name} ({$d->tripFile?->reference})"]);
+        $names = Document::query()->with(['tripFile:id,reference', 'contact:id,civility,first_name,last_name'])->whereIn('path', $copies->flatMap(fn (Backup $b) => Backups::lost($b))->unique())->get()
+            ->mapWithKeys(fn (Document $d) => [$d->path => "{$d->name} (".($d->tripFile?->reference ?? $d->contact?->fullName()).')']);
         $tested = Backup::query()->whereNotNull('tested_at')->latest('tested_at')->first();
 
         return [

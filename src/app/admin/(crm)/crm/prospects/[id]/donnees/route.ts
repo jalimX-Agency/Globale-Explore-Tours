@@ -5,7 +5,7 @@ import { refused } from "../../../importer/pass-on";
 
 export const maxDuration = 60;
 
-type Copy = { pdf: string; sheets: SheetData[]; documents: { id: number; trip_file_id: number; name: string }[] };
+type Copy = { pdf: string; sheets: SheetData[]; documents: { id: number; trip_file_id: number | null; name: string }[] };
 
 /** Two documents may carry the same name: the second becomes "… (2).pdf". */
 function unique(names: string[]): string[] {
@@ -31,7 +31,7 @@ export async function POST(_: Request, { params }: { params: Promise<{ id: strin
     const missing: string[] = [];
     // A few at a time: a long-standing client may have dozens.
     for (let i = 0; i < copy.documents.length; i += 4) {
-      const some = await Promise.all(copy.documents.slice(i, i + 4).map((d) => crmFile(`/trip-files/${d.trip_file_id}/documents/${d.id}/file`).catch((e) => {
+      const some = await Promise.all(copy.documents.slice(i, i + 4).map((d) => crmFile(`/${d.trip_file_id ? `trip-files/${d.trip_file_id}` : `contacts/${id}`}/documents/${d.id}/file`).catch((e) => {
         if (!(e instanceof CrmApiError) && !(e instanceof TypeError)) throw e; // an ended session is not a lost file
         return null;
       })));

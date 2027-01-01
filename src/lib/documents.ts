@@ -16,6 +16,15 @@ export const DOCUMENT_TYPES: Record<DocumentType, { label: string; group: Docume
   autre: { label: "Autre, interne", group: "internal" },
 };
 
+/** What can arrive before the trip is sold, and wait on the client's record. */
+export const RECORD_TYPES: { value: DocumentType; label: string }[] = [
+  { value: "passeport", label: "Passeport ou pièce d'identité" },
+  { value: "programme", label: "Programme" },
+  { value: "contrat", label: "Contrat" },
+  { value: "preuve", label: "Preuve de paiement" },
+  { value: "autre", label: "Autre" },
+];
+
 export const groupOf = (d: { type: DocumentType }) => DOCUMENT_TYPES[d.type].group;
 
 export const MAX_BYTES = 15 * 1024 * 1024;
@@ -34,7 +43,9 @@ export const firstNameOf = (trip: Pick<TripDetail, "travelers">, id: number) =>
 
 export const fileName = (d: Pick<TripDocument, "name" | "ext">) => `${d.name.replace(/[\\/:*?"<>|]+/g, " ").trim()}.${d.ext}`;
 
-export const fileHref = (tripId: number, d: { id: number }) => `/admin/crm/dossiers/${tripId}/documents/${d.id}`;
+export const tripPath = (id: number) => `/admin/crm/dossiers/${id}`;
+export const clientPath = (id: number) => `/admin/crm/prospects/${id}`;
+export const fileHref = (tripId: number, d: { id: number }) => `${tripPath(tripId)}/documents/${d.id}`;
 
 /** The day the CRM erases the copies: six months after the return. */
 export function passportsGoneOn(trip: Pick<TripDetail, "return_on">): string | null {
@@ -74,10 +85,27 @@ export function guess(filename: string, travelers: TripTraveler[], types: Docume
   return { type, traveler: named.length === 1 ? named[0].id : null };
 }
 
+// Words that only say which device or app made the file.
+const NOISE = /^\d+$|^(img|image|dsc|dcim|photo|pxl|scan|scanned|whatsapp|wa\d*|screenshot|capture|ecran|copie|document|doc|file|fichier|pdf|at|am|pm|sans|titre|untitled|telechargement|download)$|^[a-f0-9]{8,}$/;
+
 /** "voucher-lodge-amboseli.pdf" says something; "IMG_2044.jpg" and "WhatsApp Image 2026-12-26" do not. */
 export function documentName(filename: string, type: DocumentType, person: string | null): string {
   if (type === "passeport") return `Passeport${person ? ` de ${person}` : ""}`;
   const base = filename.replace(/\.\w{2,5}$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
-  const told = words(base).filter((w) => !/^\d+$|^(img|image|dsc|dcim|photo|pxl|scan|scanned|whatsapp|wa\d*|screenshot|capture|ecran|copie|document|doc|file|fichier|pdf|at|am|pm|sans|titre|untitled|telechargement|download)$|^[a-f0-9]{8,}$/.test(w));
+  const told = words(base).filter((w) => !NOISE.test(w));
   return told.length ? (base[0].toUpperCase() + base.slice(1)).slice(0, 150) : DOCUMENT_TYPES[type].label;
+}
+
+/** Who a passport on the record belongs to, as far as its name says: "passeport-marc.jpg" is Marc's, "IMG_2041.jpg" is taken for the client's. */
+export function recordName(filename: string, type: DocumentType, client: string): string {
+  if (type !== "passeport") return documentName(filename, type, null);
+  const told = filename.replace(/\.\w{2,5}$/, "").split(/[^\p{L}]+/u).filter((w) => w.length > 1 && !NOISE.test(plain(w)) && !/^(passe?ports?|pass|cni|carte|piece|identite|identity|id|nationale|recto|verso|de|du|la)$/.test(plain(w)));
+  return `Passeport de ${told.length ? told.map((w) => w[0].toUpperCase() + w.slice(1).toLowerCase()).join(" ") : client}`.slice(0, 150);
+}
+
+/** The one traveler a passport's name points to. */
+export function holderOf(name: string, travelers: { id: number; first_name: string | null }[]): number | null {
+  const said = words(name);
+  const named = travelers.filter((t) => t.first_name && words(t.first_name).every((w) => said.includes(w)));
+  return named.length === 1 ? named[0].id : travelers.length === 1 ? travelers[0].id : null;
 }

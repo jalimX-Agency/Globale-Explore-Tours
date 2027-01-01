@@ -75,6 +75,9 @@ class TripFileController extends Controller
             'travelers' => $f->travelers->map(fn (Traveler $t) => self::traveler($t, $f))->values(),
             'payments' => $f->payments->map(fn (TripPayment $p) => self::payment($p))->values(),
             'documents' => $f->documents()->visibleTo(auth()->user())->with('author:id,name')->get()->map(fn (Document $d) => DocumentController::shape($d))->values(),
+            'on_record' => auth()->user()->can('update', $f) && auth()->user()->can('update', $c) ? $f->onRecord()->map(fn (Document $d) => $d->only(['id', 'type', 'name']) + [
+                'ext' => Document::FORMATS[$d->mime], 'traveler_id' => $d->for, 'added_at' => $d->saved_at->toIso8601String(),
+            ])->values() : [],
             'documents_ready' => DocumentStore::ready(),
             'partners' => self::partners($f),
             'cancel' => $f->status !== TripFileStatus::Cancelled ? null : [
@@ -603,6 +606,9 @@ class TripFileController extends Controller
             'document.removed' => isset($a['count']) ? $a['count'].' documents supprimés' : 'Document supprimé : '.$who,
             'document.restored' => isset($a['count']) ? $a['count'].' documents remis' : 'Document remis : '.$who,
             'document.replaced' => 'Fichier remplacé : '.$who,
+            'document.moved' => 'Document venu de la fiche client : '.$who,
+            'document.returned' => 'Document remis sur la fiche : '.$who,
+            'contact.passports_purged' => ($a['count'] ?? 1) > 1 ? 'Passeports effacés, 6 mois sans voyage' : 'Passeport effacé, 6 mois sans voyage',
             'document.passport_viewed' => 'Copie du passeport ouverte : '.$who,
             default => null,
         };

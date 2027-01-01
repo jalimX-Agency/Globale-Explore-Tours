@@ -12,7 +12,7 @@ import { RecordTasks } from "../task/record-tasks";
 import { noteKey } from "./note-dialog";
 
 /** Written by the CRM itself: useful to check something, never to know the client. */
-const QUIET = new Set(["request.stage", "request.updated", "contact.updated", "contact.created", "contact.archived", "contact.restored", "contact.attributed", "contact.exported", "contact.offers_refused", "contact.offers_allowed", "contact.erasure_asked", "contact.kept", "contact.tagged", "contact.preferences"]);
+const QUIET = new Set(["request.stage", "request.updated", "contact.updated", "contact.created", "contact.archived", "contact.restored", "contact.attributed", "contact.exported", "contact.offers_refused", "contact.offers_allowed", "contact.erasure_asked", "contact.kept", "contact.tagged", "contact.preferences", "contact.passports_purged", "document.added", "document.removed", "document.restored", "document.returned", "document.passport_viewed"]);
 export const isQuiet = (h: HistoryEntry) => QUIET.has(h.action) && h.to !== "Perdu" && h.from !== "Perdu";
 
 const FIRST = 8;

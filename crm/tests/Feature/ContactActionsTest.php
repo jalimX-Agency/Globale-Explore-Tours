@@ -80,7 +80,7 @@ class ContactActionsTest extends TestCase
         $this->postJson("/api/contacts/{$gone->id}/exchanges", ['outcome' => 'abouti', 'body' => 'x'])->assertNoContent();
 
         $this->getJson("/api/contacts/deletion?ids={$gone->id},{$quoted->id},{$paid->id}")->assertOk()
-            ->assertExactJson(['requests' => 2, 'quotes' => 1, 'sent' => 1, 'files' => 1, 'kept' => ['Payé']]);
+            ->assertExactJson(['requests' => 2, 'quotes' => 1, 'sent' => 1, 'files' => 1, 'documents' => 0, 'kept' => ['Payé']]);
         $this->postJson('/api/contacts/bulk', ['ids' => [$gone->id, $quoted->id, $paid->id], 'action' => 'delete'])
             ->assertOk()->assertExactJson(['done' => 2, 'kept' => ['Payé']]);
 

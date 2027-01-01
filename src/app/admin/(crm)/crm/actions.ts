@@ -118,7 +118,7 @@ export async function bulkContacts(ids: number[], action: BulkAction, days = 1):
   }
 }
 
-export type Deletion = { requests: number; quotes: number; sent: number; files: number; kept: string[] };
+export type Deletion = { requests: number; quotes: number; sent: number; files: number; /** On the record, without a trip. */ documents?: number; kept: string[] };
 
 /** What deleting these records for good would take with them. null: the CRM did not say. */
 export async function deletionOf(ids: number[]): Promise<Deletion | null> {

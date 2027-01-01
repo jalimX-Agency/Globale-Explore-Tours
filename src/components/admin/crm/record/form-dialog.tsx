@@ -16,7 +16,7 @@ export type DialogProps = { open: boolean; onClose: () => void; finalFocus: () =
  * A form in a window: Escape, the cross and "Annuler" ask before losing what was typed, Ctrl+Enter saves,
  * the first wrong field gets the focus, and an error keeps everything in place.
  */
-export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, busy = "Enregistrement…", danger, dirty, check, save, onSaved, aside, children }: DialogProps & {
+export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, busy = "Enregistrement…", danger, dirty, check, save, onSaved, aside, wide, children }: DialogProps & {
   title: string;
   submit: string;
   /** What the button says while it works. */
@@ -32,6 +32,8 @@ export function FormDialog<R extends FormState = FormState>({ open, onClose, fin
   onSaved: (res: R) => void;
   /** A button at the other end of the foot: "Supprimer". */
   aside?: React.ReactNode;
+  /** Room for something to look at. */
+  wide?: boolean;
   children: React.ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -72,7 +74,7 @@ export function FormDialog<R extends FormState = FormState>({ open, onClose, fin
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && ask()}>
-      <DialogContent finalFocus={finalFocus} className={cn(phoneSheet, TOUCH, "max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-lg")}>
+      <DialogContent finalFocus={finalFocus} className={cn(phoneSheet, TOUCH, "max-h-[calc(100dvh-1rem)] overflow-y-auto", wide ? "sm:max-w-2xl" : "sm:max-w-lg")}>
         <form
           ref={form}
           noValidate

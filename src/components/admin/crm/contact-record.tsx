@@ -30,6 +30,7 @@ import { AcceptDialog, LostDialog, RefuseDialog } from "./record/decision-dialog
 import { Follow, isQuiet } from "./record/follow";
 import { NoteDialog, RemindDialog, type Outcome } from "./record/note-dialog";
 import { ActButton, NowCard } from "./record/now-card";
+import { RecordDocuments } from "./record/documents";
 import { isOpen, LATER, voyagesOf } from "./record/steps";
 import { PreferencesDialog, PreferencesSection } from "./record/preferences";
 import { PrivacyDialog } from "./record/privacy-dialog";
@@ -288,6 +289,7 @@ function Record({ c, erreur, isAdmin }: Props) {
             {active.map((v) => <VoyageCard key={v.key} v={v} top={v === first} />)}
             {active.length + past.length === 0 && <p className="text-sm text-muted-foreground">Aucun voyage pour l&apos;instant.</p>}
             <PastVoyages list={past} onReopened={() => heading.current?.focus()} />
+            {c.documents && (c.documents.length > 0 || !c.archived) && <RecordDocuments documents={c.documents} waitingQuote={active.find((v) => v.request && !v.trip && v.request.quotes?.length)?.name ?? null} />}
           </section>
 
           <div>

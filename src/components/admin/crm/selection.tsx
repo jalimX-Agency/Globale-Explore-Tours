@@ -72,11 +72,11 @@ export function SelectRow({ selection, id, name, className }: { selection: RowSe
   );
 }
 
-export function SelectionBar({ selection, feminine, children }: { selection: { chosen: unknown[]; clear: () => void }; feminine?: boolean; children: React.ReactNode }) {
+export function SelectionBar({ selection, feminine, className, children }: { selection: { chosen: unknown[]; clear: () => void }; feminine?: boolean; className?: string; children: React.ReactNode }) {
   const n = selection.chosen.length;
   if (n === 0) return null;
   return (
-    <div role="region" aria-label="Actions sur la sélection" className="sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-line-strong bg-popover px-3 py-2 shadow-lg max-lg:[&_button]:min-h-11">
+    <div role="region" aria-label="Actions sur la sélection" className={cn("sticky bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-line-strong bg-popover px-3 py-2 shadow-lg max-lg:[&_button]:min-h-11", className)}>
       <span className="px-1 text-sm font-medium tabular-nums" aria-live="polite">{n}<span className="max-sm:sr-only"> sélectionné{feminine ? "e" : ""}{n > 1 ? "s" : ""}</span></span>
       {children}
       <Button size="icon-sm" variant="ghost" className="max-lg:min-w-11" aria-label="Annuler la sélection" onClick={selection.clear}>

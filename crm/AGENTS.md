@@ -97,3 +97,14 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - `app/Services/ContactFilter.php` est la seule règle des onglets et des filtres de la liste des clients. Un filtre de destination regarde les demandes, les voyages vendus et les envies, rangés par pays. Un filtre enregistré n'appartient qu'à une personne.
 - Tâches : un administrateur confie une tâche à n'importe qui, sauf un client que la personne ne voit pas ; un apporteur n'écrit que pour lui. `given_by` dit de qui elle vient et sonne dans la cloche. Une tâche supprimée part le lendemain (`Task::tidy()`), un rappel du CRM (`origin` autre que `manuelle`) ne se modifie pas.
 - L'accueil s'ouvre sur son propre travail et les relances sans responsable (`/dashboard?owner=`) ; les nombres du haut comptent toujours toute l'agence.
+
+## Alertes par email, sessions et gros volumes
+- `App\Services\Alerts` : la même erreur 3 fois dans la journée (à l'administrateur technique), et les actions sensibles en série (10 passeports, 5 suppressions ou 5 copies RGPD dans l'heure, un export de 500 lignes, une sauvegarde téléchargée ; à la direction et à l'administrateur technique). Une fois par jour et par sujet. Une nouvelle action sensible s'ajoute à `WATCHED`.
+- Le CRM n'envoie pas d'email : il pose l'en-tête `X-Crm-Alert` sur sa réponse, et le site (`src/lib/crm-alerts.ts`) vient chercher l'alerte et l'envoie. Ce qui n'a pas pu partir repart avec l'email du matin. Jamais le message d'une erreur dans une alerte : il peut contenir un client.
+- Une session finit après 8 h sans activité : le CRM prolonge son jeton (`PersonalAccessToken`), le site son cookie (`src/lib/session-cookie.ts`, appelé par `src/proxy.ts`).
+- Mesuré avec 50 000 clients et 20 000 dossiers : chaque écran répond en moins d'une seconde. Un rapport compte dans la base (`Reports::tally`) ou lit par morceaux (`lazy`) ; PostgreSQL n'indexe pas les liens entre tables, une nouvelle clé étrangère demande son index.
+
+## Documents sans voyage et registre
+- Un document peut attendre sur la fiche du client (`documents.contact_id`, sans `trip_file_id`) : `Document::ON_RECORD` dit lesquels. Un passeport sans voyage porte `erase_on` et s'efface seul après 6 mois ; un voyage vendu le garde jusqu'à 6 mois après le retour (`Document::purgeWaiting`).
+- Le dossier de voyage propose ce qui attend (`TripFile::onRecord`), rien n'y entre sans un clic. Un fichier rangé garde `contact_id` : il peut revenir sur la fiche.
+- `App\Services\Register` : le registre RGPD. Un nouveau prestataire qui reçoit des données s'ajoute à `COMPANIES`. Son pays et la date de son accord sont écrits par la direction, jamais supposés dans le code.

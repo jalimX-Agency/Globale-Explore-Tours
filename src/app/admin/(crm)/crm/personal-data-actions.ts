@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { crmFetch, CrmApiError } from "@/lib/crm";
 import { assertSiteAdmin } from "@/lib/crm-admin";
-import { RETENTION, type Durations, type Situation } from "@/lib/personal-data";
+import { REGISTER, RETENTION, type Durations, type Situation } from "@/lib/personal-data";
 
 type Answer<T> = { data: T; error?: never } | { data?: never; error: string };
 
@@ -59,5 +59,11 @@ export async function anonymizeRecords(ids: number[]) {
 export async function saveDurations(durations: Durations) {
   const res = await ask<{ due: number }>("/personal-data/durations", "PUT", durations);
   if (!res.error) revalidatePath(RETENTION);
+  return res;
+}
+
+export async function saveCompany(key: string, values: { country: string | null; agreed_on: string | null }) {
+  const res = await ask<unknown>(`/personal-data/register/${encodeURIComponent(key)}`, "PUT", values);
+  if (!res.error) revalidatePath(REGISTER);
   return res;
 }

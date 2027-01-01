@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { sendBackupAlert } from "@/lib/backup-alert";
+import { sendWaitingAlerts } from "@/lib/crm-alerts";
 import { refuseCron } from "@/lib/cron";
 import { morningList } from "@/lib/crm-intake";
 import { sendMorningEmails } from "@/lib/morning-email";
@@ -18,6 +19,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "CRM unreachable" }, { status: 502 });
   }
   if (list.backup) await sendBackupAlert(list.backup, `manquee-${today}`);
+  await sendWaitingAlerts(); // what could not leave the day before
   const result = await sendMorningEmails(list.date, list.people);
   return NextResponse.json(result, { status: result.failed ? 502 : 200 });
 }

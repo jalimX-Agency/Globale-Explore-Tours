@@ -297,4 +297,17 @@ class AccountTest extends TestCase
         $this->as($other, 'GET', '/me')->assertUnauthorized();
         $this->as($this->token, 'GET', '/me')->assertOk();
     }
+
+    public function test_a_session_ends_after_eight_hours_without_use(): void
+    {
+        foreach (range(1, 5) as $i) {
+            $this->travel(3)->hours(); // quinze heures de travail, sans pause de 8 h
+            $this->as($this->token, 'GET', '/me')->assertOk();
+        }
+        $this->travel(7)->hours();
+        $this->as($this->token, 'GET', '/me')->assertOk();
+        $this->travel(8)->hours();
+        $this->travel(1)->minutes();
+        $this->as($this->token, 'GET', '/me')->assertUnauthorized();
+    }
 }
