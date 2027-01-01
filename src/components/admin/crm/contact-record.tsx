@@ -31,7 +31,11 @@ import { Follow, isQuiet } from "./record/follow";
 import { NoteDialog, RemindDialog, type Outcome } from "./record/note-dialog";
 import { ActButton, NowCard } from "./record/now-card";
 import { isOpen, LATER, voyagesOf } from "./record/steps";
+import { PreferencesDialog, PreferencesSection } from "./record/preferences";
 import { PrivacyDialog } from "./record/privacy-dialog";
+import { TagDialog } from "./tag/tag-dialog";
+import { Tags } from "./tag/tags";
+import { TaskDialog } from "./task/task-dialog";
 import { Waiting } from "./record/waiting";
 import { VoyageDialog } from "./record/voyage-dialog";
 import { PastVoyages, VoyageCard } from "./record/voyages";
@@ -101,6 +105,7 @@ function Record({ c, erreur, isAdmin }: Props) {
   const [, start] = useTransition();
   const back = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const addTask = useRef<HTMLButtonElement>(null);
   const tabsTop = useRef<HTMLDivElement>(null);
   const tabButtons = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
   const bulk = useBulk((action) => { if (action === "delete") router.push("/admin/crm/prospects"); });
@@ -178,7 +183,7 @@ function Record({ c, erreur, isAdmin }: Props) {
 
   const panel = (t: Tab) => cn("scroll-mt-32", tab !== t && "max-lg:hidden");
   const heads = { voyages: "Voyages", suivi: "Suivi", coordonnees: "Coordonnées" };
-  const counts = { voyages: active.length + past.length, suivi: c.history.filter((h) => !isQuiet(h)).length, coordonnees: 0 };
+  const counts = { voyages: active.length + past.length, suivi: c.history.filter((h) => !isQuiet(h)).length + (c.tasks?.length ?? 0), coordonnees: 0 };
   const h2 = "font-display text-lg font-medium";
   const tool = cn(buttonVariants({ variant: "outline" }), "max-lg:h-11 max-lg:flex-auto max-sm:px-2 max-sm:tracking-[0.05em] max-[389px]:[&_svg]:hidden");
   const asked = dialog?.asked;
@@ -210,6 +215,10 @@ function Record({ c, erreur, isAdmin }: Props) {
                   {c.phone ? "Ajouter un email" : "Ajouter un téléphone"}
                 </button>
               )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Tags tags={c.tags} />
+              {!c.archived && <button type="button" onClick={() => ask({ kind: "tags" })} className="cursor-pointer rounded-sm text-[13px] text-muted-foreground underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:min-h-11">{c.tags?.length ? "Modifier les étiquettes" : "Ajouter une étiquette"}</button>}
             </div>
           </div>
           <div className="flex gap-2 max-lg:w-full">
@@ -283,12 +292,16 @@ function Record({ c, erreur, isAdmin }: Props) {
 
           <div>
             <section id="partie-suivi" aria-labelledby="titre-suivi" className={panel("suivi")}>
-              <h2 id="titre-suivi" className={cn(h2, "mb-3 flex min-h-9 items-center max-lg:sr-only")}>Suivi</h2>
-              <Follow several={active.length + past.length > 1} />
+              <div className={cn("mb-3 flex min-h-9 items-center justify-between gap-3", c.archived && "max-lg:hidden")}>
+                <h2 id="titre-suivi" className={cn(h2, "max-lg:sr-only")}>Suivi</h2>
+                {!c.archived && <Button ref={addTask} variant="ghost" className="ml-auto max-lg:h-11" aria-label="Ajouter une tâche" onClick={() => ask({ kind: "task" })}><Plus aria-hidden />Tâche</Button>}
+              </div>
+              <Follow several={active.length + past.length > 1} onTasksDone={() => addTask.current?.focus({ preventScroll: true })} />
             </section>
             <section id="partie-coordonnees" aria-labelledby="titre-coordonnees" className={cn(panel("coordonnees"), "lg:mt-6 lg:border-t lg:border-line lg:pt-4")}>
-              <div className="mb-1 flex items-center justify-between gap-3">
-                <h2 id="titre-coordonnees" className={cn(h2, "max-lg:sr-only")}>Coordonnées</h2>
+              <PreferencesSection headingClass={h2} />
+              <div className="mt-6 mb-1 border-t border-line pt-4 flex items-center justify-between gap-3">
+                <h2 id="titre-coordonnees" className={h2}>Coordonnées</h2>
                 <Button variant="ghost" className="ml-auto max-lg:h-11" onClick={() => ask({ kind: "contact" })}><Pencil aria-hidden />Modifier</Button>
               </div>
               <dl className="divide-y divide-line text-sm">
@@ -330,7 +343,10 @@ function Record({ c, erreur, isAdmin }: Props) {
       {asked?.kind === "note" && <NoteDialog key={dialog!.n} {...box} contactId={c.id} requests={requests} outcome={asked.outcome} request={asked.request} onSaved={done} />}
       {asked?.kind === "remind" && <RemindDialog key={dialog!.n} {...box} request={asked.request} />}
       {asked?.kind === "edit" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} request={asked.request} onSaved={close} />}
-      {asked?.kind === "voyage" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} onSaved={done} />}
+      {asked?.kind === "voyage" && <VoyageDialog key={dialog!.n} {...box} contactId={c.id} preferences={c.preferences} onSaved={done} />}
+      {asked?.kind === "tags" && <TagDialog key={dialog!.n} {...box} people={[{ id: c.id, name: c.first_name || name, tags: c.tags }]} isAdmin={isAdmin} onSaved={close} />}
+      {asked?.kind === "preferences" && <PreferencesDialog key={dialog!.n} {...box} contactId={c.id} name={c.first_name || name} preferences={c.preferences ?? null} />}
+      {asked?.kind === "task" && <TaskDialog key={dialog!.n} {...box} task={asked.task} client={{ id: c.id, name: [c.first_name, c.last_name].filter(Boolean).join(" ") }} team={c.team} />}
       {asked?.kind === "contact" && <ContactDialog key={dialog!.n} {...box} c={c} focus={asked.focus} />}
       {asked?.kind === "privacy" && <PrivacyDialog key={dialog!.n} {...box} c={c} start={asked.start} />}
       {asked?.kind === "attribute" && c.brought_by && <AttributeDialog key={dialog!.n} {...box} contactId={c.id} by={c.brought_by} />}

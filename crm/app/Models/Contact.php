@@ -15,6 +15,10 @@ class Contact extends Model
 {
     use VisibleToApporteur;
 
+    public const TRIP_TYPES = ['Culture', 'Nature et marche', 'Plage', 'Gastronomie', 'Désert', 'Safari', 'Croisière'];
+
+    public const SEASONS = ['Printemps', 'Été', 'Automne', 'Hiver', 'Vacances scolaires'];
+
     protected $fillable = [
         'civility', 'first_name', 'last_name', 'email', 'phone', 'whatsapp', 'address', 'country',
         'nationality', 'language', 'source', 'origin_page', 'apporteur_id', 'consent_at',
@@ -26,6 +30,7 @@ class Contact extends Model
     {
         return [
             'tags' => 'array',
+            'preferences' => 'array',
             'opted_out' => 'boolean',
             'opted_out_at' => 'datetime',
             'erasure_asked_at' => 'datetime',

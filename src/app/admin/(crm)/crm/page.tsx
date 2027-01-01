@@ -15,13 +15,19 @@ import { Today, type TodoItem } from "./today";
 
 const FOCUS = "rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-accent focus-visible:ring-offset-2";
 
-export default async function CrmHomePage() {
+export default async function CrmHomePage({ searchParams }: { searchParams: Promise<{ voir?: string }> }) {
+  const { voir } = await searchParams;
+  // Whose work: one's own unless a colleague, or the whole team, was asked for. The CRM ignores it for an apporteur.
+  const owner = voir === "equipe" ? "all" : voir && /^\d+$/.test(voir) ? voir : undefined;
   const apporteur = isCrmOnly(await getServerSession(authOptions));
   const [d, tasks, inbox] = await Promise.all([
-    crmFetch<Dashboard>("/dashboard"),
-    crmFetch<CrmTask[]>("/tasks"),
+    crmFetch<Dashboard>("/dashboard", { query: { owner } }),
+    crmFetch<CrmTask[]>("/tasks", { query: { owner_id: owner } }),
     apporteur ? null : inboxCounts(),
   ]);
+  const person = d.team?.find((p) => String(p.id) === owner && !p.me);
+  const team = !!d.team && owner === "all";
+  const first = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const total = d.by_stage.reduce((n, s) => n + s.count, 0) || 1;
 
   const at = (i: TodoItem) => (i.due ? Date.parse(i.due) : Infinity);
@@ -31,13 +37,16 @@ export default async function CrmHomePage() {
       kind: "follow" as const,
       id: r.id,
       title: r.contact_name,
-      detail: [r.destination, r.stage_label].filter(Boolean).join(" · "),
+      detail: [r.destination, r.stage_label, team && r.owner && `pour ${r.owner}`, d.team && !r.owner && "sans responsable"].filter(Boolean).join(" · "),
       href: `/admin/crm/prospects/${r.contact_id}`,
       due: r.next_follow_up_at,
       phone: r.whatsapp ?? r.phone,
       email: r.email,
     })),
-    ...tasks.map((t) => ({ key: `t${t.id}`, kind: "task" as const, id: t.id, title: t.title, detail: t.due_at ? "Tâche" : "Tâche sans date", due: t.due_at, href: t.target ? noticeHref(t.target) : undefined })),
+    ...tasks.map((t) => ({ key: `t${t.id}`, kind: "task" as const, id: t.id, title: t.title, 
+      detail: first([team && `pour ${t.owner}`, t.by && `demandé par ${t.by}`, !t.due_at && "sans date"].filter(Boolean).join(", ")) || (t.contact ? "" : "Tâche"),
+      due: t.due_at, href: t.target ? noticeHref(t.target) : undefined, task: t,
+    })),
   ].sort((a, b) => at(a) - at(b) || 0);
   // A task without a date is for now: anywhere else it would be forgotten.
   const days = (i: TodoItem) => (i.due ? daysUntil(i.due) : 0);
@@ -84,8 +93,10 @@ export default async function CrmHomePage() {
           today={today}
           tomorrow={items.filter((i) => days(i) === 1)}
           later={items.filter((i) => days(i) > 1)}
-          unplanned={d.missing_follow_up}
-          todayDate={new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" })}
+          unplanned={person ? 0 : d.missing_follow_up}
+          team={d.team}
+          view={team ? "equipe" : person ? String(person.id) : ""}
+          othersLate={team || person ? 0 : (d.others_late ?? 0)}
         />
       </div>
 

@@ -151,9 +151,27 @@ final class Notices
 
     private static function tasks(User $user, Carbon $until): Collection
     {
-        return Task::query()->where('owner_id', $user->id)->where('status', 'a_faire')->where('due_at', '<=', $until)->with('taskable')->get()
-            ->map(fn (Task $t) => self::make("tache:{$t->id}:".$t->due_at->toDateString(), 'task', $t->title, in_array($t->origin, ['automatique', PersonalData::REMINDER], true) ? 'Rappel que vous avez demandé' : 'Tâche', $t->due_at,
-                ['late' => $t->due_at->lt(today()), 'action' => $t->link() && $t->origin !== PersonalData::REMINDER ? 'Écrire' : null, 'target' => $t->link()]))->toBase();
+        return Task::query()->where('owner_id', $user->id)->where('status', 'a_faire')->where('due_at', '<=', $until)->with(['taskable', 'giver:id,name'])->get()
+            ->map(fn (Task $t) => self::make("tache:{$t->id}:".$t->due_at->toDateString(), 'task', $t->title, in_array($t->origin, ['automatique', PersonalData::REMINDER], true) ? 'Rappel que vous avez demandé' : self::about($t, $user), $t->due_at,
+                ['late' => $t->due_at->lt(today()), 'action' => $t->origin === 'automatique' && $t->link() ? 'Écrire' : null, 'target' => $t->taskable && $user->can('view', $t->taskable) ? $t->link() : null]))->toBase();
+    }
+
+    /** De qui vient la tâche, et pour quel client. */
+    private static function about(Task $t, User $user): string
+    {
+        return Str::ucfirst(implode(', ', array_filter([
+            $t->taskable instanceof Contact && $user->can('view', $t->taskable) ? self::name($t->taskable) : null,
+            $t->given_by && $t->giver ? 'demandé par '.$t->giver->name : null,
+        ])) ?: 'tâche');
+    }
+
+    /** Confiée par quelqu'un d'autre et pas encore due : la personne l'apprend le jour même. */
+    private static function given(User $user, Carbon $since): Collection
+    {
+        return Task::query()->where('owner_id', $user->id)->where('status', Task::TODO)->where('given_at', '>=', $since)
+            ->where(fn ($q) => $q->whereNull('due_at')->orWhere('due_at', '>', now()))->with(['taskable', 'giver:id,name'])->get()
+            ->map(fn (Task $t) => self::make("confiee:{$t->id}:".$t->given_at->getTimestamp(), 'task', $t->title,
+                self::about($t, $user).($t->due_at ? ', pour le '.Wording::date($t->due_at) : ''), $t->given_at, ['target' => $t->taskable && $user->can('view', $t->taskable) ? $t->link() : null]))->toBase();
     }
 
     /** Rentré depuis une semaine, tout est réglé, et personne n'a encore écrit. */
@@ -177,6 +195,7 @@ final class Notices
             ->map(fn (TripFile $f) => self::make("vente:{$f->id}", 'sold', $f->quote_id ? 'Devis accepté, dossier créé' : 'Nouveau dossier de voyage',
                 self::name($f->contact).' · '.$f->circuit.($f->todo()['code'] === 'deposit' ? ', paiement attendu' : ''), $f->created_at,
                 ['action' => $f->todo()['code'] === 'deposit' ? 'Écrire' : null, 'target' => ['type' => 'trip', 'id' => $f->id]]))->toBase();
+        $out = $out->concat(self::given($user, $since));
         if (! $user->isAdmin()) {
             return $out;
         }

@@ -17,6 +17,8 @@ const ACTIONS: Record<string, string> = {
   "contact.offers_refused": "Plus d'offres",
   "contact.offers_allowed": "Offres de nouveau permises",
   "contact.erasure_asked": "Effacement demandé",
+  "contact.tagged": "Étiquettes modifiées",
+  "contact.preferences": "Préférences notées",
   "contact.kept": "Fiche gardée un an de plus",
 };
 

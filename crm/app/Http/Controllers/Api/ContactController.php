@@ -12,10 +12,13 @@ use App\Models\Apporteur;
 use App\Models\Contact;
 use App\Models\Exchange;
 use App\Models\Quote;
+use App\Models\SavedFilter;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
 use App\Models\User;
+use App\Services\ContactFilter;
 use App\Services\PersonalData;
+use App\Services\Tags;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -52,40 +55,24 @@ class ContactController extends Controller
         $this->authorize('viewAny', Contact::class);
         $q = trim((string) $request->query('q', ''));
 
-        $filter = (string) $request->query('filter', '');
-        $closed = ['gagne', 'perdu'];
-        $scopes = [
-            'prospects' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->whereNotIn('stage', $closed))
-                ->whereNotIn('id', Contact::query()->clients()->select('id')),
-            'clients' => fn ($b) => $b->clients(),
-            // RG8 : un prospect actif sans prochaine relance.
-            'sans_relance' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->missingFollowUp()),
-            // À appeler : une relance due aujourd'hui ou en retard.
-            'a_relancer' => fn ($b) => $b->whereHas('travelRequests', fn ($r) => $r->whereNotIn('stage', $closed)
-                ->where('next_follow_up_at', '<=', now()->endOfDay())),
-        ];
+        $user = $request->user();
+        $tab = (string) $request->query('filter', '');
+        $find = new ContactFilter($user);
+        $filters = ContactFilter::clean($request->query());
+        $everyone = fn () => Contact::query()->visibleTo($user)->broughtBy($user, $request->query('apporteur'));
+        $all = $find->narrow($everyone()->when($q !== '', fn ($b) => $b->search($q)), $filters);
 
-        $all = Contact::query()->visibleTo($request->user())->broughtBy($request->user(), $request->query('apporteur'))->when($q !== '', fn ($b) => $b->search($q));
-        $base = (clone $all)->whereNull('archived_at');
-        $isAdmin = $request->user()->isAdmin();
-        $archives = $filter === 'archives' && $isAdmin;
-
-        $counts = ['all' => (clone $base)->count()];
-        foreach ($scopes as $key => $scope) {
-            $counts[$key] = $scope(clone $base)->count();
+        $counts = ['all' => $find->tab(clone $all, 'tous')->count()];
+        foreach (ContactFilter::TABS as $key) {
+            $counts[$key] = $find->tab(clone $all, $key)->count();
         }
+        $counts['archives'] = $user->isAdmin() ? $find->tab(clone $all, 'archives')->count() : 0;
 
-        $counts['archives'] = $isAdmin ? (clone $all)->whereNotNull('archived_at')->whereNull('anonymized_at')->count() : 0;
-
-        $list = match (true) {
-            $archives => (clone $all)->whereNotNull('archived_at')->whereNull('anonymized_at'),
-            isset($scopes[$filter]) => $scopes[$filter](clone $base),
-            default => clone $base,
-        };
-        if ($filter === 'a_relancer') {
+        $list = $find->tab(clone $all, $tab);
+        if ($tab === 'a_relancer') {
             // Le plus en retard d'abord.
             $list->orderBy(TravelRequest::query()->selectRaw('min(next_follow_up_at)')
-                ->whereColumn('contact_id', 'contacts.id')->whereNotIn('stage', $closed));
+                ->whereColumn('contact_id', 'contacts.id')->whereNotIn('stage', ['gagne', 'perdu']));
         }
 
         $page = $list
@@ -108,8 +95,19 @@ class ContactController extends Controller
                     'next_follow_up_at' => $open?->next_follow_up_at?->toIso8601String(),
                 ];
             })->values(),
-            'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts, 'apporteur' => Apporteur::chosen($request->user(), $request->query('apporteur'))],
+            'meta' => ['page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts, 'apporteur' => Apporteur::chosen($user, $request->query('apporteur')),
+                'filters' => (object) $filters,
+                'saved' => SavedFilter::query()->where('user_id', $user->id)->orderBy('id')->get()->map(fn (SavedFilter $f) => $f->only(['id', 'name', 'query'])
+                    + ['count' => $find->narrow($find->tab($everyone(), $f->query['filter'] ?? 'tous'), ContactFilter::clean($f->query))->count()])->values()],
         ];
+    }
+
+    /** Ce que « Filtrer » propose, lu à l'ouverture de la fenêtre. */
+    public function filters(Request $request)
+    {
+        $this->authorize('viewAny', Contact::class);
+
+        return (new ContactFilter($request->user()))->options();
     }
 
     public function store(Request $request)
@@ -177,7 +175,9 @@ class ContactController extends Controller
             ])->values(),
             'trip_files' => $contact->tripFiles->map(fn (TripFile $f) => TripFileController::summary($f) + TripFileController::written($f, $contact->archived_at === null))->values(),
             'history' => self::history($contact),
-        ] + ($request->user()->isAdmin() ? ['brought_by' => self::broughtBy($contact), 'erasure' => PersonalData::waiting($contact)] : []); // le champ n'existe pas pour un apporteur
+            'preferences' => $contact->preferences,
+            'tasks' => TaskController::of($contact, $request->user()),
+        ] + ($request->user()->isAdmin() ? ['team' => TaskController::team(), 'brought_by' => self::broughtBy($contact), 'erasure' => PersonalData::waiting($contact)] : []); // le champ n'existe pas pour un apporteur
     }
 
     /** Qui a apporté ce client, qui peut le reprendre, et les voyages vendus dont la commission peut encore changer de main. */
@@ -350,19 +350,22 @@ class ContactController extends Controller
         $data = $request->validate([
             'ids' => ['required', 'array', 'min:1', 'max:200'],
             'ids.*' => ['integer'],
-            'action' => ['required', Rule::in(['follow_up', 'archive', 'restore', 'delete'])],
+            'action' => ['required', Rule::in(['follow_up', 'archive', 'restore', 'delete', 'tag'])],
             'next_follow_up_at' => ['required_if:action,follow_up', 'date'],
+            'tags' => ['required_if:action,tag', 'array', 'min:1', 'max:30'],
+            'tags.*' => ['nullable', 'string', 'max:'.Tags::LENGTH],
         ]);
+        $add = Tags::settle($data['tags'] ?? []);
         $contacts = Contact::query()->visibleTo($request->user())->whereIn('id', $data['ids'])->get();
         abort_if($data['action'] === 'restore' && $contacts->contains(fn (Contact $c) => $c->anonymized_at !== null), 422, 'Une fiche anonymisée ne revient pas dans les listes.');
         // Tout est vérifié avant la première écriture : pas d'action faite à moitié par manque de droits.
         foreach ($contacts as $contact) {
-            $this->authorize($data['action'] === 'follow_up' ? 'update' : 'delete', $contact);
+            $this->authorize(in_array($data['action'], ['follow_up', 'tag'], true) ? 'update' : 'delete', $contact);
         }
 
         $done = 0;
         $kept = [];
-        DB::transaction(function () use ($contacts, $data, &$done, &$kept) {
+        DB::transaction(function () use ($contacts, $data, $add, &$done, &$kept) {
             foreach ($contacts as $contact) {
                 switch ($data['action']) {
                     case 'follow_up':
@@ -381,6 +384,9 @@ class ContactController extends Controller
                         $archive = $data['action'] === 'archive';
                         $contact->forceFill(['archived_at' => $archive ? now() : null])->save();
                         ActivityLog::record($archive ? 'contact.archived' : 'contact.restored', $contact);
+                        break;
+                    case 'tag':
+                        Tags::put($contact, array_values(array_unique([...($contact->tags ?? []), ...$add])));
                         break;
                     case 'delete':
                         if (! $this->erase($contact)) {

@@ -41,6 +41,7 @@ class Journal
         'contact.archived' => 'a archivé {n fiches}', 'contact.restored' => 'a restauré {n fiches}', 'contact.deleted' => 'a supprimé définitivement {n fiches client}',
         'contact.attributed' => 'a changé l\'apporteur de {n clients}', 'contact.recovered' => 'a repris {n clients} dans une sauvegarde',
         'contact.erased' => 'a effacé les données de {n personnes}', 'contact.anonymized' => 'a anonymisé {n clients}', 'contact.kept' => 'a gardé un an de plus {n fiches}',
+        'contact.tagged' => 'a changé les étiquettes de {n fiches}',
         'request.deleted' => 'a supprimé {n demandes}', 'request.updated' => 'a modifié {n demandes}', 'request.stage' => 'a changé l\'étape de {n demandes}',
         'quote.deleted' => 'a supprimé {n brouillons de devis}', 'quote.erased' => 'a supprimé {n devis}', 'trip.deleted' => 'a supprimé {n dossiers}', 'trip.assigned' => 'a confié {n dossiers}',
         'message.deleted' => 'a supprimé {n messages du site}', 'partner.archived' => 'a archivé {n agences}', 'partner.restored' => 'a restauré {n agences}', 'partner.deleted' => 'a supprimé {n agences}',
@@ -52,6 +53,10 @@ class Journal
     private const ACTIONS = [
         'contact.created' => ['clients', null, 'a créé la fiche de {s}'],
         'contact.updated' => ['clients', null, 'a modifié la fiche de {s}'],
+        'contact.tagged' => ['clients', null, 'a changé les étiquettes de {s}'],
+        'contact.preferences' => ['clients', null, 'a noté les préférences de {s}'],
+        'tag.renamed' => ['clients', null, 'a renommé une étiquette en {name}'],
+        'tag.removed' => ['clients', null, 'a retiré l\'étiquette {name} de {n fiche}'],
         'contact.archived' => ['clients', null, 'a archivé {s}'],
         'contact.restored' => ['clients', null, 'a restauré {s}'],
         'contact.attributed' => ['clients', null, 'a {to} {s}{by}'],
@@ -157,7 +162,7 @@ class Journal
 
     private const FIELDS = [
         'civility' => 'Civilité', 'first_name' => 'Prénom', 'last_name' => 'Nom', 'name' => 'Nom', 'prospect' => 'Prospect (ans)', 'client' => 'Client (ans)', 'email' => 'Email', 'phone' => 'Téléphone', 'whatsapp' => 'WhatsApp',
-        'address' => 'Adresse', 'country' => 'Pays', 'nationality' => 'Nationalité', 'language' => 'Langue', 'source' => 'Arrivé par', 'apporteur_id' => 'Apporteur', 'notes' => 'Notes', 'note' => 'Note',
+        'address' => 'Adresse', 'country' => 'Pays', 'nationality' => 'Nationalité', 'language' => 'Langue', 'source' => 'Arrivé par', 'apporteur_id' => 'Apporteur', 'notes' => 'Notes', 'note' => 'Note', 'tags' => 'Étiquettes',
         'destination' => 'Destination', 'budget_cents' => 'Budget', 'desired_start' => 'Départ souhaité', 'desired_end' => 'Retour souhaité', 'travelers_count' => 'Voyageurs',
         'next_follow_up_at' => 'Prochaine relance', 'stage' => 'Étape', 'status' => 'État', 'total_cents' => 'Prix', 'departure_on' => 'Départ', 'return_on' => 'Retour',
         'amount_cents' => 'Montant', 'received_on' => 'Reçu le', 'method' => 'Moyen', 'role' => 'Rôle', 'commission_rate_bp' => 'Commission',
@@ -401,13 +406,14 @@ class Journal
 
     private function value(string $key, mixed $v, ActivityLog $l): string
     {
-        if ($v === null || $v === '') {
+        if ($v === null || $v === '' || $v === []) {
             return '—';
         }
         $date = fn (string $f) => Carbon::parse($v)->timezone(config('app.timezone'))->format($f);
 
         return match (true) {
             is_bool($v) => $v ? 'Oui' : 'Non',
+            $key === 'tags' => implode(', ', (array) $v),
             str_ends_with($key, '_cents') => self::euros((int) $v),
             $key === 'commission_rate_bp' => str_replace('.', ',', (string) ($v / 100)).' %',
             $key === 'next_follow_up_at' => $date('d/m/Y H:i'),

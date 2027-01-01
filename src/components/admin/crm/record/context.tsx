@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useRef } from "react";
 import { MoreHorizontal } from "lucide-react";
-import type { ContactDetail, QuoteSummary, TravelRequest } from "@/lib/crm-types";
+import type { ContactDetail, CrmTask, QuoteSummary, TravelRequest } from "@/lib/crm-types";
 import { Button } from "@/components/admin/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/admin/ui/dropdown-menu";
 import type { ContactKey } from "./contact-dialog";
@@ -15,7 +15,8 @@ export type Asked =
   | { kind: "remind" | "lost" | "sold" | "edit"; request: TravelRequest }
   | { kind: "accept" | "refuse"; quote: QuoteSummary; name: string }
   | { kind: "version"; quote: QuoteSummary }
-  | { kind: "voyage" | "quote" | "delete" | "attribute" }
+  | { kind: "voyage" | "quote" | "delete" | "attribute" | "tags" | "preferences" }
+  | { kind: "task"; task?: CrmTask }
   | { kind: "privacy"; start?: PrivacyStep }
   | { kind: "contact"; focus?: ContactKey };
 

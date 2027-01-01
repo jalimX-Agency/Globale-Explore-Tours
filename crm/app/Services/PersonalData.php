@@ -131,8 +131,13 @@ final class PersonalData
             'Adresse' => $c->address, 'Pays' => $c->country, 'Nationalité' => $c->nationality, 'Langue' => ['fr' => 'français', 'en' => 'anglais', 'es' => 'espagnol'][$c->language] ?? $c->language,
             'Date de naissance' => ($own = $trips->flatMap->travelers->last(fn ($t) => $main($t) && ($t->birth_date || $t->passport_number))) ? Wording::date($own->birth_date) : null,
             'Passeport' => $own?->passport_number ? $own->passport_number.($own->passport_expires_on ? ', expire le '.Wording::date($own->passport_expires_on) : '') : null,
-            'Besoins particuliers' => $trips->flatMap->travelers->filter($main)->pluck('special_needs')->filter()->unique()->implode(' ; '),
+            'Besoins particuliers' => $trips->flatMap->travelers->filter($main)->pluck('special_needs')->push($c->preferences['needs'] ?? null)->filter()->unique()->implode(' ; '),
             'Étiquettes' => implode(', ', $c->tags ?? []),
+            'Ce que la personne aime' => implode(', ', $c->preferences['types'] ?? []),
+            'Destinations souhaitées' => $c->preferences['destinations'] ?? null,
+            'Quand partir' => implode(', ', $c->preferences['seasons'] ?? []),
+            'Budget par personne' => isset($c->preferences['budget_cents']) ? Wording::money($c->preferences['budget_cents']) : null,
+            'Nombre de voyageurs' => $c->preferences['travelers_count'] ?? null,
             'Arrivé par' => $c->source, 'Page du site' => $c->origin_page,
             'Accord donné' => implode(' : ', array_filter([$c->consent_at ? 'le '.Wording::date($c->consent_at) : null, $c->consent_text ? '« '.$c->consent_text.' »' : null])),
             'Offres commerciales' => $c->opted_out ? 'refusées'.($c->opted_out_at ? ' le '.Wording::date($c->opted_out_at) : '') : null,
@@ -159,7 +164,8 @@ final class PersonalData
                     $trips->flatMap(fn (TripFile $f) => $f->payments->map(fn (TripPayment $p) => [$day($p->received_on), $f->reference, $p->amount_cents, $p->method, $p->note]))),
                 $sheet('echanges', 'Emails et notes', [['Date', 'date'], ['Type', 'text'], ['Sujet', 'text'], ['Texte', 'text']],
                     $exchanges->map(fn (Exchange $e) => [$day($e->occurred_at), ['note' => 'Note de l\'équipe', 'appel' => 'Appel', 'email' => 'Email', 'whatsapp' => 'WhatsApp', 'message' => 'Message'][$e->channel] ?? $e->channel, $e->subject, $e->body])
-                        ->concat($messages->map(fn (SiteMessage $m) => [$day($m->received_at), 'Message reçu par le site', $m->subject, $m->message]))->sortBy(fn ($r) => $r[0])),
+                        ->concat($messages->map(fn (SiteMessage $m) => [$day($m->received_at), 'Message reçu par le site', $m->subject, $m->message]))
+                        ->concat(Task::query()->whereMorphedTo('taskable', $c)->where('origin', Task::TYPED)->where('status', '!=', Task::REMOVED)->get()->map(fn (Task $t) => [$day($t->created_at), 'Tâche de l\'équipe', $t->title, null]))->sortBy(fn ($r) => $r[0])),
             ], fn ($s) => $s['rows'] !== [])),
             'documents' => self::documents($c)->map(fn (Document $d) => ['id' => $d->id, 'trip_file_id' => $d->trip_file_id, 'name' => $d->tripFile->reference.' '.$d->filename()])->all(),
             'durations' => self::durations(),
@@ -318,7 +324,7 @@ final class PersonalData
                 : $r->delete();
         }
 
-        $c->forceFill(array_fill_keys(['civility', 'first_name', 'email', 'phone', 'whatsapp', 'address', 'nationality', 'origin_page', 'consent_at', 'consent_channel', 'consent_text', 'tags', 'erasure_asked_at', 'keep_until', 'opted_out_at'], null)
+        $c->forceFill(array_fill_keys(['civility', 'first_name', 'email', 'phone', 'whatsapp', 'address', 'nationality', 'origin_page', 'consent_at', 'consent_channel', 'consent_text', 'tags', 'preferences', 'erasure_asked_at', 'keep_until', 'opted_out_at'], null)
             + ['last_name' => 'Client anonymisé n° '.$c->id, 'opted_out' => true, 'anonymized_at' => $c->anonymized_at ?? now(), 'archived_at' => $c->archived_at ?? now()])->save();
 
         ActivityLog::forget(Contact::class, [$c->id]);

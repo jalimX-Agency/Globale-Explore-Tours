@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { toast } from "sonner";
 import { Minus, Plus } from "lucide-react";
-import { CHANNELS, STAGES, type TravelRequest } from "@/lib/crm-types";
+import { CHANNELS, STAGES, type Preferences, type TravelRequest } from "@/lib/crm-types";
 import { createRequest, updateRequest } from "@/app/admin/(crm)/crm/actions";
 import { Button } from "@/components/admin/ui/button";
 import { fieldBase } from "@/components/admin/ui/field";
@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { DestinationInput } from "../destination-input";
 import { Label } from "../inline-editor";
 import { Choice, FormDialog, type DialogProps } from "./form-dialog";
+import { perPerson } from "./preferences";
 
 type Values = { destination: string; travelers: string; budget: string; start: string; end: string; notes: string; stage: string; source: string };
 
@@ -24,9 +25,10 @@ function tidy(text: string): string {
   return text.trim() && Number.isFinite(n) ? n.toLocaleString("fr-FR", { maximumFractionDigits: 2 }).replace(/\s/g, " ") : text.trim();
 }
 
-const initial = (r?: TravelRequest): Values => ({
-  destination: r?.destination ?? "",
-  travelers: r?.travelers_count ? String(r.travelers_count) : "",
+/** A new trip starts from the first place the person dreams of, and from how many they usually are. */
+const initial = (r?: TravelRequest, p?: Preferences | null): Values => ({
+  destination: r ? (r.destination ?? "") : (p?.destinations?.split(/[,;\n]/)[0].trim() ?? ""),
+  travelers: r ? (r.travelers_count ? String(r.travelers_count) : "") : p?.travelers_count ? String(p.travelers_count) : "",
   budget: r?.budget_cents ? tidy(String(r.budget_cents / 100)) : "",
   start: (r?.desired_start ?? "").slice(0, 10),
   end: (r?.desired_end ?? "").slice(0, 10),
@@ -43,9 +45,10 @@ function stagesOf(r: TravelRequest) {
 }
 
 /** What is known about a trip: a new one, or one being corrected. */
-export function VoyageDialog({ contactId, request: r, onSaved, ...props }: DialogProps & { contactId: number; request?: TravelRequest; onSaved: () => void }) {
+export function VoyageDialog({ contactId, request: r, preferences, onSaved, ...props }: DialogProps & { contactId: number; request?: TravelRequest; preferences?: Preferences | null; onSaved: () => void }) {
   const id = useId();
-  const [first] = useState(() => initial(r));
+  const [first] = useState(() => initial(r, preferences));
+  const likes = !r && preferences ? [preferences.types?.join(", "), preferences.destinations, preferences.seasons?.join(", "), perPerson(preferences), preferences.needs].filter(Boolean).join(" ; ") : "";
   const [v, setV] = useState(first);
   const [checked, setChecked] = useState(false);
   const set = (k: keyof Values) => (value: string) => setV((p) => ({ ...p, [k]: value }));
@@ -90,6 +93,7 @@ export function VoyageDialog({ contactId, request: r, onSaved, ...props }: Dialo
       save={save}
       onSaved={() => { toast.success(r ? "Voyage mis à jour." : "Voyage ajouté. Rappel demain à 9 h."); onSaved(); }}
     >
+      {likes && <p className="rounded-lg bg-sunken px-3 py-2.5 text-pretty"><strong className="font-medium">Ses préférences.</strong> {likes}</p>}
       <Label text="Destination">
         <DestinationInput autoFocus={!r} placeholder="Choisir ou écrire" value={v.destination} onValueChange={set("destination")} {...wrong("destination")} />
         {said("destination")}

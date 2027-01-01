@@ -90,3 +90,10 @@ CRM sur mesure de Globale Explore Tours, dans le même dépôt que le site Next.
 - Une nouvelle colonne ou table qui porte une donnée personnelle se vide dans `strip()` et se lit dans `copy()`.
 - Une personne effacée ou anonymisée ne revient jamais d'une sauvegarde (`Snapshot`, d'après les lignes `contact.erased` et `contact.anonymized` du journal).
 - Durées (`durations()`) : prospect 3 ans après le dernier échange, comme l'annonce la page de confidentialité du site ; client 5 ans après le retour. Changer l'une demande de relire cette page.
+
+## Étiquettes, préférences, filtres et tâches
+- Étiquettes (`app/Services/Tags.php`) : partagées par toute l'équipe, gardées dans `contacts.tags`, sans table à part. Le même nom écrit autrement (accents, majuscules) est la même étiquette. Seul un administrateur renomme ou retire partout ; les filtres enregistrés suivent le nouveau nom.
+- Préférences (`contacts.preferences`) : les besoins spécifiques peuvent parler de santé. Ils ne s'écrivent jamais au journal, sont repris sur le voyageur principal des dossiers à venir, et s'effacent avec la personne.
+- `app/Services/ContactFilter.php` est la seule règle des onglets et des filtres de la liste des clients. Un filtre de destination regarde les demandes, les voyages vendus et les envies, rangés par pays. Un filtre enregistré n'appartient qu'à une personne.
+- Tâches : un administrateur confie une tâche à n'importe qui, sauf un client que la personne ne voit pas ; un apporteur n'écrit que pour lui. `given_by` dit de qui elle vient et sonne dans la cloche. Une tâche supprimée part le lendemain (`Task::tidy()`), un rappel du CRM (`origin` autre que `manuelle`) ne se modifie pas.
+- L'accueil s'ouvre sur son propre travail et les relances sans responsable (`/dashboard?owner=`) ; les nombres du haut comptent toujours toute l'agence.

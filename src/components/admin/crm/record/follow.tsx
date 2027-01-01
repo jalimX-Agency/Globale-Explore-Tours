@@ -8,17 +8,18 @@ import { cn } from "@/lib/utils";
 import { RecordDraftNote } from "../compose/compose";
 import { Timeline } from "../timeline";
 import { useRecord } from "./context";
+import { RecordTasks } from "../task/record-tasks";
 import { noteKey } from "./note-dialog";
 
 /** Written by the CRM itself: useful to check something, never to know the client. */
-const QUIET = new Set(["request.stage", "request.updated", "contact.updated", "contact.created", "contact.archived", "contact.restored", "contact.attributed", "contact.exported", "contact.offers_refused", "contact.offers_allowed", "contact.erasure_asked", "contact.kept"]);
+const QUIET = new Set(["request.stage", "request.updated", "contact.updated", "contact.created", "contact.archived", "contact.restored", "contact.attributed", "contact.exported", "contact.offers_refused", "contact.offers_allowed", "contact.erasure_asked", "contact.kept", "contact.tagged", "contact.preferences"]);
 export const isQuiet = (h: HistoryEntry) => QUIET.has(h.action) && h.to !== "Perdu" && h.from !== "Perdu";
 
 const FIRST = 8;
 const LINK = "cursor-pointer rounded-sm text-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:min-h-11";
 
 /** What was said with the client, and the one place to add to it. */
-export function Follow({ several }: { several: boolean }) {
+export function Follow({ several, onTasksDone }: { several: boolean; onTasksDone: () => void }) {
   const { c, ask } = useRecord();
   const draft = useKept(noteKey(c.id)) !== null;
   const [all, setAll] = useState(false);
@@ -29,6 +30,7 @@ export function Follow({ several }: { several: boolean }) {
 
   return (
     <>
+      <RecordTasks onEmptied={onTasksDone} />
       {!c.archived && (
         <>
           <button

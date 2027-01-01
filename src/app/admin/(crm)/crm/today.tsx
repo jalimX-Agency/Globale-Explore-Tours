@@ -2,17 +2,17 @@
 
 import { useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { Check, ChevronDown, Mail, MessageCircle, Phone, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { followUpLabel, whatsappNumber } from "@/lib/crm-types";
+import { followUpLabel, whatsappNumber, type CrmTask, type TeamMember } from "@/lib/crm-types";
 import { Chip } from "@/components/admin/ds/chip";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
-import { Input } from "@/components/admin/ui/input";
+import { fieldBase } from "@/components/admin/ui/field";
 import { Fold } from "@/components/admin/crm/fold";
-import { Label } from "@/components/admin/crm/inline-editor";
+import { TaskDialog } from "@/components/admin/crm/task/task-dialog";
 import { cn } from "@/lib/utils";
-import { addTask, setFollowUp, setTaskDone, type FormState } from "./actions";
+import { setFollowUp, setTaskDone, type FormState } from "./actions";
 
 export type TodoItem = {
   key: string;
@@ -24,8 +24,10 @@ export type TodoItem = {
   due: string | null;
   phone?: string | null;
   email?: string | null;
+  task?: CrmTask;
 };
 
+type OnOpen = (task: CrmTask) => void;
 type OnDone = (item: TodoItem, days?: number) => void;
 
 const NEXT = [
@@ -44,7 +46,9 @@ function reach(item: TodoItem) {
   return null;
 }
 
-function Row({ item, onDone }: { item: TodoItem; onDone: OnDone }) {
+const TITLE = "block text-left text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:-my-1 max-lg:py-2 max-lg:text-base";
+
+function Row({ item, onDone, onOpen }: { item: TodoItem; onDone: OnDone; onOpen: OnOpen }) {
   const [asking, setAsking] = useState(false);
   const done = useRef<HTMLButtonElement>(null);
   const choices = useRef<HTMLDivElement>(null);
@@ -65,12 +69,18 @@ function Row({ item, onDone }: { item: TodoItem; onDone: OnDone }) {
     <li className="py-2.5">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 sm:grid-cols-[minmax(0,1fr)_8.5rem_auto]">
         <div className="min-w-0">
-          {item.href ? (
-            <Link href={item.href} className="block truncate text-sm font-medium hover:underline max-lg:-my-1 max-lg:py-2 max-lg:text-base">{item.title}</Link>
+          {item.task?.editable ? (
+            <button type="button" onClick={() => onOpen(item.task!)} className={cn(TITLE, "max-w-full cursor-pointer rounded-sm break-words")}>{item.title}</button>
+          ) : item.href ? (
+            <Link href={item.href} className={cn(TITLE, "truncate")}>{item.title}</Link>
           ) : (
             <p className="text-sm font-medium break-words max-lg:text-base">{item.title}</p>
           )}
-          <p className="truncate text-xs text-muted-foreground max-lg:text-[13px]">{item.detail}</p>
+          <p className="truncate text-xs text-muted-foreground max-lg:text-[13px]">
+            {item.task?.contact && <Link href={`/admin/crm/prospects/${item.task.contact.id}`} className="underline underline-offset-4 hover:text-foreground max-lg:inline-block max-lg:py-2">{item.task.contact.name}</Link>}
+            {item.task?.contact && item.detail ? ", " : ""}
+            {item.task?.contact ? item.detail.charAt(0).toLowerCase() + item.detail.slice(1) : item.detail}
+          </p>
         </div>
         <span className="justify-self-end sm:justify-self-start">{due && <Chip tone={due.tone}>{due.text}</Chip>}</span>
         <div className="col-span-full flex items-center justify-end gap-1.5 sm:col-span-1">
@@ -132,7 +142,7 @@ function Row({ item, onDone }: { item: TodoItem; onDone: OnDone }) {
 }
 
 /** A list folded behind its title and count. */
-function Later({ label, items, onDone }: { label: string; items: TodoItem[]; onDone: OnDone }) {
+function Later({ label, items, onDone, onOpen }: { label: string; items: TodoItem[]; onDone: OnDone; onOpen: OnOpen }) {
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
   const follow = items.filter((i) => i.kind === "follow").length;
@@ -153,7 +163,7 @@ function Later({ label, items, onDone }: { label: string; items: TodoItem[]; onD
       </button>
       <Fold open={open}>
         <ul className="divide-y divide-line">
-          {items.map((i) => <Row key={i.key} item={i} onDone={onDone} />)}
+          {items.map((i) => <Row key={i.key} item={i} onDone={onDone} onOpen={onOpen} />)}
         </ul>
       </Fold>
     </div>
@@ -171,25 +181,29 @@ async function attempt(work: () => Promise<FormState>): Promise<string | null> {
 }
 
 /** The working list of the day: people to call back and tasks, in one order, each finished where it stands. */
-export function Today({ today, tomorrow, later, unplanned, todayDate }: {
+export function Today({ today, tomorrow, later, unplanned, team, view, othersLate }: {
   today: TodoItem[];
   tomorrow: TodoItem[];
   later: TodoItem[];
   /** Open requests nobody planned to call back. */
   unplanned: number;
-  todayDate: string;
+  /** For administrators only: whose work can be looked at. */
+  team?: TeamMember[];
+  /** "" one's own, "equipe", or a colleague's number. */
+  view: string;
+  othersLate: number;
 }) {
+  const router = useRouter();
+  const [changing, startChanging] = useTransition();
+  const [dialog, setDialog] = useState<{ task?: CrmTask; n: number } | null>(null);
+  const [open, setOpen] = useState(false);
+  const back = useRef<HTMLElement | null>(null);
   // Hidden at once when finished; the page data confirms it a moment later.
   const [gone, setGone] = useState<string[]>([]);
-  const [adding, setAdding] = useState(false);
-  const [title, setTitle] = useState("");
-  const [due, setDue] = useState(todayDate);
-  const [error, setError] = useState<string | null>(null);
-  const [saving, startSaving] = useTransition();
   const [, startTransition] = useTransition();
   const root = useRef<HTMLElement>(null);
-  const field = useRef<HTMLInputElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const whose = useRef<HTMLSelectElement>(null);
 
   // The date is part of the mark: the same request comes back with its new follow-up date.
   const mark = (i: TodoItem) => `${i.key} ${i.due}`;
@@ -224,90 +238,50 @@ export function Today({ today, tomorrow, later, unplanned, todayDate }: {
     });
   }
 
-  function openForm() {
-    setAdding(true);
-    setError(null);
-    requestAnimationFrame(() => field.current?.focus());
+  function ask(task?: CrmTask) {
+    back.current = document.activeElement as HTMLElement | null;
+    setDialog((d) => ({ task, n: (d?.n ?? 0) + 1 }));
+    setOpen(true);
   }
 
-  /** What was typed stays in the folded form: closing never loses it. */
-  function closeForm() {
-    setAdding(false);
-    toggle.current?.focus();
-  }
-
-  function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    if (saving) return;
-    if (!title.trim()) {
-      setError("Écrivez ce qu'il y a à faire.");
-      field.current?.focus();
-      return;
-    }
-    const fd = new FormData();
-    fd.set("title", title);
-    fd.set("due_at", due);
-    startSaving(async () => {
-      const failure = await attempt(() => addTask(fd));
-      setError(failure);
-      if (failure) return;
-      setTitle("");
-      setDue(todayDate);
-      closeForm();
-      toast.success("Tâche ajoutée");
-    });
-  }
+  const look = (whose: string) => startChanging(() => router.push(whose ? `/admin/crm?voir=${whose}` : "/admin/crm", { scroll: false }));
+  const person = team?.find((p) => String(p.id) === view);
 
   const now = keep(today);
 
   return (
-    <section ref={root} className="rounded-xl border border-line bg-card p-4">
-      <header className="flex items-center justify-between gap-3 border-b border-line pb-2.5">
+    <section ref={root} aria-busy={changing} className="rounded-xl border border-line bg-card p-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-line pb-2.5">
         <h2 className="eyebrow !text-foreground">
           À faire aujourd&apos;hui
           {now.length > 0 && <span className="tabular-nums"> · {now.length}</span>}
         </h2>
-        <Button ref={toggle} type="button" size="sm" variant="ghost" aria-expanded={adding} onClick={adding ? closeForm : openForm}>
-          {adding ? <X aria-hidden /> : <Plus aria-hidden />}
-          {adding ? "Fermer" : "Tâche"}
-        </Button>
+        <div className={cn("flex items-center gap-2", team && "max-sm:w-full")}>
+          {team && (
+            <label className="flex items-center gap-2 text-[13px] max-sm:flex-1">
+              <span className="max-sm:sr-only">Voir</span>
+              <select
+                ref={whose}
+                aria-label="Voir le travail de"
+                value={view}
+                onChange={(e) => look(e.target.value)}
+                className={cn(fieldBase, "h-8 cursor-pointer pr-1 sm:w-auto sm:max-w-44 max-lg:h-11 max-lg:text-base")}
+              >
+                <option value="">Mon travail</option>
+                {team.filter((p) => !p.me).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="equipe">Toute l&apos;équipe</option>
+              </select>
+            </label>
+          )}
+          <Button ref={toggle} type="button" size="sm" variant="outline" className="max-lg:h-11" aria-label="Ajouter une tâche" onClick={() => ask()}><Plus aria-hidden />Tâche</Button>
+        </div>
       </header>
 
-      <Fold open={adding}>
-        <form
-          onSubmit={submit}
-          onKeyDown={(e) => e.key === "Escape" && closeForm()}
-          noValidate
-          aria-label="Nouvelle tâche"
-          className="mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-sunken p-3"
-        >
-          <Label text="Tâche" className="flex-1 basis-56">
-            <Input
-              ref={field}
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setError(null);
-              }}
-              maxLength={255}
-              placeholder="Ex. Envoyer le devis Japon"
-              aria-invalid={!!error}
-              aria-describedby={error ? "task-error" : undefined}
-            />
-          </Label>
-          <Label text="Pour le" className="max-sm:basis-full">
-            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="sm:w-40" />
-          </Label>
-          <Button type="submit" disabled={saving}>{saving ? "Ajout…" : "Ajouter"}</Button>
-          {error && <p id="task-error" role="alert" className="basis-full text-[13px] text-destructive">{error}</p>}
-        </form>
-      </Fold>
-
       {now.length === 0 ? (
-        <p className="py-6 text-sm text-muted-foreground">Rien à faire aujourd&apos;hui.</p>
+        <p className="py-6 text-sm text-muted-foreground">{view === "equipe" ? "Rien pour l'équipe aujourd'hui." : person ? `Rien pour ${person.name} aujourd'hui.` : "Rien à faire aujourd'hui."}</p>
       ) : (
         <ul className="divide-y divide-line">
-          {now.map((i) => <Row key={i.key} item={i} onDone={done} />)}
+          {now.map((i) => <Row key={i.key} item={i} onDone={done} onOpen={(t) => ask(t)} />)}
         </ul>
       )}
 
@@ -320,8 +294,25 @@ export function Today({ today, tomorrow, later, unplanned, todayDate }: {
           <span className="font-medium">Planifier</span>
         </Link>
       )}
-      <Later label="Demain" items={keep(tomorrow)} onDone={done} />
-      <Later label="Plus tard" items={keep(later)} onDone={done} />
+      <Later label="Demain" items={keep(tomorrow)} onDone={done} onOpen={(t) => ask(t)} />
+      <Later label="Plus tard" items={keep(later)} onDone={done} onOpen={(t) => ask(t)} />
+      {othersLate > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line pt-3 text-sm max-lg:pt-1">
+          <span><span className="text-destructive">{othersLate} tâche{othersLate > 1 ? "s" : ""} en retard</span> chez les autres</span>
+          <button type="button" onClick={() => { look("equipe"); whose.current?.focus(); }} className="cursor-pointer rounded-sm font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:min-h-11">Voir toute l&apos;équipe</button>
+        </div>
+      )}
+      {dialog && (
+        <TaskDialog
+          key={dialog.n}
+          open={open}
+          onClose={() => setOpen(false)}
+          finalFocus={() => (back.current?.isConnected ? back.current : (toggle.current ?? true))}
+          task={dialog.task}
+          team={team}
+          forWhom={person?.id}
+        />
+      )}
     </section>
   );
 }

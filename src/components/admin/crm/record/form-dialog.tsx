@@ -16,7 +16,7 @@ export type DialogProps = { open: boolean; onClose: () => void; finalFocus: () =
  * A form in a window: Escape, the cross and "Annuler" ask before losing what was typed, Ctrl+Enter saves,
  * the first wrong field gets the focus, and an error keeps everything in place.
  */
-export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, busy = "Enregistrement…", danger, dirty, check, save, onSaved, children }: DialogProps & {
+export function FormDialog<R extends FormState = FormState>({ open, onClose, finalFocus, title, submit, busy = "Enregistrement…", danger, dirty, check, save, onSaved, aside, children }: DialogProps & {
   title: string;
   submit: string;
   /** What the button says while it works. */
@@ -30,6 +30,8 @@ export function FormDialog<R extends FormState = FormState>({ open, onClose, fin
   save: () => Promise<R>;
   /** Gets what `save` answered: state set during the save would still be the old one here. */
   onSaved: (res: R) => void;
+  /** A button at the other end of the foot: "Supprimer". */
+  aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const form = useRef<HTMLFormElement>(null);
@@ -58,6 +60,8 @@ export function FormDialog<R extends FormState = FormState>({ open, onClose, fin
         const res = await save();
         // In a transition, the window closes at the moment the page behind it is up to date.
         if (res.ok) startTransition(() => onSaved(res));
+        // An empty error: it is already written under its own field.
+        else if (res.error === "") requestAnimationFrame(() => form.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus());
         else setError(res.error ?? "L'enregistrement n'a pas abouti. Rien n'est perdu, réessayez.");
       } catch (err) {
         unstable_rethrow(err); // a redirect to the login page is not a failure
@@ -88,18 +92,39 @@ export function FormDialog<R extends FormState = FormState>({ open, onClose, fin
               <>
                 <p role="alert" className="font-medium max-sm:hidden sm:mr-auto sm:self-center">Abandonner les modifications ?</p>
                 <Button type="button" variant="outline" onClick={onClose}>Abandonner</Button>
-                <Button type="button" autoFocus onClick={() => setLeaving(false)}>Continuer</Button>
+                {/* The keys keep this button from turning into the submit one under the very click that pressed it. */}
+                <Button key="stay" type="button" autoFocus onClick={() => setLeaving(false)}>Continuer</Button>
               </>
             ) : (
               <>
+                {aside}
                 <Button type="button" variant="outline" disabled={pending} onClick={ask}>Annuler</Button>
-                <Button type="submit" variant={danger ? "accent" : "default"} disabled={pending}>{pending ? busy : submit}</Button>
+                <Button key="send" type="submit" variant={danger ? "accent" : "default"} disabled={pending}>{pending ? busy : submit}</Button>
               </>
             )}
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const PILL = "inline-flex h-9 items-center rounded-full border border-line-strong px-3.5 text-[13px] transition-colors peer-checked:border-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-brand-accent peer-focus-visible:ring-offset-2 hover:border-foreground max-lg:h-11 max-lg:text-sm";
+
+/** Several choices at once, as the same pills. */
+export function Choices({ legend, options, value, onChange }: { legend: string; options: readonly string[]; value: string[]; onChange: (value: string[]) => void }) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1.5 text-[13px] font-medium">{legend}</legend>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((o) => (
+          <label key={o} className="max-w-full cursor-pointer">
+            <input type="checkbox" checked={value.includes(o)} onChange={(e) => onChange(e.target.checked ? [...value, o] : value.filter((x) => x !== o))} className="peer sr-only" />
+            <span className={PILL}>{o}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -114,9 +139,7 @@ export function Choice<T extends string>({ legend, name, options, value, onChang
         {options.map((o) => (
           <label key={o.value} className="cursor-pointer">
             <input type="radio" name={name} checked={o.value === value} onChange={() => onChange(o.value)} data-invalid={invalid ? "" : undefined} className="peer sr-only" />
-            <span className="inline-flex h-9 items-center rounded-full border border-line-strong px-3.5 text-[13px] transition-colors peer-checked:border-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-brand-accent peer-focus-visible:ring-offset-2 hover:border-foreground max-lg:h-11 max-lg:text-sm">
-              {o.label}
-            </span>
+            <span className={PILL}>{o.label}</span>
           </label>
         ))}
       </div>

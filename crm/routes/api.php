@@ -18,12 +18,15 @@ use App\Http\Controllers\Api\NewsletterController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PartnerController;
 use App\Http\Controllers\Api\PersonalDataController;
+use App\Http\Controllers\Api\PreferenceController;
 use App\Http\Controllers\Api\ProductController;
 use App\Http\Controllers\Api\QuoteController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\SavedFilterController;
 use App\Http\Controllers\Api\SearchController;
 use App\Http\Controllers\Api\SecurityController;
 use App\Http\Controllers\Api\SiteMessageController;
+use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\TravelRequestController;
@@ -86,6 +89,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::get('/contacts', [ContactController::class, 'index']);
     Route::post('/contacts', [ContactController::class, 'store']);
     Route::post('/contacts/bulk', [ContactController::class, 'bulk']);
+    Route::get('/contacts/filters', [ContactController::class, 'filters']);
     Route::get('/contacts/deletion', [ContactController::class, 'deletion']);
     Route::post('/contacts/{contact}/exchanges', [ContactController::class, 'exchange']);
     Route::get('/contacts/{contact}/compose', [MessageController::class, 'compose']);
@@ -94,6 +98,13 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/contacts/{contact}', [ContactController::class, 'update']);
     Route::put('/contacts/{contact}/apporteur', [ContactController::class, 'attribute']);
     Route::delete('/contacts/{contact}', [ContactController::class, 'destroy']);
+    Route::put('/contacts/{contact}/tags', [TagController::class, 'set']);
+    Route::put('/contacts/{contact}/preferences', PreferenceController::class);
+    Route::get('/tags', [TagController::class, 'index']);
+    Route::put('/tags', [TagController::class, 'change']);
+    Route::post('/saved-filters', [SavedFilterController::class, 'store']);
+    Route::put('/saved-filters/{id}', [SavedFilterController::class, 'update'])->whereNumber('id');
+    Route::delete('/saved-filters/{id}', [SavedFilterController::class, 'destroy'])->whereNumber('id');
 
     Route::get('/contacts/{contact}/personal-data', [PersonalDataController::class, 'show']);
     Route::post('/contacts/{contact}/personal-data/copy', [PersonalDataController::class, 'copy']);
@@ -227,6 +238,8 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
 
     Route::get('/tasks', [TaskController::class, 'index']);
     Route::post('/tasks', [TaskController::class, 'store']);
+    Route::put('/tasks/{task}', [TaskController::class, 'update']);
+    Route::delete('/tasks/{task}', [TaskController::class, 'destroy']);
     Route::post('/tasks/{task}/complete', [TaskController::class, 'complete']);
     Route::post('/tasks/{task}/reopen', [TaskController::class, 'reopen']);
 });

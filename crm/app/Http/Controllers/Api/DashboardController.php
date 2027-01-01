@@ -10,6 +10,8 @@ use App\Models\SiteMessage;
 use App\Models\Task;
 use App\Models\TravelRequest;
 use App\Models\TripFile;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
@@ -23,6 +25,24 @@ class DashboardController extends Controller
             'requests' => TravelRequest::query()->live()->where('source', 'site')->where('stage', RequestStage::New->value)->count(),
             'messages' => SiteMessage::where('read', false)->count(),
         ];
+    }
+
+    /**
+     * RG11. De qui on regarde le travail : soi-même et ce que personne ne suit, une autre personne, ou toute
+     * l'équipe (`owner=all`). Un apporteur ne voit jamais que le sien.
+     */
+    private static function of(Builder $requests, User $user, ?string $owner): Builder
+    {
+        if (! $user->isAdmin() || $owner === 'all') {
+            return $requests;
+        }
+        if (! ctype_digit((string) $owner) || (int) $owner === $user->id) {
+            return $requests->where(fn ($w) => $w->whereNull('owner_id')->orWhere('owner_id', $user->id));
+        }
+        $person = User::find((int) $owner);
+
+        // Pour un apporteur : ce que son propre accueil lui montre.
+        return $person && ! $person->isAdmin() ? $requests->visibleTo($person) : $requests->where('owner_id', (int) $owner);
     }
 
     public function __invoke(Request $request)
@@ -41,7 +61,7 @@ class DashboardController extends Controller
         $missingFollowUp = $stages->except($closed)->sum(fn ($r) => (int) $r->no_follow_up);
 
         // Tout ce qui est dû, puis la semaine qui vient : la page d'accueil est la liste de travail du jour.
-        $upcoming = (clone $active)->with('contact:id,first_name,last_name,email,phone,whatsapp')
+        $upcoming = self::of(clone $active, $user, $request->query('owner'))->with(['contact:id,first_name,last_name,email,phone,whatsapp', 'owner:id,name'])
             ->where('next_follow_up_at', '<=', now()->addDays(7)->endOfDay())
             ->orderBy('next_follow_up_at')->limit(100)->get()->map(fn ($r) => [
                 'id' => $r->id,
@@ -52,6 +72,8 @@ class DashboardController extends Controller
                 'email' => $r->contact->email,
                 'destination' => $r->destination,
                 'stage_label' => $r->stage->label(),
+                'owner_id' => $r->owner_id,
+                'owner' => $r->owner?->name,
                 'next_follow_up_at' => $r->next_follow_up_at->toIso8601String(),
                 'overdue' => $r->next_follow_up_at->isPast(),
             ]);
@@ -72,6 +94,8 @@ class DashboardController extends Controller
         // Chiffres financiers : le champ n'existe pas pour un apporteur (3.2), il n'est pas masqué.
         if ($user->isAdmin()) {
             ActivityLog::consulted($user, 'accueil');
+            $out['team'] = TaskController::team();
+            $out['others_late'] = Task::query()->where('owner_id', '!=', $user->id)->where('status', Task::TODO)->where('due_at', '<', today())->count();
             $out['revenue_cents'] = (int) TripFile::query()->sold()->sum('total_cents');
         } elseif ($user->apporteur) {
             $out['my_commission_cents'] = (int) TripFile::query()->visibleTo($user)->sold()->get()->sum(fn ($f) => $f->commissionCents());

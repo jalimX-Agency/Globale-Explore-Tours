@@ -16,10 +16,37 @@ export type ContactRow = {
   destination: string | null;
   next_follow_up_at: string | null;
   request_id: number | null;
+  /** The whole team's words on this person. Missing while an older CRM is still deployed. */
+  tags?: string[];
 };
 
+/** `count` is for administrators only. */
+export type Tag = { name: string; count?: number };
+
+/** One tab of the list and its filters. */
+export type FilterQuery = { filter: string; destination?: string; tag?: string; country?: string; source?: string };
+
+export type SavedFilter = { id: number; name: string; query: FilterQuery; count: number };
+
+export type FilterOptions = { destinations: string[]; tags: string[]; countries: string[]; sources: { value: string; label: string }[] };
+
+export const TRIP_TYPES = ["Culture", "Nature et marche", "Plage", "Gastronomie", "Désert", "Safari", "Croisière"] as const;
+export const SEASONS = ["Printemps", "Été", "Automne", "Hiver", "Vacances scolaires"] as const;
+
+export type Preferences = {
+  types?: string[];
+  destinations?: string | null;
+  seasons?: string[];
+  /** Per person. */
+  budget_cents?: number | null;
+  travelers_count?: number | null;
+  needs?: string | null;
+};
+
+export type TeamMember = { id: number; name: string; me: boolean };
+
 export type ContactList = Paginated<ContactRow> & {
-  meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number; a_relancer: number; archives: number }; apporteur?: { id: number; name: string } | null; };
+  meta: { counts: { all: number; prospects: number; clients: number; sans_relance: number; a_relancer: number; archives: number }; apporteur?: { id: number; name: string } | null; saved?: SavedFilter[] };
 };
 
 /** The languages clients are written to. */
@@ -64,6 +91,11 @@ export type ContactDetail = Omit<ContactRow, "stage" | "stage_label" | "destinat
   trip_files?: RecordTrip[];
   /** For administrators only. */
   brought_by?: BroughtBy;
+  preferences?: Preferences | null;
+  /** Still to do for this client. An apporteur only gets their own. */
+  tasks?: CrmTask[];
+  /** Who a task can be given to. For administrators only. */
+  team?: TeamMember[];
   /** Nobody is behind this record any more. */
   anonymized_at?: string | null;
   opted_out?: boolean;
@@ -91,10 +123,16 @@ export type Dashboard = {
     stage_label: string;
     next_follow_up_at: string;
     overdue: boolean;
+    /** Who follows this request; null when nobody does. */
+    owner?: string | null;
   }[];
   follow_ups_due?: number; // people, not requests
   revenue_cents?: number; // only present for administrators
   my_commission_cents?: number; // only present for apporteurs
+  /** For administrators only. */
+  team?: TeamMember[];
+  /** Late tasks of everyone else. */
+  others_late?: number;
   /** The next three. Missing while an older CRM is still deployed. */
   departures?: Departure[];
 };
@@ -102,7 +140,7 @@ export type Dashboard = {
 /** What the website sent and nobody has dealt with yet. */
 export type InboxCounts = { requests: number; messages: number };
 
-export type CrmTask = { id: number; title: string; due_at: string | null; status: string; overdue_days: number; target?: NoticeTarget | null };
+export type CrmTask = { id: number; title: string; due_at: string | null; status: string; overdue_days: number; target?: NoticeTarget | null; owner_id?: number; owner?: string | null; /** Who gave it to its owner. */ by?: string | null; contact?: { id: number; name: string } | null; /** Typed by a person, not a reminder of the CRM. */ editable?: boolean; deletable?: boolean };
 
 export const euros = (cents: number) =>
   new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100);

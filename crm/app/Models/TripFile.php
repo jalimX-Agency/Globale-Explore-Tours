@@ -410,7 +410,7 @@ class TripFile extends Model
         $c = $this->contact;
         for ($i = 0; $i < max(1, $count); $i++) {
             $this->travelers()->create($i > 0 ? [] : [
-                'contact_id' => $c->id, 'first_name' => $c->first_name, 'last_name' => $c->last_name, 'nationality' => $c->nationality, 'is_main' => true,
+                'contact_id' => $c->id, 'first_name' => $c->first_name, 'last_name' => $c->last_name, 'nationality' => $c->nationality, 'special_needs' => $c->preferences['needs'] ?? null, 'is_main' => true,
             ]);
         }
     }

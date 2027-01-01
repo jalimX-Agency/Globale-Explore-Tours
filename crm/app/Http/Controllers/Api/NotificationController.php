@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\NewsletterSubscriber;
+use App\Models\Task;
 use App\Models\TripFile;
 use App\Models\User;
 use App\Services\Backup\Backups;
@@ -58,6 +59,7 @@ class NotificationController extends Controller
     {
         rescue(fn () => TripFile::upkeep());
         rescue(fn () => NewsletterSubscriber::tidy());
+        rescue(fn () => Task::tidy());
         rescue(fn () => ActivityLog::tidy());
 
         return ['date' => today()->toDateString(), 'backup' => rescue(fn () => Backups::missed()), 'people' => User::query()->where('active', true)->with('apporteur')->get()

@@ -177,19 +177,7 @@ export async function setTaskDone(id: number, done: boolean): Promise<FormState>
   } catch (e) {
     return formError(e);
   }
-  revalidatePath("/admin/crm");
-  return { ok: true };
-}
-
-export async function addTask(f: FormData): Promise<FormState> {
-  const title = str(f, "title");
-  if (!title) return { error: "Écrivez ce qu'il y a à faire." };
-  try {
-    await crmFetch("/tasks", { method: "POST", body: { title, due_at: str(f, "due_at") } });
-  } catch (e) {
-    return formError(e);
-  }
-  revalidatePath("/admin/crm");
+  revalidatePath("/admin/crm", "layout"); // also read on the client's own page
   return { ok: true };
 }
 

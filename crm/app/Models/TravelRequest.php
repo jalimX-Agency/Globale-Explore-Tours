@@ -43,6 +43,12 @@ class TravelRequest extends Model
         return $this->belongsTo(Apporteur::class);
     }
 
+    /** Qui suit la demande ; vide pour ce que le site a envoyé. */
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
     public function quotes(): HasMany
     {
         return $this->hasMany(Quote::class);
