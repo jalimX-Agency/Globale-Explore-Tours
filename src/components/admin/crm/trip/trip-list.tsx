@@ -52,7 +52,7 @@ export function TripTable({ rows, people, isAdmin }: { rows: TripRow[]; people: 
 
   return (
     <>
-      <div className="@container overflow-hidden rounded-xl border border-line bg-card">
+      <div data-tour="liste" className="@container overflow-hidden rounded-xl border border-line bg-card">
         <div className={cn(GRID, "bg-sunken py-2.5")}>
           {isAdmin && <SelectAll selection={selection} />}
           <span className="eyebrow">Client</span>

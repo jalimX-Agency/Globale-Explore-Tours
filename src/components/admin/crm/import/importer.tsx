@@ -11,6 +11,7 @@ import type { PastImport, SavedImport } from "@/lib/import/types";
 import { frDate } from "@/lib/crm-types";
 import { count, money } from "@/lib/trip";
 import { cn } from "@/lib/utils";
+import { HelpButton } from "@/components/admin/help/help";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle } from "@/components/admin/ui/alert-dialog";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Chip } from "@/components/admin/ds/chip";
@@ -197,7 +198,10 @@ export function Importer({ past }: { past: SavedImport[] }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div className="flex items-center gap-2.5">
         <h1 ref={title} tabIndex={-1} className="font-display text-[28px] leading-none font-medium outline-none">Importer un fichier</h1>
+        <HelpButton />
+        </div>
         {step === 1 ? <Link href={HOME} className={cn(buttonVariants({ variant: "link" }), "px-0 max-lg:h-11")}>Quitter l&apos;import</Link>
           : finished ? <Button variant="link" className="px-0 max-lg:h-11" onClick={restart}>Importer un autre fichier</Button>
           : step < 4 && <Button variant="link" className="px-0 max-lg:h-11" onClick={() => setQuitting(true)}>Quitter l&apos;import</Button>}

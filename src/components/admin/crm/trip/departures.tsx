@@ -42,7 +42,7 @@ export function Departures({ rows, people, switcher }: { rows: Departure[]; peop
           {!rows.length && <p className="mt-1 text-sm text-muted-foreground">Un voyage apparaît ici dès que son dossier existe.</p>}
         </div>
       ) : (
-        <div className="@container overflow-hidden rounded-xl border border-line bg-card">
+        <div data-tour="liste" className="@container overflow-hidden rounded-xl border border-line bg-card">
           {admin && (
             <label className="flex min-h-11 w-fit cursor-pointer items-center gap-3 px-3 text-[13px] text-muted-foreground">
               <SelectAll selection={selection} /><span aria-hidden>Tout sélectionner</span>

@@ -42,7 +42,7 @@ export default async function DevisListPage({ searchParams }: { searchParams: Pr
     <div className="space-y-4">
       <PageHeader title="Devis" action={<NewQuoteButton className="max-sm:w-full" />} />
 
-      <nav aria-label="Filtrer les devis" className="flex flex-wrap gap-1.5">
+      <nav data-tour="filtres" aria-label="Filtrer les devis" className="flex flex-wrap gap-1.5">
         {FILTERS.map(([key, label]) => {
           const active = filter === key;
           const count = meta.counts[key] ?? 0;
@@ -66,7 +66,7 @@ export default async function DevisListPage({ searchParams }: { searchParams: Pr
       <OnlyFrom person={meta.apporteur} clearHref={listHref(filter)} />
 
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
+        <div data-tour="liste" className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
           <p className="font-medium">{filter === "tous" ? "Aucun devis pour l'instant." : "Aucun devis ici."}</p>
           {filter === "tous" ? (
             <p className="mt-1 text-sm text-muted-foreground">« Nouveau devis » vous demande le client, puis ouvre le devis.</p>

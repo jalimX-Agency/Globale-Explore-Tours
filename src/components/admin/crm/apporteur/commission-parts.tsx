@@ -19,7 +19,7 @@ export function CommissionTotalsRow({ t, mine = false }: { t: CommissionTotals; 
     { label: `${mine ? "Reçu" : "Versé"} cette année`, value: t.paid_cents, hint: "Depuis janvier" },
   ];
   return (
-    <dl className={cn(CARD, "grid sm:grid-cols-3")}>
+    <dl data-tour="chiffres" className={cn(CARD, "grid sm:grid-cols-3")}>
       {tiles.map((x, i) => (
         <div key={x.label} className={cn("flex items-center justify-between gap-3 px-4 py-3 sm:block sm:px-5 sm:py-4", i > 0 && "border-line max-sm:border-t sm:border-l")}>
           <dt className="text-[13px] text-muted-foreground">{x.label}<span className="block text-xs sm:hidden">{x.hint}</span></dt>

@@ -10,6 +10,7 @@ import { groupOf } from "@/lib/documents";
 import { frDay } from "@/lib/quote";
 import { count, daysTo, methodLabel, money, stepMessage, todoText, TRIP_STATUS, tripDates, type TodoAction } from "@/lib/trip";
 import { markRefund } from "@/app/admin/(crm)/crm/dossiers/actions";
+import { HelpButton } from "@/components/admin/help/help";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { TOUCH } from "@/components/admin/editor/touch";
 import { ListLink } from "@/components/admin/list-link";
@@ -206,7 +207,10 @@ export function TripPage({ initial, admin }: { initial: TripDetail; admin: boole
             <div className="p-4 sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
                 <div className="min-w-0">
-                  <h1 className="font-display text-[23px] leading-tight font-medium break-words sm:text-[26px]">{trip.destination ?? "Voyage"}</h1>
+                  <div className="flex items-start gap-2.5">
+                  <h1 className="min-w-0 font-display text-[23px] leading-tight font-medium break-words sm:text-[26px]">{trip.destination ?? "Voyage"}</h1>
+                  <HelpButton className="mt-0.5" />
+                  </div>
                   <p className="mt-1 text-sm text-muted-foreground tabular-nums">{tripDates(trip)} · {when(trip)} · <span className="whitespace-nowrap">{trip.reference}</span></p>
                 </div>
                 <TripChip status={trip.status} />

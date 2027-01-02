@@ -8,6 +8,7 @@ import type { FieldErrors, FieldValues, Path, UseFormReturn } from "react-hook-f
 import { toast } from "sonner";
 import { ArrowLeft, Check, ExternalLink, Trash2 } from "lucide-react";
 
+import { HelpButton } from "@/components/admin/help/help";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Form } from "@/components/admin/ui/form";
 import { Tabs, TabsList, TabsTrigger } from "@/components/admin/ui/tabs";
@@ -191,6 +192,7 @@ export function EditorFrame<T extends FieldValues>({
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-w-60 flex-1 flex-wrap items-center gap-3 max-lg:basis-full">
             <h1 className="font-heading text-xl font-medium text-balance uppercase lg:text-2xl">{title}</h1>
+            <HelpButton />
             {badge}
           </div>
           <div className="max-lg:hidden">

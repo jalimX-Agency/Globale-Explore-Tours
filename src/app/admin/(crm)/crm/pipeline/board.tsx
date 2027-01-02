@@ -136,6 +136,7 @@ export function Board({ initial, total }: { initial: BoardCard[]; total: number 
 
       <div
         ref={track}
+        data-tour="liste"
         onScroll={onScroll}
         // `relative`: the hidden labels inside the cards must be clipped here, or they widen the page.
         className="relative grid snap-x auto-cols-[86%] grid-flow-col gap-3 overflow-x-auto pb-2 sm:auto-cols-[minmax(260px,1fr)] xl:grid-flow-row xl:grid-cols-6"

@@ -4,7 +4,7 @@ import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { teamMailbox } from "@/lib/client-email";
 import { accessEnded } from "@/lib/crm";
-import { inboxCounts, loadNotices, canBackUp, roleLabel } from "@/lib/crm-admin";
+import { inboxCounts, loadNotices, loadTours, canBackUp, roleLabel } from "@/lib/crm-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/admin/ui/sonner";
 
@@ -30,6 +30,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         canBackUp={canBackUp(session)}
         roleLabel={roleLabel(session)}
         notices={hasCrmAccess(session) ? loadNotices() : undefined}
+        tours={hasCrmAccess(session) ? loadTours() : undefined}
         mailbox={teamMailbox(session.user?.email)}
         inbox={hasCrmAccess(session) ? inboxCounts() : undefined}
       >

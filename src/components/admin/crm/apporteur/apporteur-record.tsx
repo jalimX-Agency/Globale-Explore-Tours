@@ -17,6 +17,7 @@ import { Button } from "@/components/admin/ui/button";
 import { ConfirmDelete, SelectAll, SelectionBar, SelectRow, useSelection } from "../selection";
 import { ApporteurDialog } from "./apporteur-dialog";
 import { CloseAccess, useAccess } from "./close-access";
+import { HelpButton } from "@/components/admin/help/help";
 import { CARD, CommissionRow, CommissionTotalsRow, H2, PayoutsCard, UpcomingCard } from "./commission-parts";
 import { PayDialog } from "./pay-dialog";
 
@@ -88,10 +89,13 @@ export function ApporteurRecord({ a }: { a: ApporteurDetail }) {
       <ListLink href="/admin/crm/apporteurs" className="-mt-3 -mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground lg:hidden"><ArrowLeft aria-hidden className="size-4" />Apporteurs</ListLink>
 
       <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
         <h1 ref={heading} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-[25px] leading-tight font-medium outline-none sm:text-[30px]">
           <span className="min-w-0 break-words">{a.name}</span>
           {!a.active && <Chip tone="warn" className="font-sans">Désactivé</Chip>}
         </h1>
+        <HelpButton />
+        </div>
         <Button variant="outline" className="max-lg:h-11" onClick={(e) => ask({ kind: "edit", invite: false }, e)}><Pencil aria-hidden />Modifier</Button>
       </header>
 
@@ -145,7 +149,7 @@ export function ApporteurRecord({ a }: { a: ApporteurDetail }) {
             </dl>
             {a.active && a.activity.clients === 0 && <p className="border-t border-line px-4 py-3 text-[13px] text-muted-foreground">Pour lui confier un client : ouvrez la fiche du client, puis « Apporteur ».</p>}
           </section>
-          <section className={CARD}>
+          <section data-tour="acces" className={CARD}>
             <h2 className={`${H2} px-4 pt-3`}>Accès au CRM</h2>
             <p className="px-4 pt-1 text-sm text-muted-foreground">
               {!a.active ? "Accès coupé. Ses clients et ses commissions sont gardés."

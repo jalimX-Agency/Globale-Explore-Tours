@@ -1,4 +1,5 @@
 // Server-only: the guard and the loading shared by the two website inboxes.
+import type { TourState } from "./tours";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { getServerSession, type Session } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
@@ -23,6 +24,11 @@ export function inboxCounts(): Promise<InboxCounts | null> {
 /** The bell. Same rule: without an answer, it simply shows nothing. */
 export function loadNotices(): Promise<NoticeList | null> {
   return crmFetch<NoticeList>("/notifications").catch(() => null);
+}
+
+/** The guided visits this person has seen. Without an answer none opens by itself. */
+export function loadTours(): Promise<TourState | null> {
+  return crmFetch<TourState>("/tours").catch(() => null);
 }
 
 /** A CRM that is down must show as a notice on the page, not as a crash. */

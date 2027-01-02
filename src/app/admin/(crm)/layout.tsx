@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getServerSession } from "next-auth";
 import { authOptions, hasCrmAccess, isCrmOnly } from "@/lib/auth";
 import { teamMailbox } from "@/lib/client-email";
-import { inboxCounts, loadNotices, canBackUp, roleLabel } from "@/lib/crm-admin";
+import { inboxCounts, loadNotices, loadTours, canBackUp, roleLabel } from "@/lib/crm-admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { Toaster } from "@/components/admin/ui/sonner";
 
@@ -23,6 +23,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
         canSite={!isCrmOnly(session)}
         canCrm
         notices={loadNotices()}
+        tours={loadTours()}
         mailbox={teamMailbox(session.user?.email)}
         inbox={isCrmOnly(session) ? undefined : inboxCounts()} // not awaited: the page never waits for the badges
         canBackUp={canBackUp(session)}

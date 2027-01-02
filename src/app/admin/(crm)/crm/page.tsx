@@ -80,7 +80,7 @@ export default async function CrmHomePage({ searchParams }: { searchParams: Prom
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="chiffres" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <Link key={k.label} href={k.href} className={cn("grid", FOCUS)}>
             <Kpi label={k.label} value={k.value} icon={k.icon} tone={k.alert ? "problem" : "neutral"} />
@@ -101,7 +101,7 @@ export default async function CrmHomePage({ searchParams }: { searchParams: Prom
       </div>
 
       {d.departures && (
-        <Panel title="Prochains départs" action={<Link href="/admin/crm/dossiers?vue=departs" className="inline-flex items-center text-[13px] underline underline-offset-4 max-lg:min-h-11">Tous les départs</Link>}>
+        <Panel tour="departs" title="Prochains départs" action={<Link href="/admin/crm/dossiers?vue=departs" className="inline-flex items-center text-[13px] underline underline-offset-4 max-lg:min-h-11">Tous les départs</Link>}>
           {d.departures.length ? (
             <ul className="@container -mx-4 -mt-3 -mb-4 divide-y divide-line">{d.departures.map((x) => <DepartureRow key={x.id} d={x} />)}</ul>
           ) : (
@@ -110,7 +110,7 @@ export default async function CrmHomePage({ searchParams }: { searchParams: Prom
         </Panel>
       )}
 
-      <Panel title="Pipeline par étape">
+      <Panel tour="pipeline" title="Pipeline par étape">
         <div className="flex h-2 gap-0.5 overflow-hidden rounded-full" role="img" aria-label="Répartition des demandes par étape">
           {d.by_stage.map((s, i) => (
             <div

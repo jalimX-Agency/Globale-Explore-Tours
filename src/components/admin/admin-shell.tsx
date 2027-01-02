@@ -34,7 +34,9 @@ import {
   Tag,
 } from "lucide-react";
 import type { InboxCounts, NoticeList } from "@/lib/crm-types";
+import type { TourState } from "@/lib/tours";
 import { cn } from "@/lib/utils";
+import { HelpProvider } from "@/components/admin/help/help";
 import { NoticeBell } from "@/components/admin/notices/notice-bell";
 import { GlobalSearch, SearchButton } from "@/components/admin/search/global-search";
 import type { SearchPage } from "@/lib/search";
@@ -183,6 +185,7 @@ export function AdminShell({
   roleLabel = "Administrateur",
   inbox,
   notices,
+  tours,
   mailbox = null,
   children,
 }: {
@@ -198,6 +201,8 @@ export function AdminShell({
   inbox?: Promise<InboxCounts | null>;
   /** The bell's list, still loading too. */
   notices?: Promise<NoticeList | null>;
+  /** The guided visits already seen, still loading too. */
+  tours?: Promise<TourState | null>;
   /** Where this person can be written to. */
   mailbox?: string | null;
   children: React.ReactNode;
@@ -233,6 +238,7 @@ export function AdminShell({
   const bell = (className?: string) => notices && <NoticeBell notices={notices} mailbox={mailbox} admin={canSite} compact={compact} className={className} />;
 
   return (
+    <HelpProvider tours={tours} direction={canSite}>
     <div className="flex min-h-screen flex-col bg-background lg:flex-row">
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 lg:hidden">
         <button
@@ -359,5 +365,6 @@ export function AdminShell({
         <div className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</div>
       </main>
     </div>
+    </HelpProvider>
   );
 }

@@ -33,7 +33,7 @@ export function JournalFilterBar({ filters: f, people }: { filters: JournalFilte
   );
 
   return (
-    <div className="space-y-4" aria-busy={pending}>
+    <div data-tour="filtres" className="space-y-4" aria-busy={pending}>
       <nav aria-label="Type d'action" className="flex flex-wrap gap-1.5">
         {[{ value: undefined, label: "Tout" }, ...KINDS].map((k) => (
           <Link key={k.label} href={journalHref({ ...f, kind: k.value })} scroll={false} aria-current={f.kind === k.value ? "page" : undefined} className={pill(f.kind === k.value)}>{k.label}</Link>

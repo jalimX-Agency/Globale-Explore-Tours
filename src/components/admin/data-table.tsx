@@ -144,7 +144,7 @@ export function DataTable<T extends { id: string }>({
   }
 
   return (
-    <div ref={root} className="scroll-mt-20 space-y-3">
+    <div ref={root} data-tour="liste" className="scroll-mt-20 space-y-3">
       <div className={cn("flex flex-wrap items-center gap-2 md:gap-3", noSearch && "hidden")}>
         <div className="relative min-w-0 flex-1 md:max-w-xs md:min-w-56">
           <Search className="absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />

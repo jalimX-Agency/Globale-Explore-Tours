@@ -125,7 +125,7 @@ export function ContactList({ rows, meta, q, filter, filters, opened, isAdmin }:
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Filtrer les fiches" className="flex flex-wrap gap-1.5">
+        <nav data-tour="filtres" aria-label="Filtrer les fiches" className="flex flex-wrap gap-1.5">
           {TABS.filter((t) => isAdmin || !("adminOnly" in t)).map((t) => {
             const active = filter === t.key;
             const count = counts["count" in t ? t.count : t.key];
@@ -144,7 +144,7 @@ export function ContactList({ rows, meta, q, filter, filters, opened, isAdmin }:
           })}
         </nav>
 
-        <form className="flex w-full gap-2 sm:w-auto" role="search">
+        <form data-tour="recherche" className="flex w-full gap-2 sm:w-auto" role="search">
           <Button ref={filterButton} type="button" variant="outline" className="max-lg:h-11" onClick={() => ask("filter")}><SlidersHorizontal aria-hidden />Filtrer{active.length > 0 && ` (${active.length})`}</Button>
           {active.map(({ key }) => <input key={key} type="hidden" name={key} value={filters[key]} />)}
           {apporteur && <input type="hidden" name="apporteur" value={apporteur.id} />}
@@ -177,13 +177,13 @@ export function ContactList({ rows, meta, q, filter, filters, opened, isAdmin }:
       )}
 
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
+        <div data-tour="liste" className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
           <p className="font-medium">{emptyTitle}</p>
           <p className="mt-1 mb-4 text-sm text-muted-foreground">{emptyText}</p>
           <Link href={href(active.length ? { ...none, q, filter } : { filter: "tous" })} className={cn(buttonVariants({ variant: "outline" }), "max-lg:h-11")}>{active.length ? "Retirer les filtres" : "Voir toutes les fiches"}</Link>
         </div>
       ) : (
-        <div className="@container overflow-hidden rounded-xl border border-line bg-card">
+        <div data-tour="liste" className="@container overflow-hidden rounded-xl border border-line bg-card">
           <div className={cn(GRID, "bg-sunken")}>
             <SelectAll selection={selection} />
             <span className="eyebrow">Contact</span>

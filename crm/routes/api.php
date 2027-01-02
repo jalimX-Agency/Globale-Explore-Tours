@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\SiteMessageController;
 use App\Http\Controllers\Api\TagController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\TeamController;
+use App\Http\Controllers\Api\TourController;
 use App\Http\Controllers\Api\TravelRequestController;
 use App\Http\Controllers\Api\TripFileController;
 use Illuminate\Support\Facades\Route;
@@ -225,6 +226,8 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::get('/newsletter/export', [NewsletterController::class, 'export']);
     Route::post('/newsletter/delete', [NewsletterController::class, 'destroy']);
 
+    Route::get('/tours', [TourController::class, 'show']);
+    Route::put('/tours', [TourController::class, 'update']);
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::post('/notifications/read', [NotificationController::class, 'read']);
     Route::put('/notifications/choices', [NotificationController::class, 'choices']);

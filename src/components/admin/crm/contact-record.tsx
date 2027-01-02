@@ -23,6 +23,7 @@ import { NewQuoteDialog } from "./quote/new-quote";
 import { VersionDialog } from "./quote/quote-parts";
 import { SoldTripDialog } from "./trip/new-trip";
 import { AnonymousRecord } from "./record/anonymous-record";
+import { HelpButton } from "@/components/admin/help/help";
 import { AttributeDialog } from "./record/attribute-dialog";
 import { ContactDialog } from "./record/contact-dialog";
 import { More, RecordContext, type Asked, type RecordApi } from "./record/context";
@@ -203,11 +204,14 @@ function Record({ c, erreur, isAdmin }: Props) {
 
         <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 lg:mt-3">
           <div className="min-w-0">
-            <h1 className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-[25px] leading-tight font-medium sm:text-[30px]">
+            <div className="flex items-start gap-2.5">
+            <h1 className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-[25px] leading-tight font-medium sm:text-[30px]">
               <span className="min-w-0 break-words">{name}</span>
               <Chip tone={c.state === "client" ? "money" : c.state === "prospect" ? "info" : "neutral"} className="font-sans">{STATE_LABEL[c.state]}</Chip>
               {c.opted_out && <Chip className="font-sans">Pas d&apos;offres</Chip>}
             </h1>
+            <HelpButton className="mt-1.5" />
+            </div>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm tabular-nums">
               {c.phone && <Copyable value={c.phone} label="le téléphone" />}
               {c.email && <Copyable value={c.email} label="l'email" />}
@@ -222,7 +226,7 @@ function Record({ c, erreur, isAdmin }: Props) {
               {!c.archived && <button type="button" onClick={() => ask({ kind: "tags" })} className="cursor-pointer rounded-sm text-[13px] text-muted-foreground underline underline-offset-4 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:min-h-11">{c.tags?.length ? "Modifier les étiquettes" : "Ajouter une étiquette"}</button>}
             </div>
           </div>
-          <div className="flex gap-2 max-lg:w-full">
+          <div data-tour="actions" className="flex gap-2 max-lg:w-full">
             {c.phone && <a href={`tel:${c.phone}`} className={tool} onClick={() => !c.archived && perform({ do: "call", request: requests[0]?.id })}><Phone aria-hidden />Appeler</a>}
             {wa && <a href={`https://wa.me/${wa}`} target="_blank" rel="noreferrer" className={tool}><MessageCircle aria-hidden />WhatsApp</a>}
             {!c.archived && <Button variant="outline" className="max-lg:h-11 max-lg:flex-auto max-sm:px-2 max-sm:tracking-[0.05em] max-[389px]:[&_svg]:hidden" onClick={() => compose.write(undefined, "libre")}><Mail aria-hidden />Écrire</Button>}
@@ -245,7 +249,7 @@ function Record({ c, erreur, isAdmin }: Props) {
 
         {c.erasure && <Waiting contactId={c.id} erasure={c.erasure} onErase={() => ask({ kind: "privacy", start: "erase" })} />}
 
-        <div className="mt-4">
+        <div data-tour="maintenant" className="mt-4">
           {c.archived ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sunken px-4 py-3">
               <p ref={heading} tabIndex={-1} className="text-sm font-medium outline-none">Fiche archivée : absente des listes et du pipeline.</p>

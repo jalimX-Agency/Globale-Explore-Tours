@@ -15,6 +15,7 @@ import { Chip } from "@/components/admin/ds/chip";
 import { Reach } from "@/components/admin/ds/reach";
 import { ListLink } from "@/components/admin/list-link";
 import { Button } from "@/components/admin/ui/button";
+import { HelpButton } from "@/components/admin/help/help";
 import { CARD, H2 } from "../apporteur/commission-parts";
 import { TripChip } from "../trip/trip-block";
 import { ContactDialog } from "./contact-dialog";
@@ -94,10 +95,13 @@ export function PartnerRecord({ p }: { p: PartnerDetail }) {
 
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
+          <div className="flex items-center gap-2.5">
           <h1 ref={heading} tabIndex={-1} className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-display text-[25px] leading-tight font-medium outline-none sm:text-[30px]">
             <span className="min-w-0 break-words">{p.name}</span>
             {p.archived && <Chip tone="warn" className="font-sans">Archivée</Chip>}
           </h1>
+          <HelpButton />
+          </div>
           <p className="mt-1 text-sm text-muted-foreground">{[p.country, ...roleText(p.roles)].filter(Boolean).join(" · ")}</p>
         </div>
         <Button variant="outline" className="shrink-0 max-lg:h-11" onClick={(e) => ask({ kind: "edit" }, e)}><Pencil aria-hidden />Modifier</Button>

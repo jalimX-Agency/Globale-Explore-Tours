@@ -41,7 +41,7 @@ async function load<T>(path: string, query?: Record<string, string | number | un
 /** The same files, as a list to work through or by departure. */
 function Views({ departures }: { departures?: boolean }) {
   return (
-    <nav aria-label="Affichage des dossiers" className="flex w-fit rounded-lg border border-line bg-sunken p-0.5 max-sm:w-full">
+    <nav data-tour="vues" aria-label="Affichage des dossiers" className="flex w-fit rounded-lg border border-line bg-sunken p-0.5 max-sm:w-full">
       {([["/admin/crm/dossiers", "Dossiers", !departures], ["/admin/crm/dossiers?vue=departs", "Départs", !!departures]] as const).map(([href, label, on]) => (
         <Link key={href} href={href} aria-current={on ? "page" : undefined}
           className={cn("grid h-8 place-items-center rounded-md px-4 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-brand-accent max-lg:h-10 max-sm:flex-1", on ? "bg-card font-medium text-foreground" : "text-muted-foreground hover:text-foreground")}>
@@ -96,7 +96,7 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
       <Views />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Filtrer les dossiers" className="flex flex-wrap gap-1.5">
+        <nav data-tour="filtres" aria-label="Filtrer les dossiers" className="flex flex-wrap gap-1.5">
           {FILTERS.map(([key, label]) => {
             const active = filter === key;
             const n = meta.counts[key] ?? 0;
@@ -131,7 +131,7 @@ export default async function DossiersPage({ searchParams }: { searchParams: Pro
       <OnlyFrom person={meta.apporteur} clearHref={listHref(filter, q)} />
 
       {rows.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
+        <div data-tour="liste" className="rounded-xl border border-dashed border-line-strong bg-card px-6 py-14 text-center">
           <p className="font-medium">{emptyTitle}</p>
           {emptyText && <p className="mt-1 text-sm text-muted-foreground">{emptyText}</p>}
           {(q || (filter !== "encours" && filter !== "tous")) && (

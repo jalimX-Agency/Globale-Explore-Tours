@@ -126,17 +126,19 @@ export function Inbox<T extends { id: string }>({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Segmented
-          label="Filtre"
-          value={filter}
-          onChange={(value) => {
-            setFilter(value);
-            selection.clear();
-            setFirstId(items.find(filters.find((f) => f.value === value)!.match)?.id);
-            if (urlId) window.history.replaceState(null, "", window.location.pathname);
-          }}
-          options={filters.map((f) => ({ value: f.value, label: `${f.label} · ${items.filter(f.match).length}` }))}
-        />
+        <div data-tour="filtres" className="max-w-full">
+          <Segmented
+            label="Filtre"
+            value={filter}
+            onChange={(value) => {
+              setFilter(value);
+              selection.clear();
+              setFirstId(items.find(filters.find((f) => f.value === value)!.match)?.id);
+              if (urlId) window.history.replaceState(null, "", window.location.pathname);
+            }}
+            options={filters.map((f) => ({ value: f.value, label: `${f.label} · ${items.filter(f.match).length}` }))}
+          />
+        </div>
         <div className="relative w-full sm:w-72">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -150,7 +152,7 @@ export function Inbox<T extends { id: string }>({
       </div>
 
       <div className="flex overflow-hidden rounded-lg border border-line lg:min-h-[34rem]">
-        <ul ref={list} className={cn("min-w-0 flex-1 lg:max-h-[75dvh] lg:w-[360px] lg:flex-none lg:overflow-y-auto lg:border-r lg:border-line", chosen && "hidden lg:block")}>
+        <ul ref={list} data-tour="liste" className={cn("min-w-0 flex-1 lg:max-h-[75dvh] lg:w-[360px] lg:flex-none lg:overflow-y-auto lg:border-r lg:border-line", chosen && "hidden lg:block")}>
           {(needle || shown.length > 0) && (
             <li className="flex min-h-11 items-center gap-3 border-b border-line bg-sunken px-4 text-xs text-muted-foreground lg:sticky lg:top-0 lg:z-20 lg:min-h-9">
               {shown.length > 0 && <SelectAll selection={selection} />}
@@ -196,6 +198,7 @@ export function Inbox<T extends { id: string }>({
         </ul>
         <section
           ref={detail}
+          data-tour="detail"
           tabIndex={-1}
           aria-label="Détail"
           className={cn("min-w-0 flex-1 scroll-mt-16 bg-sunken/40 p-5 focus:outline-none", !chosen && "hidden lg:block")}

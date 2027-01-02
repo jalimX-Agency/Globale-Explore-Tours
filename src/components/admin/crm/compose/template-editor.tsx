@@ -8,6 +8,7 @@ import { ArrowLeft, Check } from "lucide-react";
 import type { EmailTemplate, Lang, TemplateText } from "@/lib/crm-types";
 import { sampleValues, splitVariables } from "@/lib/message-sample";
 import { saveTemplate, sendTestEmail } from "@/app/admin/(crm)/crm/messages-actions";
+import { HelpButton } from "@/components/admin/help/help";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { Segmented } from "@/components/admin/editor/list";
 import { TOUCH } from "@/components/admin/editor/touch";
@@ -148,7 +149,10 @@ export function TemplateEditor({ initial, variables, reviewLink, signatures }: {
         <ListLink href={LIST} className="-mt-3 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground lg:hidden"><ArrowLeft aria-hidden className="size-4" />Modèles d&apos;emails</ListLink>
         <div className="flex items-end justify-between gap-4 lg:mt-3">
           <div className="min-w-0">
-            <h1 className="font-display text-[23px] leading-tight font-medium lg:text-[26px]">{initial.name}</h1>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-[23px] leading-tight font-medium lg:text-[26px]">{initial.name}</h1>
+              <HelpButton />
+            </div>
             <p className="mt-0.5 text-sm text-muted-foreground">{initial.when}{initial.automatic && ". Celui-ci part tout seul."}</p>
           </div>
           {button("max-lg:hidden")}

@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import type { QuoteDetail } from "@/lib/crm-types";
 import type { Paper } from "@/lib/quote";
+import { HelpButton } from "@/components/admin/help/help";
 import { AdminBreadcrumb } from "@/components/admin/breadcrumb";
 import { ListLink } from "@/components/admin/list-link";
 import { Segmented } from "@/components/admin/editor/list";
@@ -50,6 +51,7 @@ export function QuotePage({ quote: q, paper, tab, onTab, formLabel, status, acti
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 max-lg:basis-full">
             <h1 className="font-heading text-xl font-medium uppercase lg:text-2xl">Devis {q.reference}</h1>
+            <HelpButton />
             {q.version > 1 && <span className="text-sm text-muted-foreground">version {q.version}</span>}
             <QuoteChip status={q.status} />
           </div>
@@ -62,8 +64,8 @@ export function QuotePage({ quote: q, paper, tab, onTab, formLabel, status, acti
       </div>
 
       <div className="grid flex-1 items-start gap-8 pt-5 xl:grid-cols-[minmax(0,1fr)_34%]">
-        <div className={cn("min-w-0", tab !== "saisie" && "max-xl:hidden")}>{children}</div>
-        <div className={cn("mx-auto w-full max-w-2xl min-w-0 xl:sticky xl:top-28", tab !== "apercu" && "max-xl:hidden")}>
+        <div data-tour="saisie" className={cn("min-w-0", tab !== "saisie" && "max-xl:hidden")}>{children}</div>
+        <div data-tour="papier" className={cn("mx-auto w-full max-w-2xl min-w-0 xl:sticky xl:top-28", tab !== "apercu" && "max-xl:hidden")}>
           <QuotePaper quote={paper} />
         </div>
       </div>

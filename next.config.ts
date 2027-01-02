@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
     // src/app/global-not-found.tsx for the 404 served to URLs outside both.
     globalNotFound: true,
   },
+  // Read from disk by src/app/admin/guide/route.ts: nothing imports them, so they have to be named here.
+  outputFileTracingIncludes: { "/admin/guide": ["./docs/guides/*.pdf"] },
   images: {
     // Vercel's Image Optimization (resize + WebP/AVIF conversion on request) is metered per
     // unique source image and hit its plan quota at ~118 tours' worth of images — new images

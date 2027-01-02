@@ -47,7 +47,7 @@ export function SplitCard({ groups, split, splits, admin, sold, onSplit, onOpen 
   const small = "max-sm:text-[13px] max-sm:text-muted-foreground";
 
   return (
-    <section className={CARD}>
+    <section data-tour="ventes" className={CARD}>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
         <h2 className={H2}>{admin ? "D'où viennent les ventes" : "D'où viennent vos demandes"}</h2>
         <div role="group" aria-label="Classer par" className="flex flex-wrap gap-1.5">

@@ -13,7 +13,7 @@ use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'role', 'active'])]
-#[Hidden(['password', 'remember_token', 'access_token', 'two_factor_secret', 'two_factor_pending', 'recovery_codes'])]
+#[Hidden(['password', 'remember_token', 'access_token', 'two_factor_secret', 'two_factor_pending', 'recovery_codes', 'tours'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -42,6 +42,7 @@ class User extends Authenticatable
             'two_factor_at' => 'datetime',
             'two_factor_due_at' => 'datetime',
             'recovery_codes' => 'array',
+            'tours' => 'array',
         ];
     }
 

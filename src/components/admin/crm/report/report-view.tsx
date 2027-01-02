@@ -59,7 +59,7 @@ export function ReportView({ report, period }: { report: Report; period: Period 
   return (
     <div className="space-y-4">
       <PageHeader title="Rapports" action={<Button variant="accent" className="max-lg:h-11 max-sm:w-full" onClick={() => setOpened("export")}>Exporter</Button>} />
-      <div role="group" aria-label="Période" className="flex flex-wrap gap-1.5">
+      <div data-tour="periode" role="group" aria-label="Période" className="flex flex-wrap gap-1.5">
         {PERIODS.map((p) => (
           <Pill key={p.key} on={period.key === p.key && !period.month} onClick={() => go({ periode: p.key === "annee" ? null : p.key, du: null, au: null, mois: null })}>{p.label}</Pill>
         ))}
@@ -129,7 +129,7 @@ export function ReportView({ report, period }: { report: Report; period: Period 
 
 function Figures({ items }: { items: { label: string; value: React.ReactNode; text?: React.ReactNode; before?: number }[] }) {
   return (
-    <dl className={cn(CARD, "grid sm:grid-cols-3")}>
+    <dl data-tour="chiffres" className={cn(CARD, "grid sm:grid-cols-3")}>
       {items.map((x, i) => (
         <div key={x.label} className={cn("px-4 py-3 sm:px-5 sm:py-4", i > 0 && "border-line max-sm:border-t sm:border-l")}>
           <div className="flex items-baseline justify-between gap-3 sm:block">

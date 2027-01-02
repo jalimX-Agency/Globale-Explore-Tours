@@ -7,14 +7,17 @@ export function Panel({
   action,
   children,
   className,
+  tour,
 }: {
   title?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** Name of this part in the page's guided visit. */
+  tour?: string;
 }) {
   return (
-    <section className={cn("rounded-xl border border-line bg-card p-4", className)}>
+    <section data-tour={tour} className={cn("rounded-xl border border-line bg-card p-4", className)}>
       {(title || action) && (
         <header className="mb-3 flex items-center justify-between gap-3 border-b border-line pb-2.5">
           {title && <h2 className="eyebrow !text-foreground">{title}</h2>}

@@ -42,7 +42,7 @@ export function QuoteTable({ rows, isAdmin }: { rows: Row[]; isAdmin: boolean })
 
   return (
     <>
-      <div className="@container overflow-hidden rounded-xl border border-line bg-card">
+      <div data-tour="liste" className="@container overflow-hidden rounded-xl border border-line bg-card">
         <div className={cn(GRID, "bg-sunken py-2.5")}>
           <SelectAll selection={selection} />
           <span className="eyebrow">Client</span>
