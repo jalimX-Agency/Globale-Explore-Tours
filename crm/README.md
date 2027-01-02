@@ -1,58 +1,54 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# CRM de Globale Explore Tours
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Clients, devis, dossiers de voyage, commissions et rapports de l'agence. Ce dossier est l'API (Laravel 13, PHP 8.4). Les écrans sont dans l'administration du site, sous `/admin/crm`.
 
-## About Laravel
+- Comprendre l'ensemble, le mettre en ligne, le dépanner : [docs/technique.md](../docs/technique.md)
+- Règles de gestion et choix techniques, module par module : [AGENTS.md](AGENTS.md)
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+## Le lancer sur son ordinateur
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Il faut PHP 8.4, Composer et Node. La base locale est un fichier SQLite ; elle ne touche jamais la production.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Créez `crm/.env` (il n'est pas dans le dépôt) avec au moins :
 
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```ini
+APP_ENV=local
+APP_KEY=
+DB_CONNECTION=sqlite
+CACHE_STORE=file
+CRM_INTAKE_KEY=une-valeur-de-test
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Puis :
 
-## Contributing
+```bash
+composer install
+php artisan key:generate
+touch database/database.sqlite
+CRM_SEED_PASSWORD='douze-caracteres-minimum' CRM_SEED_DEMO=1 php artisan migrate:fresh --seed
+php artisan serve           # http://127.0.0.1:8000
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+`migrate:fresh` efface la base indiquée dans `.env` : vérifiez `DB_CONNECTION=sqlite` avant.
 
-## Code of Conduct
+Côté site, `CRM_API_URL=http://127.0.0.1:8000`, puis `npm run dev` à la racine.
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Vérifier avant d'envoyer
 
-## Security Vulnerabilities
+```bash
+php artisan test            # toutes les règles sensibles
+vendor/bin/pint --test      # mise en forme
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+La production tourne sur PostgreSQL. Une requête écrite à la main (`DB::raw`, `LIKE`, dates, JSON) se vérifie aussi sur PostgreSQL.
 
-## License
+## Où trouver quoi
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Dossier | Contenu |
+| --- | --- |
+| `routes/api.php` | Toutes les adresses de l'API |
+| `routes/console.php` | Commandes : premier administrateur, double vérification, restauration |
+| `app/Models`, `app/Services` | Les règles de gestion |
+| `app/Policies` | Qui a le droit de quoi |
+| `resources/views` | PDF : devis, fiche de secours, données personnelles, registre |
+| `tests/Feature` | Un test par règle sensible |
