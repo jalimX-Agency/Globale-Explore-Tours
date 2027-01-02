@@ -61,7 +61,7 @@ export function VoyageCard({ v, top }: {
   /** Its step is the one shown at the top of the page: its buttons are not repeated here. */
   top: boolean;
 }) {
-  const { c, ask } = useRecord();
+  const { c, ask, isAdmin } = useRecord();
   const { request: r, trip: t, step } = v;
   const open = !!r && isOpen(r);
   const live = !c.archived;
@@ -78,6 +78,7 @@ export function VoyageCard({ v, top }: {
     "-",
     { label: "Voyage perdu", danger: true, run: (from) => ask({ kind: "lost", request: r }, from) },
   ] : [];
+  if (isAdmin) menu.push({ label: "Supprimer ce voyage", danger: true, run: (from) => ask({ kind: "erase", voyage: v }, from) });
 
   return (
     <article id={`voyage-${v.key}`} tabIndex={-1} aria-label={v.name} className="scroll-mt-32 rounded-xl border border-line bg-card outline-none focus-visible:ring-2 focus-visible:ring-brand-accent">
@@ -155,7 +156,7 @@ export function VoyageCard({ v, top }: {
 
 /** Trips that are over take one line each. */
 export function PastVoyages({ list, onReopened }: { list: Voyage[]; onReopened: () => void }) {
-  const { c } = useRecord();
+  const { c, ask, isAdmin } = useRecord();
   const [pending, start] = useTransition();
   const [opening, setOpening] = useState<number | null>(null);
   if (!list.length) return null;
@@ -179,14 +180,15 @@ export function PastVoyages({ list, onReopened }: { list: Voyage[]; onReopened: 
     <section aria-labelledby="passes" className="pt-3">
       <h3 id="passes" className="eyebrow mb-2">Voyages passés</h3>
       <ul className="divide-y divide-line rounded-xl border border-line bg-card">
-        {list.map(({ key, name, request: r, trip: t }) => {
+        {list.map((v) => {
+          const { key, name, request: r, trip: t } = v;
           const lost = r?.stage === "perdu";
           const q = r?.quotes?.[0];
           const href = t ? `/admin/crm/dossiers/${t.id}` : q ? quoteHref(q.id) : null;
           const detail = lost ? r.lost_reason : t ? tripRange(t) : "";
           return (
             <li key={key} className="px-4 py-2.5 sm:px-5">
-              <div className="grid min-h-9 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 max-lg:min-h-11">
+              <div className="grid min-h-9 grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-x-3 max-lg:min-h-11">
                 <div className="min-w-0 text-sm">
                   {href ? <Link href={href} className="font-medium break-words underline-offset-4 hover:underline max-lg:inline-flex max-lg:min-h-8 max-lg:items-center">{name}</Link> : <p className="font-medium break-words">{name}</p>}
                   {detail && <p className="text-[13px] text-muted-foreground">{detail}</p>}
@@ -194,6 +196,7 @@ export function PastVoyages({ list, onReopened }: { list: Voyage[]; onReopened: 
                 {lost ? <Chip tone="problem">Perdu</Chip> : t ? <TripChip status={t.status} /> : <Chip tone="money">Vendu</Chip>}
                 {lost ? !c.archived && <Button variant="link" className="max-lg:h-11" disabled={pending} aria-label={`Rouvrir : ${name}`} onClick={() => reopen(r.id)}>{pending && opening === r.id ? "Réouverture…" : "Rouvrir"}</Button>
                   : t && <span className="text-sm font-medium tabular-nums">{money(t.total_cents)}</span>}
+                {isAdmin && !c.archived && <span className="col-start-4"><More label={`Autres actions : ${name}`} items={[{ label: "Supprimer ce voyage", danger: true, run: (from) => ask({ kind: "erase", voyage: v }, from) }]} /></span>}
               </div>
               {lost && r.notes && (
                 <details className="text-sm">

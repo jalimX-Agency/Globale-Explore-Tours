@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\TourController;
 use App\Http\Controllers\Api\TravelRequestController;
 use App\Http\Controllers\Api\TripFileController;
+use App\Http\Controllers\Api\VoyageController;
 use Illuminate\Support\Facades\Route;
 
 // Entrer : le mot de passe, puis le code si le compte en a un, puis la session.
@@ -64,6 +65,7 @@ Route::middleware(['throttle:600,1', 'intake.key', 'crm.open'])->prefix('intake'
     Route::post('/access/find', [AccessController::class, 'find']);
     Route::post('/access', [AccessController::class, 'choose']);
     Route::post('/access/forgot', [AccessController::class, 'forgot']);
+    Route::post('/access/code', [AccessController::class, 'code']);
 });
 
 Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
@@ -72,6 +74,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::put('/me/password', [AuthController::class, 'password'])->middleware('throttle:5,15');
     Route::get('/me/security', [SecurityController::class, 'show']);
     Route::post('/me/two-factor', [SecurityController::class, 'prepare']);
+    Route::post('/me/two-factor/email', [SecurityController::class, 'prepareEmail']);
     Route::post('/me/two-factor/confirm', [SecurityController::class, 'confirm']);
     Route::delete('/me/two-factor', [SecurityController::class, 'disable']);
     Route::post('/me/recovery-codes', [SecurityController::class, 'codes']);
@@ -84,6 +87,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::put('/team/{user}', [TeamController::class, 'update']);
     Route::post('/team/{user}/link', [TeamController::class, 'link']);
     Route::post('/team/{user}/reset', [TeamController::class, 'reset']);
+    Route::post('/team/{user}/tours', [TeamController::class, 'tours']);
 
     Route::get('/dashboard', DashboardController::class);
     Route::get('/inbox-counts', [DashboardController::class, 'inbox']);
@@ -137,6 +141,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::patch('/requests/{travelRequest}', [TravelRequestController::class, 'update']);
     Route::post('/requests/{travelRequest}/stage', [TravelRequestController::class, 'stage']);
     Route::delete('/requests/{travelRequest}', [TravelRequestController::class, 'destroy']);
+    Route::delete('/requests/{travelRequest}/voyage', [VoyageController::class, 'request']);
 
     Route::get('/quotes', [QuoteController::class, 'index']);
     Route::post('/quotes', [QuoteController::class, 'start']);
@@ -169,6 +174,7 @@ Route::middleware(['auth:sanctum', 'crm.active'])->group(function () {
     Route::post('/trip-files/bulk', [TripFileController::class, 'bulk']);
     Route::get('/trip-files/{tripFile}', [TripFileController::class, 'show']);
     Route::put('/trip-files/{tripFile}', [TripFileController::class, 'update']);
+    Route::delete('/trip-files/{tripFile}/voyage', [VoyageController::class, 'file']);
     Route::post('/trip-files/{tripFile}/cancel', [TripFileController::class, 'cancel']);
     Route::post('/trip-files/{tripFile}/resume', [TripFileController::class, 'resume']);
     Route::post('/trip-files/{tripFile}/refund', [TripFileController::class, 'refund']);

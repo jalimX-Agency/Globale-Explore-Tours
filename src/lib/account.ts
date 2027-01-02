@@ -16,14 +16,20 @@ export type TwoFactorSetup = { secret: string; uri: string; qr: { d: string; siz
 
 export type LoginStep =
   | { step: "done"; ticket: string; codes?: string[] }
-  | { step: "code"; ticket: string }
-  | ({ step: "setup"; ticket: string; /** Until when it can wait; null when it cannot any more. */ later: string | null } & TwoFactorSetup);
+  | { step: "code"; ticket: string; /** The code comes by email, to this half-hidden address. */ by?: "email"; to?: string; /** Why that email did not leave. */ problem?: string }
+  | ({ step: "setup"; ticket: string; /** Until when it can wait; null when it cannot any more. */ later: string | null; /** Where a code by email would go; missing while an older CRM is deployed. */ to?: string } & TwoFactorSetup);
 
 /** `restart`: this login is over, back to the password. `locked`: minutes to wait. */
 export type LoginProblem = { step: "error"; message: string; restart?: boolean; locked?: number };
 
+/** Nothing when the email left. `restart`: this login is over. */
+export type CodeSent = { error?: string; restart?: boolean };
+
+/** Seconds before another code can be asked for; the CRM holds to the same. */
+export const CODE_PAUSE = 45;
+
 export type Security = {
-  two_factor: { on: boolean; required: boolean; due_at: string | null; codes_left: number };
+  two_factor: { on: boolean; /** Missing while an older CRM is deployed. */ by?: "app" | "email"; since?: string | null; email?: string; required: boolean; due_at: string | null; codes_left: number };
   devices: { id: number; name: string; seen_at: string; here: boolean }[];
 };
 
@@ -38,6 +44,7 @@ export type Person = {
   access: "used" | "invited" | "expired" | "never";
   last_login_at: string | null;
   two_factor: boolean;
+  by_email?: boolean;
   due_at: string | null;
   work: { trips: number; requests: number; tasks: number } | null;
 };

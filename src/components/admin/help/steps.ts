@@ -153,7 +153,7 @@ export const STEPS: Record<string, Step[]> = {
     { title: "Les sauvegardes", text: "Une copie chiffrée du CRM chaque nuit. Cette page dit quand la dernière a réussi, et comment la reprendre." },
   ],
   profil: [
-    { title: "Votre profil", text: "Votre mot de passe, et la double vérification par téléphone. Gardez vos codes de secours ailleurs que sur ce téléphone." },
+    { title: "Votre profil", text: "Votre mot de passe, et la double vérification, par votre téléphone ou par email. Avec l'application, gardez vos codes de secours ailleurs que sur ce téléphone." },
   ],
   regions: [
     { title: "Les régions", text: "Les grandes zones du site, comme l'Afrique ou l'Asie. Chacune réunit ses destinations." },

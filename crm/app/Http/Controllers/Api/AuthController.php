@@ -9,6 +9,7 @@ use App\Models\PersonalAccessToken;
 use App\Models\TripFile;
 use App\Models\TrustedDevice;
 use App\Models\User;
+use App\Services\EmailCode;
 use App\Services\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +24,7 @@ class AuthController extends Controller
     /**
      * Première étape : le mot de passe. Rend un ticket, jamais une session.
      *  - done : il ne manque rien ;
-     *  - code : l'application du téléphone doit confirmer ;
+     *  - code : l'application du téléphone doit confirmer, ou un code envoyé par email (`by`) ;
      *  - setup : la double vérification est à activer, tout de suite ou d'ici quelques jours.
      */
     public function login(Request $request)
@@ -49,7 +50,8 @@ class AuthController extends Controller
                 ? TrustedDevice::query()->where('user_id', $user->id)->where('token', hash('sha256', $data['trusted']))->where('expires_at', '>', now())->first()
                 : null;
 
-            return $device ? $this->done($user, $device->id) : ['step' => 'code', 'ticket' => LoginTicket::open($user, 'code')];
+            return $device ? $this->done($user, $device->id)
+                : ['step' => 'code', 'ticket' => LoginTicket::open($user, 'code')] + ($user->codeByEmail() ? ['by' => 'email', 'to' => EmailCode::masked($user)] : []);
         }
         if (! $user->isAdmin()) {
             return $this->done($user);
@@ -58,7 +60,7 @@ class AuthController extends Controller
             $user->forceFill(['two_factor_due_at' => now()->addDays(TwoFactor::GRACE_DAYS)])->save();
         }
 
-        return ['step' => 'setup', 'ticket' => LoginTicket::open($user, 'setup'), 'later' => $user->two_factor_due_at->isFuture() ? $user->two_factor_due_at->toIso8601String() : null]
+        return ['step' => 'setup', 'ticket' => LoginTicket::open($user, 'setup'), 'later' => $user->two_factor_due_at->isFuture() ? $user->two_factor_due_at->toIso8601String() : null, 'to' => EmailCode::masked($user)]
             + TwoFactor::prepare($user);
     }
 
@@ -66,8 +68,9 @@ class AuthController extends Controller
     {
         $data = $request->validate(['ticket' => ['required', 'string', 'max:64'], 'code' => ['required', 'string', 'max:20'], 'trust' => ['nullable', 'boolean']]);
 
-        return $this->step($data['ticket'], 'code', function (User $user) use ($data) {
-            if ($no = TwoFactor::attempt('two-factor:'.$user->id, fn () => TwoFactor::accept($user, $data['code']), 'Ce code ne marche pas.')) {
+        return $this->step($data['ticket'], 'code', function (User $user, LoginTicket $ticket) use ($data) {
+            $right = fn () => $user->codeByEmail() ? EmailCode::matches($ticket, $data['code']) : TwoFactor::accept($user, $data['code']);
+            if ($no = TwoFactor::attempt('two-factor:'.$user->id, $right, 'Ce code ne marche pas.')) {
                 return response()->json(['message' => $no['message']], $no['status']);
             }
             if (! ($data['trust'] ?? false)) {
@@ -82,9 +85,17 @@ class AuthController extends Controller
 
     public function setup(Request $request)
     {
-        $data = $request->validate(['ticket' => ['required', 'string', 'max:64'], 'code' => ['required', 'string', 'max:20']]);
+        $data = $request->validate(['ticket' => ['required', 'string', 'max:64'], 'code' => ['required', 'string', 'max:20'], 'by' => ['nullable', 'in:app,email']]);
 
-        return $this->step($data['ticket'], 'setup', function (User $user) use ($data) {
+        return $this->step($data['ticket'], 'setup', function (User $user, LoginTicket $ticket) use ($data) {
+            if (($data['by'] ?? null) === 'email') {
+                if ($no = TwoFactor::attempt('two-factor:'.$user->id, fn () => EmailCode::matches($ticket, $data['code']), 'Ce code ne marche pas.')) {
+                    return response()->json(['message' => $no['message']], $no['status']);
+                }
+                EmailCode::choose($user);
+
+                return $this->done($user);
+            }
             $codes = null;
             if ($no = TwoFactor::attempt('two-factor:'.$user->id, function () use ($user, $data, &$codes) {
                 return ($codes = TwoFactor::confirm($user, preg_replace('/\s+/', '', $data['code']))) !== null;

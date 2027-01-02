@@ -4,14 +4,16 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
+use App\Models\LoginTicket;
 use App\Models\User;
 use App\Services\Access;
+use App\Services\EmailCode;
 use App\Services\TwoFactor;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 
-/** Le lien reçu par email pour choisir son mot de passe. Appelé par le site, avec la clé partagée. */
+/** Ce qui part par email pour entrer : le lien pour choisir son mot de passe, et le code de connexion. Appelé par le site, avec la clé partagée. */
 class AccessController extends Controller
 {
     public function find(Request $request)
@@ -50,6 +52,19 @@ class AccessController extends Controller
         ActivityLog::record('user.password_forgotten', $user);
 
         return ['invite' => Access::link($user, true)];
+    }
+
+    /** Le code d'une connexion en cours, pour l'email. Jamais rendu par les adresses que tout le monde peut appeler. */
+    public function code(Request $request)
+    {
+        $token = $request->validate(['ticket' => ['required', 'string', 'max:64']])['ticket'];
+
+        return DB::transaction(function () use ($token) {
+            $ticket = LoginTicket::take($token, 'code', 'setup', 'email');
+            abort_unless($ticket !== null, 410, 'La connexion a pris trop de temps. Recommencez.');
+
+            return EmailCode::issue($ticket);
+        });
     }
 
     private function byToken(Request $request, bool $lock = false): User

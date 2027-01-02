@@ -41,6 +41,7 @@ import { TaskDialog } from "./task/task-dialog";
 import { Waiting } from "./record/waiting";
 import { VoyageDialog } from "./record/voyage-dialog";
 import { PastVoyages, VoyageCard } from "./record/voyages";
+import { DeleteVoyage } from "./trip/delete-voyage";
 
 const TABS = ["voyages", "suivi", "coordonnees"] as const;
 type Tab = (typeof TABS)[number];
@@ -192,7 +193,7 @@ function Record({ c, erreur, isAdmin }: Props) {
   const box = { open, onClose: close, finalFocus };
 
   return (
-    <RecordContext value={{ c, ask, perform, preparing }}>
+    <RecordContext value={{ c, isAdmin, ask, perform, preparing }}>
       <div className={cn(TOUCH, "max-lg:flex max-lg:min-h-[calc(100dvh-6rem)] max-lg:flex-col")}>
         <div className="max-lg:hidden">
           <AdminBreadcrumb items={[{ label: "CRM", href: "/admin/crm" }, { label: "Prospects & clients", href: "/admin/crm/prospects" }, { label: name }]} />
@@ -360,6 +361,13 @@ function Record({ c, erreur, isAdmin }: Props) {
       {asked?.kind === "accept" && <AcceptDialog key={dialog!.n} {...box} quote={asked.quote} name={asked.name} onSaved={done} />}
       {asked?.kind === "refuse" && <RefuseDialog key={dialog!.n} {...box} quote={asked.quote} onSaved={done} />}
       {asked?.kind === "version" && <VersionDialog key={dialog!.n} quote={asked.quote} {...box} />}
+      {asked?.kind === "erase" && (
+        <DeleteVoyage key={dialog!.n} {...box} onDone={() => { done(); router.refresh(); }} v={{
+          name: asked.voyage.name, client: name, request_id: asked.voyage.request?.id,
+          trip: asked.voyage.trip && { ...asked.voyage.trip, cancelled: asked.voyage.trip.status === "annule" },
+          quotes: (asked.voyage.request?.quotes ?? []).map((q) => ({ reference: q.reference, sent: q.status !== "brouillon" })),
+        }} />
+      )}
       {asked?.kind === "quote" && <NewQuoteDialog key={dialog!.n} open={open} onClose={close} opener={back} client={{ id: c.id, name, reach: c.email ?? c.phone }} />}
       {asked?.kind === "sold" && <SoldTripDialog key={dialog!.n} open={open} onClose={close} opener={back} client={{ id: c.id, name, reach: c.email ?? c.phone, returning: false, trips: [{ request_id: asked.request.id, destination: asked.request.destination, quote: null }] }} />}
       {asked?.kind === "delete" && <DeleteDialog key={dialog!.n} open={open} onOpenChange={setOpen} people={[{ id: c.id, name }]} archived onConfirm={(action) => bulk.run([c.id], action)} />}

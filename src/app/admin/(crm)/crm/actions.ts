@@ -170,6 +170,16 @@ export async function reopenRequest(requestId: number): Promise<FormState> {
   return setFollowUp(requestId, 1);
 }
 
+/** The whole trip: its request, its quotes, its file. The caller leaves or refreshes the page, which may have just lost its subject. */
+export async function deleteVoyage(what: { trip: number } | { request: number }): Promise<FormState> {
+  try {
+    await crmFetch("trip" in what ? `/trip-files/${what.trip}/voyage` : `/requests/${what.request}/voyage`, { method: "DELETE" });
+  } catch (e) {
+    if (!(e instanceof CrmApiError && e.status === 404)) return formError(e); // already gone: what was wanted
+  }
+  return { ok: true };
+}
+
 /** Ticks a task off, or puts it back when "Fait" was a slip. */
 export async function setTaskDone(id: number, done: boolean): Promise<FormState> {
   try {

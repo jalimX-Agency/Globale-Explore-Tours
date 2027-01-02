@@ -109,6 +109,15 @@ class TeamController extends Controller
         return ['person' => self::card($user, $request->user()), 'told' => ['to' => [$user->email], 'name' => $user->name, 'by' => $request->user()->name, 'reset' => true]];
     }
 
+    /** Ses visites guidées recommencent, comme au premier jour : après un essai sur son compte, par exemple. */
+    public function tours(Request $request, User $user)
+    {
+        self::other($request, $user);
+        $user->forceFill(['tours' => null])->save();
+
+        return ['person' => self::card($user, $request->user())];
+    }
+
     public function signOut(Request $request)
     {
         foreach ($people = $this->chosen($request) as $u) {
@@ -192,6 +201,7 @@ class TeamController extends Controller
             'access' => $u->accessState(),
             'last_login_at' => $u->last_login_at?->toIso8601String(),
             'two_factor' => $u->two_factor_at !== null,
+            'by_email' => $u->codeByEmail(),
             'due_at' => $u->two_factor_due_at?->toIso8601String(),
             'work' => $u->active ? Access::workload($u) : null,
         ];

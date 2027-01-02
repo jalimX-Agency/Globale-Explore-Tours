@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Mail, Pencil, Plus, Send } from "lucide-react";
@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { DraftNote, useComposer } from "../compose/compose";
 import { useSelection } from "../selection";
 import { Timeline } from "../timeline";
+import { DeleteVoyage } from "./delete-voyage";
 import { TripDialogs, type TripDialog } from "./dialogs";
 import { Documents } from "./documents";
 import { TripPartners } from "./trip-partners";
@@ -118,6 +119,9 @@ export function TripPage({ initial, admin }: { initial: TripDetail; admin: boole
     if (paying) window.history.replaceState(null, "", path);
   }
   const [refunding, setRefunding] = useState(false);
+  const [erasing, setErasing] = useState(false);
+  const eraser = useRef<HTMLButtonElement>(null);
+  const router = useRouter();
   const next = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [filled, setFilled] = useState(0);
@@ -277,6 +281,7 @@ export function TripPage({ initial, admin }: { initial: TripDetail; admin: boole
           {!cancel && !over && (
             <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => show({ kind: "cancel" })}>Annuler le voyage</Button>
           )}
+          {admin && !c.anonymized && <Button ref={eraser} variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setErasing(true)}>Supprimer le voyage</Button>}
         </div>
       </div>
 
@@ -288,6 +293,11 @@ export function TripPage({ initial, admin }: { initial: TripDetail; admin: boole
       )}
 
       <TripDialogs api={api} dialog={dialog} onClose={closeDialog} onDone={saved} finalFocus={focusBack} />
+      <DeleteVoyage onTripPage open={erasing} onClose={() => setErasing(false)} finalFocus={() => eraser.current ?? true} onDone={() => router.push(`/admin/crm/prospects/${c.id}`)} v={{
+        name: trip.destination ?? "Voyage", client: c.name, request_id: trip.travel_request_id,
+        trip: { ...trip, cancelled: trip.status === "annule" },
+        quotes: trip.quote ? [{ reference: trip.quote.reference, sent: true }] : [],
+      }} />
       {composer}
     </div>
   );

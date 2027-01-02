@@ -69,6 +69,11 @@ export async function resetTwoFactor(id: number, password: string): Promise<Team
   });
 }
 
+/** Their guided visits open again, as on the first day. */
+export async function restartTours(id: number): Promise<TeamResult> {
+  return attempt(() => crmFetch<{ person: Person }>(`/team/${id}/tours`, { method: "POST" }));
+}
+
 export async function signOutPeople(ids: number[]): Promise<TeamResult> {
   return attempt(() => crmFetch<{ done: number }>("/team/sign-out", { method: "POST", body: { ids } }));
 }

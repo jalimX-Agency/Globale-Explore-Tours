@@ -332,13 +332,40 @@ export async function sendAccessEmail(data: Invite): Promise<boolean> {
   return !error;
 }
 
+/** The code of one login, for whoever chose email as their second step. */
+export type LoginCode = { email: string; name: string; code: string; minutes: number };
+
+export async function sendLoginCodeEmail(data: LoginCode): Promise<boolean> {
+  const to = accessMailbox(data.email);
+  if (!to) return false;
+  const code = `${data.code.slice(0, 3)} ${data.code.slice(3)}`;
+  const { error } = await resend.emails.send({
+    from: FROM,
+    to,
+    replyTo: ADMIN_EMAIL,
+    subject: `${code}, votre code de connexion`,
+    html: renderEmailShell({
+      previewText: `Il marche ${data.minutes} minutes, une seule fois.`,
+      bodyHtml: `
+    ${emailHeading(`Bonjour ${escapeHtml(data.name)}`)}
+    ${emailParagraph("Votre code pour entrer dans le CRM de Globale Explore Tours :")}
+    <div style="margin:0 0 20px;padding:16px;background:#f4f1f0;border-radius:8px;text-align:center;font-size:32px;line-height:1.2;letter-spacing:6px;color:#1a1a1a;">${code}</div>
+    ${emailParagraph(`Il marche ${data.minutes} minutes, une seule fois.`)}
+    ${emailParagraph("<strong>Ce n'était pas vous ?</strong> Quelqu'un connaît votre mot de passe : changez-le. Ne donnez ce code à personne, même à un collègue.")}
+  `,
+    }),
+  });
+  if (error) console.error("Login code email refused", error.name, error.message);
+  return !error;
+}
+
 /** A change of access is always told to the person it concerns, at the old address too. */
 export async function sendAccountChangeEmail(data: { to: string[]; name: string; by: string; email?: boolean; role?: boolean; reset?: boolean }): Promise<boolean> {
   const to = data.to.map(accessMailbox).filter((a): a is string => a !== null);
   if (!to.length) return false;
   const by = escapeHtml(data.by);
   const what = data.reset
-    ? `${by} a effacé votre double vérification. Vous la ferez de nouveau à votre prochaine connexion, avec votre téléphone.`
+    ? `${by} a effacé votre double vérification. Vous la ferez de nouveau à votre prochaine connexion.`
     : `${by} a changé ${[data.email && "l'email avec lequel vous vous connectez", data.role && "votre rôle"].filter(Boolean).join(" et ")}. Reconnectez-vous pour continuer.`;
   const { error } = await resend.emails.send({
     from: FROM,

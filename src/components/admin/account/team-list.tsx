@@ -14,9 +14,9 @@ import { AddDialog, CutDialog, EditDialog, PersonDialog, ResetDialog, useTeam } 
 type Row = Omit<Person, "id"> & { id: string; key: number };
 type Open = { what: "add" } | { what: "person" | "edit" | "reset"; who: Person } | { what: "cut"; who: Person[]; clear?: () => void };
 
-function Protection({ p }: { p: Pick<Person, "role" | "two_factor" | "access" | "due_at"> }) {
+function Protection({ p }: { p: Pick<Person, "role" | "two_factor" | "by_email" | "access" | "due_at"> }) {
   if (p.access !== "used") return <Chip tone="warn">{{ invited: "Invitation envoyée", expired: "Invitation expirée", never: "Invitation à envoyer" }[p.access]}</Chip>;
-  if (p.two_factor) return <Chip tone="money">Active</Chip>;
+  if (p.two_factor) return <Chip tone="money">{p.by_email ? "Active, par email" : "Active"}</Chip>;
   if (!isAdminRole(p.role)) return <span className="text-[13px] text-muted-foreground">Facultative</span>;
   return <Chip tone="warn">{ahead(p.due_at) ? `À activer avant le ${shortDay(p.due_at)}` : "À activer en entrant"}</Chip>;
 }

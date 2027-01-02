@@ -339,6 +339,22 @@ final class PersonalData
         ActivityLog::forget(TripFile::class, $trips->modelKeys());
     }
 
+    /** Un voyage entier : ses dossiers, ses devis, sa demande. La fiche du client et ses échanges restent. À appeler dans une transaction, sans paiement enregistré. */
+    public static function dropVoyage(?TravelRequest $request, Collection $files): void
+    {
+        foreach ($files as $file) {
+            self::dropTrip($file);
+        }
+        if (! $request) {
+            return;
+        }
+        self::dropQuotes($request->quotes()->get());
+        Task::query()->whereMorphedTo('taskable', $request)->delete();
+        $request->delete();
+        ActivityLog::record('request.deleted', $request);
+        ActivityLog::forget(TravelRequest::class, [$request->id]);
+    }
+
     private static function dropTrip(TripFile $file, bool $quiet = false): void
     {
         $quiet || ActivityLog::record('trip.deleted', $file, null, ['reference' => $file->reference]);

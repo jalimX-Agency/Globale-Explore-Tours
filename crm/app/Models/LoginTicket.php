@@ -15,7 +15,7 @@ class LoginTicket extends Model
 
     protected function casts(): array
     {
-        return ['expires_at' => 'datetime'];
+        return ['expires_at' => 'datetime', 'email_code_sent_at' => 'datetime'];
     }
 
     public function user(): BelongsTo
@@ -34,9 +34,9 @@ class LoginTicket extends Model
     }
 
     /** À appeler dans une transaction : deux envois simultanés du même jeton ne passent pas tous les deux. */
-    public static function take(string $token, string $step): ?self
+    public static function take(string $token, string ...$steps): ?self
     {
-        $ticket = self::query()->where('token', hash('sha256', $token))->where('step', $step)->where('expires_at', '>', now())->lockForUpdate()->first();
+        $ticket = self::query()->where('token', hash('sha256', $token))->whereIn('step', $steps)->where('expires_at', '>', now())->lockForUpdate()->first();
 
         return $ticket?->user?->active ? $ticket : null;
     }

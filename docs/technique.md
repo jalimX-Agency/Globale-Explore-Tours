@@ -112,7 +112,8 @@ Le site public n'est pas dans ces copies : son code est dans Git, son contenu da
 | Pas d'email du matin | `CRON_SECRET` sur Vercel, puis le choix de la personne dans Mon profil |
 | Le site affiche un ancien contenu | Les pages publiques sont gardées 7 jours. Un enregistrement dans la console les rafraîchit |
 | La construction Vercel échoue avec « Can't reach database server » | Neon est arrêtée : relancer la construction quand elle est revenue |
-| Un administrateur a perdu son téléphone | Un autre administrateur le réinitialise dans Équipe et accès. S'il n'y en a plus : `php artisan crm:reset-two-factor email` |
+| Un code de connexion par email n'arrive pas | `RESEND_API_KEY`, `CRM_INTAKE_KEY`, puis les indésirables. Le CRM crée le code, le site l'envoie ; il marche 10 minutes |
+| Un administrateur a perdu son téléphone, ou sa boîte email | Un autre administrateur le réinitialise dans Équipe et accès. S'il n'y en a plus : `php artisan crm:reset-two-factor email` |
 | Une erreur se répète | L'administrateur technique reçoit un email à la troisième dans la journée. Le détail est dans les journaux de Railway |
 
 ## Modifier le code sans surprise

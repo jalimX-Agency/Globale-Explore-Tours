@@ -82,7 +82,7 @@ final class TwoFactor
         if ($step === null) {
             return null;
         }
-        $user->forceFill(['two_factor_secret' => $user->two_factor_pending, 'two_factor_pending' => null, 'two_factor_at' => now(), 'two_factor_step' => $step, 'two_factor_due_at' => null])->save();
+        $user->forceFill(['two_factor_secret' => $user->two_factor_pending, 'two_factor_pending' => null, 'two_factor_method' => 'app', 'two_factor_at' => now(), 'two_factor_step' => $step, 'two_factor_due_at' => null])->save();
         TrustedDevice::query()->where('user_id', $user->id)->delete();
         ActivityLog::record('user.two_factor_on', $user);
 
@@ -125,7 +125,7 @@ final class TwoFactor
     /** Un téléphone perdu : à refaire dès la prochaine connexion, sans délai. */
     public static function reset(User $user): void
     {
-        $user->forceFill(['two_factor_secret' => null, 'two_factor_pending' => null, 'two_factor_at' => null, 'two_factor_step' => null, 'recovery_codes' => null, 'two_factor_due_at' => now()])->save();
+        $user->forceFill(['two_factor_method' => null, 'two_factor_secret' => null, 'two_factor_pending' => null, 'two_factor_at' => null, 'two_factor_step' => null, 'recovery_codes' => null, 'two_factor_due_at' => now()])->save();
         self::signOut($user);
     }
 

@@ -2,9 +2,10 @@
 
 import { cookies } from "next/headers";
 import { after } from "next/server";
-import type { LoginProblem, LoginStep } from "@/lib/account";
+import type { CodeSent, LoginProblem, LoginStep } from "@/lib/account";
 import { askCrm } from "@/lib/crm-intake";
 import { visitorHeaders } from "@/lib/crm";
+import { mailCode } from "@/lib/login-code";
 import { sendAccessEmail, type Invite } from "@/lib/email";
 import { withQr } from "@/lib/qr";
 
@@ -13,7 +14,7 @@ import { withQr } from "@/lib/qr";
 const TRUSTED = "crm-appareil";
 const DOWN: LoginProblem = { step: "error", message: "Le CRM ne répond pas. Votre mot de passe n'est pas en cause : réessayez dans quelques minutes." };
 
-type Answer = { step?: LoginStep["step"]; ticket?: string; trusted?: string; message?: string; left?: number; minutes?: number };
+type Answer = { step?: LoginStep["step"]; ticket?: string; by?: "email"; trusted?: string; message?: string; left?: number; minutes?: number };
 
 async function ask(path: string, body: Record<string, unknown>): Promise<{ status: number; data: Answer } | null> {
   const base = process.env.CRM_API_URL;
@@ -44,6 +45,7 @@ export async function startLogin(email: string, password: string): Promise<Login
     return { step: "error", message: `Email ou mot de passe incorrect.${left <= 2 ? ` Encore ${left} essai${left > 1 ? "s" : ""} avant une pause de 15 minutes.` : ""}` };
   }
   if (status !== 200 || !data.step) return DOWN;
+  if (data.step === "code" && data.by === "email") return { ...data, problem: (await mailCode(data.ticket!)).error } as LoginStep;
   return (data.step === "setup" ? withQr(data as { uri: string }) : data) as LoginStep;
 }
 
@@ -60,12 +62,19 @@ async function next(path: string, body: Record<string, unknown>, wrong?: string)
   return data as LoginStep;
 }
 
-export async function sendCode(ticket: string, code: string, trust: boolean): Promise<LoginStep | LoginProblem> {
-  return next("code", { ticket, code, trust }, /^[\d\s]+$/.test(code) ? "Ce code ne marche pas. Il change toutes les 30 secondes : prenez le suivant." : "Ce code ne marche pas, ou il a déjà servi.");
+const WRONG_EMAIL_CODE = "Ce code ne marche pas. Prenez celui du dernier email reçu : il marche 10 minutes.";
+
+/** Another code by email, or the first one for whoever has just chosen email. */
+export async function emailCode(ticket: string): Promise<CodeSent> {
+  return mailCode(ticket);
 }
 
-export async function activate(ticket: string, code: string): Promise<LoginStep | LoginProblem> {
-  return next("setup", { ticket, code }, "Ce code ne marche pas. Attendez le suivant, et vérifiez l'heure de votre téléphone.");
+export async function sendCode(ticket: string, code: string, trust: boolean, byEmail = false): Promise<LoginStep | LoginProblem> {
+  return next("code", { ticket, code, trust }, byEmail ? WRONG_EMAIL_CODE : /^[\d\s]+$/.test(code) ? "Ce code ne marche pas. Il change toutes les 30 secondes : prenez le suivant." : "Ce code ne marche pas, ou il a déjà servi.");
+}
+
+export async function activate(ticket: string, code: string, by: "app" | "email" = "app"): Promise<LoginStep | LoginProblem> {
+  return next("setup", { ticket, code, by }, by === "email" ? WRONG_EMAIL_CODE : "Ce code ne marche pas. Attendez le suivant, et vérifiez l'heure de votre téléphone.");
 }
 
 export async function postpone(ticket: string): Promise<LoginStep | LoginProblem> {

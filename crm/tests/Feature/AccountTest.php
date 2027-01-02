@@ -310,4 +310,116 @@ class AccountTest extends TestCase
         $this->travel(1)->minutes();
         $this->as($this->token, 'GET', '/me')->assertUnauthorized();
     }
+
+    /** Ce que le site reçoit pour l'email. */
+    private function emailed(string $ticket, ?string $key = self::KEY): TestResponse
+    {
+        return $this->json('POST', '/api/intake/access/code', ['ticket' => $ticket], $key ? ['X-Intake-Key' => $key] : []);
+    }
+
+    private function byEmail(User $u): void
+    {
+        $t = $this->login($u)->json('ticket');
+        $this->as(null, 'POST', '/auth/setup', ['ticket' => $t, 'by' => 'email', 'code' => $this->emailed($t)->json('code')])->assertOk();
+        $this->travel(1)->minutes();
+    }
+
+    public function test_a_code_by_email_can_be_chosen_and_works_once_for_one_login(): void
+    {
+        $r = $this->login($this->laura)->assertJsonPath('step', 'setup')->assertJsonPath('to', 'l•••@example.test');
+        $t = $r->json('ticket');
+        $this->as(null, 'POST', '/auth/setup', ['ticket' => $t, 'by' => 'email', 'code' => '000000'])->assertStatus(422); // rien n'est encore parti
+        $code = $this->emailed($t)->assertOk()->assertJsonPath('email', 'laura@example.test')->json('code');
+        $this->as(null, 'POST', '/auth/setup', ['ticket' => $t, 'code' => $code])->assertStatus(422); // pas celui de l'application
+        $this->as(null, 'POST', '/auth/setup', ['ticket' => $t, 'by' => 'email', 'code' => substr($code, 0, 3).' '.substr($code, 3)])->assertOk()->assertJsonPath('step', 'done')->assertJsonMissingPath('codes');
+        $this->assertTrue($this->laura->fresh()->codeByEmail());
+        $this->assertSame(1, ActivityLog::where('action', 'user.two_factor_email')->count());
+
+        $this->travel(1)->minutes();
+        $one = $this->login($this->laura)->assertJsonPath('step', 'code')->assertJsonPath('by', 'email')->assertJsonMissingPath('code')->json('ticket');
+        $two = $this->login($this->laura)->json('ticket');
+        $code = $this->emailed($one)->json('code');
+        $this->assertStringNotContainsString($code, (string) DB::table('login_tickets')->whereNotNull('email_code')->value('email_code'));
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $two, 'code' => $code])->assertStatus(422); // une autre connexion
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $one, 'code' => $code, 'trust' => true])->assertOk()->assertJsonPath('step', 'done')->assertJsonStructure(['trusted']);
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $one, 'code' => $code])->assertStatus(410);
+    }
+
+    public function test_the_code_leaves_only_with_the_key_of_the_site(): void
+    {
+        $this->byEmail($this->laura);
+        $t = $this->login($this->laura)->json('ticket');
+        foreach ([null, 'wrong-key-wrong-key-wrong-key-0123'] as $key) {
+            $this->assertNull($this->emailed($t, $key)->assertStatus(401)->json('code'));
+        }
+        $this->assertNull(DB::table('login_tickets')->where('token', hash('sha256', $t))->value('email_code'));
+        $this->emailed('unknown')->assertStatus(410);
+    }
+
+    public function test_a_code_by_email_ends_after_ten_minutes_and_a_new_one_replaces_it(): void
+    {
+        $this->byEmail($this->laura);
+        $t = $this->login($this->laura)->json('ticket');
+        $old = $this->emailed($t)->json('code');
+        $this->emailed($t)->assertStatus(429);
+        $this->travel(9)->minutes();
+        do {
+            $new = $this->emailed($t)->assertOk()->json('code');
+            $this->travel(46)->seconds();
+        } while ($new === $old);
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $t, 'code' => $old])->assertStatus(422);
+        $this->travel(8)->minutes(); // plus de 15 minutes après le mot de passe, moins de 10 après le code
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $t, 'code' => $new])->assertOk();
+
+        $t = $this->login($this->laura)->json('ticket');
+        $code = $this->emailed($t)->json('code');
+        $this->travel(11)->minutes();
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $t, 'code' => $code])->assertStatus(422);
+    }
+
+    public function test_guessing_or_asking_too_often_is_stopped(): void
+    {
+        $this->byEmail($this->laura);
+        $t = $this->login($this->laura)->json('ticket');
+        $code = $this->emailed($t)->json('code');
+        $wrong = $code === '111111' ? '222222' : '111111';
+        foreach (range(1, 5) as $i) {
+            $this->as(null, 'POST', '/auth/code', ['ticket' => $t, 'code' => $wrong])->assertStatus(422);
+        }
+        $this->as(null, 'POST', '/auth/code', ['ticket' => $t, 'code' => $code])->assertStatus(429);
+        foreach (range(1, 8) as $i) {
+            $this->emailed($this->login($this->laura)->json('ticket'))->assertOk();
+        }
+        $this->emailed($this->login($this->laura)->json('ticket'))->assertStatus(429);
+    }
+
+    public function test_an_application_is_never_bypassed_by_email(): void
+    {
+        $this->protect($this->laura);
+        $t = $this->login($this->laura)->assertJsonPath('step', 'code')->assertJsonMissingPath('by')->json('ticket');
+        $this->assertNull($this->emailed($t)->assertStatus(422)->json('code'));
+        $this->as(null, 'POST', '/auth/setup', ['ticket' => $t, 'by' => 'email', 'code' => '000000'])->assertStatus(410);
+    }
+
+    public function test_changing_between_the_two_asks_the_password_and_the_new_code(): void
+    {
+        [$secret] = $this->protect($this->laura);
+        $this->as($this->token, 'POST', '/me/two-factor/email')->assertStatus(422);
+        $t = $this->as($this->token, 'POST', '/me/two-factor/email', ['password' => self::PASS])->assertOk()->json('ticket');
+        $code = $this->emailed($t)->json('code');
+        foreach (['code', 'setup'] as $step) { // ce ticket ne sert pas à entrer
+            $this->as(null, 'POST', "/auth/$step", ['ticket' => $t, 'by' => 'email', 'code' => $code])->assertStatus(410);
+        }
+        $marc = $this->signedIn($this->person('Marc'));
+        $this->as($marc, 'POST', '/me/two-factor/confirm', ['ticket' => $t, 'code' => $code])->assertStatus(410);
+        $this->assertFalse($this->laura->fresh()->codeByEmail());
+        $this->as($this->token, 'POST', '/me/two-factor/confirm', ['ticket' => $t, 'code' => $code])->assertOk();
+        $this->as($this->token, 'GET', '/me/security')->assertJsonPath('two_factor.by', 'email')->assertJsonPath('two_factor.codes_left', 0);
+        $this->assertNull($this->laura->fresh()->two_factor_secret);
+        $this->as($this->token, 'POST', '/me/recovery-codes', ['password' => self::PASS])->assertStatus(422);
+
+        $secret = $this->as($this->token, 'POST', '/me/two-factor', ['password' => self::PASS])->assertOk()->json('secret');
+        $this->as($this->token, 'POST', '/me/two-factor/confirm', ['code' => $this->codeNow($secret)])->assertOk()->assertJsonCount(8, 'codes');
+        $this->as($this->token, 'GET', '/me/security')->assertJsonPath('two_factor.by', 'app');
+    }
 }

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 type VisitModule = typeof import("./visit");
 type Running = { Visit: VisitModule["Visit"]; steps: import("./visit").Found[]; mode: "welcome" | "visit" | "news"; path: string };
-type Help = { tour: Tour | null; state: TourState | null; direction: boolean; start: () => void; setAuto: (on: boolean) => void };
+type Help = { tour: Tour | null; state: TourState | null; direction: boolean; start: () => void; restart: () => void; setAuto: (on: boolean) => void };
 
 const HelpContext = createContext<Help | null>(null);
 
@@ -76,7 +76,15 @@ export function HelpProvider({ tours, direction, children }: { tours?: Promise<T
     });
   }, []);
 
-  const value = useMemo<Help>(() => ({ tour, state, direction, start: () => { if (tour) void open(tour, false); }, setAuto }), [tour, state, direction, open, setAuto]);
+  const restart = useCallback(() => {
+    void saveTours({ reset: true }).catch(() => null).then((saved) => {
+      if (!saved) return void toast.error("Le CRM n'a pas répondu. Réessayez.");
+      setState(saved);
+      toast.success("Toutes les visites recommencent. Chacune s'ouvrira la prochaine fois que vous irez sur sa page.");
+    });
+  }, []);
+
+  const value = useMemo<Help>(() => ({ tour, state, direction, start: () => { if (tour) void open(tour, false); }, restart, setAuto }), [tour, state, direction, open, restart, setAuto]);
   const shown = running?.path === pathname ? running : null;
 
   return (
@@ -106,7 +114,7 @@ export function HelpProvider({ tours, direction, children }: { tours?: Promise<T
 export function HelpButton({ className }: { className?: string }) {
   const help = useContext(HelpContext);
   if (!help?.tour) return null;
-  const { tour, state, direction, start, setAuto } = help;
+  const { tour, state, direction, start, restart, setAuto } = help;
   const fresh = !!state && (state.seen[tour.key] ?? 0) < tour.version;
   const item = "min-h-10 px-3 max-lg:min-h-12 max-lg:text-base";
 
@@ -129,6 +137,7 @@ export function HelpButton({ className }: { className?: string }) {
         <DropdownMenuItem className={item} render={<a href="/admin/guide" target="_blank" rel="noreferrer" />}>{direction ? "Guide de la direction" : "Guide de l'apporteur"} (PDF)</DropdownMenuItem>
         {state && (
           <>
+            <DropdownMenuItem className={item} onClick={restart}>Recommencer toutes les visites</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem className={cn(item, "pr-9")} checked={state.auto} onCheckedChange={(on) => setAuto(on)}>
               {/* The box itself: unticked, the line would not look like a choice. */}

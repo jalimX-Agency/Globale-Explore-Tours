@@ -2,7 +2,7 @@
 from commun import *
 side=lambda a,b: f'<div class="side"><div>{a}</div>{b}</div>'
 rows=lambda *r: '<table>'+''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a,b in r)+'</table>'
-T=[('Se connecter','Mot de passe, puis code sur le téléphone.'),
+T=[('Se connecter','Mot de passe, puis un code à 6 chiffres.'),
 ('Commencer sa journée','Ce que l\'agence doit faire aujourd\'hui.'),
 ('Répondre aux demandes et les confier','Du site à la bonne personne.'),
 ('Noter les paiements','L\'acompte, le solde, un remboursement.'),
@@ -16,7 +16,7 @@ T=[('Se connecter','Mot de passe, puis code sur le téléphone.'),
 H=start('Guide de la direction','Guide de<br>la direction','Ce que vous seuls pouvez faire : confier les clients, noter l\'argent, verser les commissions et gérer les accès.',T)
 H+=page(1,T[0][0],'Le CRM s\'ouvre dans votre navigateur, sur ordinateur, tablette ou téléphone. Le site public se modifie au même endroit.',
 '<div class="two"><div><h3>La première fois</h3>'+steps('Ouvrez l\'email d\'invitation et cliquez sur le lien.','Choisissez un mot de passe d\'au moins 12 caractères.','Allez sur <strong>globaleexploretours.com/admin</strong> et connectez-vous.')+'</div>'+shot('login',(),'login')+'</div>',
-'<h3>Votre téléphone confirme que c\'est vous</h3><p>Vous voyez tous les clients et tous les chiffres. La double vérification est donc obligatoire, au plus tard 7 jours après votre première connexion.</p>',
+'<h3>Un code confirme que c\'est vous</h3><p>Vous voyez tous les clients et tous les chiffres. La double vérification est donc obligatoire, au plus tard 7 jours après votre première connexion. Choisissez <strong>une application</strong> sur votre téléphone, le plus sûr, ou <strong>un code reçu par email</strong>, sans rien installer : tapez les 6 chiffres reçus, ils marchent 10 minutes. « Mon profil » permet de changer de façon.</p><h3>Avec l\'application</h3>',
 steps('Installez une application de codes sur votre téléphone : Google Authenticator ou Microsoft Authenticator.','Scannez le QR code que le CRM affiche, puis tapez le code à 6 chiffres.','Gardez les <strong>codes de secours</strong> hors du téléphone. Chacun marche une fois, si vous perdez votre appareil.'),
 note('Après 8 heures sans activité, le CRM se ferme tout seul. Reconnectez-vous, rien n\'est perdu.'))
 H+=page(2,T[1][0],'« Vue d\'ensemble » s\'ouvre en premier. Les quatre nombres du haut comptent toute l\'agence.',

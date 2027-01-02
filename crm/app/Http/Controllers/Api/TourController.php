@@ -18,19 +18,20 @@ class TourController extends Controller
         return $this->state($request->user());
     }
 
-    /** `page` et `version` : cette visite est vue. `auto` : les visites s'ouvrent seules, ou non. */
+    /** `page` et `version` : cette visite est vue. `auto` : les visites s'ouvrent seules, ou non. `reset` : tout recommence. */
     public function update(Request $request)
     {
         $data = $request->validate([
-            'page' => ['required_without:auto', 'string', 'max:40', 'regex:/^[a-z-]+$/'],
+            'page' => ['required_without_all:auto,reset', 'string', 'max:40', 'regex:/^[a-z-]+$/'],
             'version' => ['required_with:page', 'integer', 'between:1,1000'],
             'auto' => ['sometimes', 'boolean'],
+            'reset' => ['sometimes', 'accepted'],
         ]);
 
         // Deux pages ouvertes en même temps : la deuxième ne doit pas effacer la première.
         $user = DB::transaction(function () use ($request, $data) {
             $user = User::query()->lockForUpdate()->findOrFail($request->user()->id);
-            $tours = $user->tours ?? [];
+            $tours = isset($data['reset']) ? [] : $user->tours ?? [];
             if (isset($data['auto'])) {
                 $tours['auto'] = (bool) $data['auto'];
             }

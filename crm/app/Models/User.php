@@ -27,6 +27,12 @@ class User extends Authenticatable
         'active' => true,
     ];
 
+    /** Active, et le code arrive par email plutôt que dans une application. */
+    public function codeByEmail(): bool
+    {
+        return $this->two_factor_at !== null && $this->two_factor_method === 'email';
+    }
+
     protected function casts(): array
     {
         return [

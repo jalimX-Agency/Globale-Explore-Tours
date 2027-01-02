@@ -8,13 +8,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import type { ContactKey } from "./contact-dialog";
 import type { Outcome } from "./note-dialog";
 import type { PrivacyStep } from "./privacy-dialog";
-import type { Act } from "./steps";
+import type { Act, Voyage } from "./steps";
 
 export type Asked =
   | { kind: "note"; outcome?: Outcome; request?: number }
   | { kind: "remind" | "lost" | "sold" | "edit"; request: TravelRequest }
   | { kind: "accept" | "refuse"; quote: QuoteSummary; name: string }
   | { kind: "version"; quote: QuoteSummary }
+  | { kind: "erase"; voyage: Voyage }
   | { kind: "voyage" | "quote" | "delete" | "attribute" | "tags" | "preferences" }
   | { kind: "task"; task?: CrmTask }
   | { kind: "privacy"; start?: PrivacyStep }
@@ -22,6 +23,7 @@ export type Asked =
 
 export type RecordApi = {
   c: ContactDetail;
+  isAdmin: boolean;
   /** Opens a window; the focus comes back to `from`, or to what was clicked. */
   ask: (dialog: Asked, from?: HTMLElement | null) => void;
   perform: (act: Act) => void;

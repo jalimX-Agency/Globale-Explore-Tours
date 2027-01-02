@@ -144,6 +144,7 @@ class Journal
         'user.password' => ['acces', null, 'a changé son mot de passe'],
         'user.password_forgotten' => ['acces', null, 'a demandé un nouveau mot de passe'],
         'user.two_factor_on' => ['acces', null, 'a activé sa double vérification'],
+        'user.two_factor_email' => ['acces', null, 'confirme maintenant ses connexions avec un code reçu par email'],
         'user.two_factor_off' => ['acces', 'Sensible', 'a désactivé sa double vérification'],
         'user.two_factor_reset' => ['acces', 'Sensible', 'a réinitialisé la double vérification de {s}'],
         'user.recovery_codes' => ['acces', null, 'a refait ses codes de secours'],

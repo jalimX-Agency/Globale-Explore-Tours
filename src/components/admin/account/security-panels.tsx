@@ -27,6 +27,8 @@ export function SecurityPanels({ two_factor: tf, devices, usedCode }: Security &
   const done = () => { setOpen(null); router.refresh(); };
   const others = devices.filter((d) => !d.here);
   const few = tf.codes_left <= 2;
+  const byEmail = tf.by === "email";
+  const windows: Open[] = ["activate", "phone", "codes", "app", "email"];
 
   const signOut = (id: number | null, said: string) => start(async () => {
     try {
@@ -43,7 +45,16 @@ export function SecurityPanels({ two_factor: tf, devices, usedCode }: Security &
     <>
       <div id="verification" className="scroll-mt-20">
         <Panel title="Double vérification" action={tf.on ? <Chip tone="money">Active</Chip> : <Chip tone={tf.required ? "warn" : "neutral"}>Pas activée</Chip>}>
-          {tf.on ? (
+          {tf.on && byEmail ? (
+            <div className="space-y-3 text-sm">
+              <p>Après votre mot de passe, le CRM envoie un code à <strong className="font-medium break-words">{tf.email}</strong>.</p>
+              <p className="text-muted-foreground">Une application sur votre téléphone est plus sûre : elle ne dépend pas de votre boîte email.</p>
+              <div className="flex flex-wrap gap-2 max-lg:[&>*]:min-h-11">
+                <Button variant="outline" onClick={(e) => ask(e, "app")}>Passer à l&apos;application</Button>
+                {!tf.required && <Button variant="ghost" onClick={(e) => ask(e, "disable")}>Désactiver</Button>}
+              </div>
+            </div>
+          ) : tf.on ? (
             <div className="space-y-3 text-sm">
               {usedCode && <p role="status" className="rounded-lg bg-[var(--color-status-warning-soft)] px-3 py-2 text-[var(--color-status-warning-text)]">Vous venez d&apos;utiliser un code de secours. Si votre téléphone est perdu, choisissez « Changer de téléphone » maintenant.</p>}
               <p>Après votre mot de passe, le CRM demande le code de votre application.</p>
@@ -53,12 +64,13 @@ export function SecurityPanels({ two_factor: tf, devices, usedCode }: Security &
               <div className="flex flex-wrap gap-2 max-lg:[&>*]:min-h-11">
                 <Button variant="outline" onClick={(e) => ask(e, "phone")}>Changer de téléphone</Button>
                 <Button variant="outline" onClick={(e) => ask(e, "codes")}>Nouveaux codes de secours</Button>
+                {tf.email && <Button variant="ghost" onClick={(e) => ask(e, "email")}>Passer au code par email</Button>}
                 {!tf.required && <Button variant="ghost" onClick={(e) => ask(e, "disable")}>Désactiver</Button>}
               </div>
             </div>
           ) : (
             <div className="space-y-3 text-sm">
-              <p>Même si quelqu&apos;un trouve votre mot de passe, cette personne n&apos;entre pas sans votre téléphone.</p>
+              <p>Même si quelqu&apos;un trouve votre mot de passe, cette personne n&apos;entre pas sans votre téléphone, ou sans votre boîte email.</p>
               {tf.required && tf.due_at && <p className="text-muted-foreground">Obligatoire pour les administrateurs à partir du {shortDay(tf.due_at)}.</p>}
               <Button className="max-lg:min-h-11" onClick={(e) => ask(e, "activate")}>Activer</Button>
             </div>
@@ -85,7 +97,7 @@ export function SecurityPanels({ two_factor: tf, devices, usedCode }: Security &
         </div>
       </Panel>
 
-      {(open === "activate" || open === "phone" || open === "codes") && <TwoFactorDialog mode={open} onClose={close} finalFocus={finalFocus} onDone={done} />}
+      {open && windows.includes(open) && <TwoFactorDialog mode={open as TwoFactorMode} to={tf.email} onClose={close} finalFocus={finalFocus} onDone={done} />}
       {open === "disable" && <DisableDialog onClose={close} finalFocus={finalFocus} onDone={done} />}
       {open === "password" && <PasswordDialog onClose={close} finalFocus={finalFocus} onDone={done} />}
     </>

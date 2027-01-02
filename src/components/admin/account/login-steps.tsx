@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import { daysLeft, type LoginProblem, type LoginStep } from "@/lib/account";
-import { activate, postpone, sendCode } from "@/app/admin/login/actions";
+import { activate, emailCode, postpone, sendCode } from "@/app/admin/login/actions";
 import { Button } from "@/components/admin/ui/button";
 import { Checkbox } from "@/components/admin/ui/checkbox";
 import { Input } from "@/components/admin/ui/input";
 import { Toaster } from "@/components/admin/ui/sonner";
-import { CodeInput, RecoveryCodes, SetupSteps } from "./two-factor-parts";
+import { CodeInput, RecoveryCodes, ResendCode, SetupSteps, WayChoice, type Way } from "./two-factor-parts";
 
 const LINK = "min-h-11 cursor-pointer text-sm underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-brand-accent disabled:opacity-50";
 export const H1 = "font-display text-[2rem] leading-tight font-medium outline-none";
@@ -28,7 +28,12 @@ export function LoginSteps({ first, enter, restart }: {
   const [code, setCode] = useState("");
   const [trust, setTrust] = useState(false);
   const [kept, setKept] = useState(false);
-  const [error, setError] = useState("");
+  const byEmail = first.step === "code" && first.by === "email";
+  const [way, setWay] = useState<Way>("app");
+  /** Turning it on: the choice is made. `mail`: whether the first code left. */
+  const [chosen, setChosen] = useState<{ mail?: boolean } | null>(first.step === "setup" && !first.to ? {} : null);
+  const [left, setLeft] = useState(false);
+  const [error, setError] = useState((first.step === "code" && first.problem) || "");
   const [busy, setBusy] = useState(false);
 
   async function go(work: () => Promise<LoginStep | LoginProblem>, to?: string) {
@@ -55,12 +60,32 @@ export function LoginSteps({ first, enter, restart }: {
 
   const submit = (work: () => void) => (e: React.FormEvent) => { e.preventDefault(); work(); };
   const send = (value: string) => {
-    if (!value.trim()) return setError(backup ? "Écrivez un de vos codes de secours." : "Écrivez les 6 chiffres de votre application.");
+    if (!value.trim()) return setError(backup ? "Écrivez un de vos codes de secours." : byEmail ? "Écrivez les 6 chiffres reçus par email." : "Écrivez les 6 chiffres de votre application.");
     if (!backup && value.length < 6) return setError("Il faut les 6 chiffres.");
     // After a recovery code, the profile shows how many are left and how to change phone.
-    return go(() => sendCode(first.ticket, value, trust && !backup), backup ? "/admin/profil?secours=1#verification" : undefined);
+    return go(() => sendCode(first.ticket, value, trust && !backup, byEmail), backup ? "/admin/profil?secours=1#verification" : undefined);
   };
   const wait = "Un instant…";
+  /** A new code empties the field: the one typed there no longer works. */
+  const mailed = (res: { error?: string; restart?: boolean }) => {
+    if (res.restart) return restart(res.error);
+    setError(res.error ?? "");
+    if (!res.error) setCode("");
+  };
+  const spam = <p className="text-[13px] text-muted-foreground">Regardez aussi dans les indésirables. Toujours rien ? Un administrateur peut vérifier votre adresse, ou réinitialiser votre double vérification, dans Réglages, Équipe et accès.</p>;
+
+  async function choose() {
+    if (busy) return;
+    setError("");
+    if (way === "app") return setChosen({});
+    if (left) return setChosen({ mail: true }); // back from the other way: the code already sent still works
+    setBusy(true);
+    const res = await emailCode(first.ticket).catch(() => ({ error: "Le CRM ne répond pas. Réessayez dans un instant." }));
+    setBusy(false);
+    mailed(res);
+    setChosen({ mail: !res.error });
+    setLeft(!res.error);
+  }
 
   if (codes) {
     return (
@@ -79,20 +104,52 @@ export function LoginSteps({ first, enter, restart }: {
 
   if (first.step === "setup") {
     const days = first.later && daysLeft(first.later);
+    const out = days
+      ? <button type="button" className={LINK} disabled={busy} onClick={() => go(() => postpone(first.ticket))}>Plus tard, encore {days} jour{days > 1 ? "s" : ""}</button>
+      : <button type="button" className={LINK} disabled={busy} onClick={() => restart()}>Revenir</button>;
+    const other = <button type="button" className={LINK} disabled={busy} onClick={() => { setChosen(null); setCode(""); setError(""); }}>Choisir une autre façon</button>;
+    if (!chosen) {
+      return (
+        <form key="choix" className="space-y-5" onSubmit={submit(choose)}>
+          <div>
+            <h1 className={H1} tabIndex={-1} ref={(h) => { if (h && !h.dataset.seen) { h.dataset.seen = "1"; h.focus(); } }}>Protégez votre accès</h1>
+            <p className="mt-2 text-[15px] text-muted-foreground">Le CRM contient des passeports et des paiements. Comment voulez-vous confirmer vos connexions ?</p>
+          </div>
+          <WayChoice value={way} onChange={setWay} to={first.to!} disabled={busy} />
+          <Alert>{error}</Alert>
+          <Button type="submit" disabled={busy} className="h-11 w-full">{busy ? wait : "Continuer"}</Button>
+          {out}
+        </form>
+      );
+    }
+    if (chosen.mail !== undefined) {
+      return (
+        <form key="email" className="space-y-5" noValidate onSubmit={submit(() => (code.length < 6 ? setError("Écrivez les 6 chiffres reçus par email.") : go(() => activate(first.ticket, code, "email"))))}>
+          <div>
+            <h1 className={H1}>Votre code</h1>
+            <p className="mt-2 text-[15px] text-muted-foreground">{chosen.mail ? "Nous avons envoyé 6 chiffres à" : "Le code doit arriver à"} <strong className="break-words text-foreground">{first.to}</strong>. Ils marchent 10 minutes.</p>
+          </div>
+          <CodeInput value={code} onChange={(c) => { setCode(c); setError(""); }} error={!!error} disabled={busy} autoFocus />
+          <Alert>{error}</Alert>
+          <Button type="submit" disabled={busy} className="h-11 w-full">{busy ? wait : "Activer"}</Button>
+          <ResendCode send={() => emailCode(first.ticket)} onResult={mailed} disabled={busy} />
+          {spam}
+          {other}
+        </form>
+      );
+    }
     return (
       <form className="space-y-5" noValidate onSubmit={submit(() => (code.length < 6 ? setError("Écrivez les 6 chiffres de votre application.") : go(() => activate(first.ticket, code))))}>
         <div>
           <p className="eyebrow">Étape 1 sur 2</p>
-          <h1 className={H1} tabIndex={-1} ref={(h) => { if (h && !h.dataset.seen) { h.dataset.seen = "1"; h.focus(); } }}>Protégez votre accès</h1>
-          <p className="mt-2 text-[15px] text-muted-foreground">Le CRM contient des passeports et des paiements. Les administrateurs confirment donc leur connexion avec leur téléphone.</p>
+          <h1 className={H1} tabIndex={-1} ref={(h) => { if (h && !h.dataset.seen) { h.dataset.seen = "1"; h.focus(); } }}>Votre application</h1>
+          <p className="mt-2 text-[15px] text-muted-foreground">Elle affichera un nouveau code à chaque connexion.</p>
         </div>
         <SetupSteps setup={first} />
         <CodeInput value={code} onChange={(c) => { setCode(c); setError(""); }} error={!!error} disabled={busy} />
         <Alert>{error}</Alert>
         <Button type="submit" disabled={busy} className="h-11 w-full">{busy ? wait : "Activer"}</Button>
-        {days
-          ? <button type="button" className={LINK} disabled={busy} onClick={() => go(() => postpone(first.ticket))}>Plus tard, encore {days} jour{days > 1 ? "s" : ""}</button>
-          : <button type="button" className={LINK} disabled={busy} onClick={() => restart()}>Revenir</button>}
+        {first.to ? other : out}
         <Toaster richColors position="top-center" />
       </form>
     );
@@ -103,7 +160,8 @@ export function LoginSteps({ first, enter, restart }: {
       <div>
         <h1 className={H1}>{backup ? "Code de secours" : "Votre code"}</h1>
         <p className="mt-2 text-[15px] text-muted-foreground">
-          {backup ? "Écrivez un des codes que vous avez gardés le jour de l'activation." : "Ouvrez votre application de codes et écrivez les 6 chiffres affichés pour Globale Explore Tours."}
+          {byEmail ? <>{first.problem ? "Le code doit arriver à" : "Nous avons envoyé 6 chiffres à"} <strong className="break-words text-foreground">{first.to}</strong>. Ils marchent 10 minutes.</>
+            : backup ? "Écrivez un des codes que vous avez gardés le jour de l'activation." : "Ouvrez votre application de codes et écrivez les 6 chiffres affichés pour Globale Explore Tours."}
         </p>
       </div>
       {backup ? (
@@ -122,6 +180,7 @@ export function LoginSteps({ first, enter, restart }: {
       )}
       <Alert>{error}</Alert>
       <Button type="submit" disabled={busy} className="h-11 w-full">{busy ? wait : "Continuer"}</Button>
+      {byEmail && <><ResendCode send={() => emailCode(first.ticket)} onResult={mailed} disabled={busy} />{spam}</>}
       {backup && (
         <div className="rounded-lg border border-line bg-sunken p-4 text-sm">
           <p className="font-medium">Plus de codes non plus ?</p>
@@ -129,7 +188,7 @@ export function LoginSteps({ first, enter, restart }: {
         </div>
       )}
       <div className="flex flex-wrap justify-between gap-x-4">
-        <button type="button" className={LINK} disabled={busy} onClick={() => { setBackup(!backup); setCode(""); setError(""); }}>{backup ? "J'ai retrouvé mon téléphone" : "Je n'ai pas mon téléphone"}</button>
+        {!byEmail && <button type="button" className={LINK} disabled={busy} onClick={() => { setBackup(!backup); setCode(""); setError(""); }}>{backup ? "J'ai retrouvé mon téléphone" : "Je n'ai pas mon téléphone"}</button>}
         <button type="button" className={LINK} disabled={busy} onClick={() => restart()}>Revenir</button>
       </div>
     </form>

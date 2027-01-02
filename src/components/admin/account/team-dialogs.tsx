@@ -5,7 +5,7 @@ import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { EMAIL, ROLES, isAdminRole, when, type CrmRole, type Person } from "@/lib/account";
 import { count } from "@/lib/trip";
-import { addPerson, editPerson, resetTwoFactor, sendLink, setAccess, signOutPeople, type TeamResult } from "@/app/admin/(dashboard)/reglages/equipe/actions";
+import { addPerson, editPerson, resetTwoFactor, restartTours, sendLink, setAccess, signOutPeople, type TeamResult } from "@/app/admin/(dashboard)/reglages/equipe/actions";
 import { TOUCH } from "@/components/admin/editor/touch";
 import { Button, buttonVariants } from "@/components/admin/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/admin/ui/dialog";
@@ -44,6 +44,7 @@ export function useTeam() {
       else toast.error(`Le lien est prêt, ${NOT_SENT}`);
       done?.();
     }),
+    tours: (p: Person, done?: () => void) => run(() => restartTours(p.id), () => { toast.success(`${p.name} : les visites s'ouvriront de nouveau, comme au premier jour.`); done?.(); }),
     cut: (people: Person[], to: number | null, done?: () => void) => run(() => setAccess(people.map((p) => p.id), false, to), (res) => {
       const undo = () => run(() => setAccess(people.map((p) => p.id), true, to, res.moved), () => toast.success(`${who(people)} : accès rétabli.`));
       toast.success(`${who(people)} : accès coupé.`, { action: { label: "Défaire", onClick: undo }, duration: 10_000 });
@@ -254,8 +255,9 @@ export function PersonDialog({ p, team, go, onClose, finalFocus }: Props & { p: 
             : (
               <>
                 {row("Mot de passe oublié", "Lui envoyer un lien. L'ancien marche encore jusque-là.", "Envoyer un lien", () => team.link(p, onClose))}
-                {p.two_factor && row("Téléphone perdu ou changé", "Efface sa double vérification, à refaire à la prochaine connexion.", "Réinitialiser", () => go("reset"))}
+                {p.two_factor && row(p.by_email ? "Ne reçoit plus ses codes" : "Téléphone perdu ou changé", "Efface sa double vérification, à refaire à la prochaine connexion.", "Réinitialiser", () => go("reset"))}
                 {row("Appareil perdu ou volé", "Ferme ses sessions partout, tout de suite.", "Déconnecter", () => team.signOut([p], onClose))}
+                {row("Visites guidées", "Elles s'ouvriront de nouveau sur chaque page, comme au premier jour.", "Recommencer", () => team.tours(p, onClose))}
               </>
             )}
           {row("Départ de l'équipe", "Coupe l'accès sans rien effacer.", "Couper l'accès", () => go("cut"), true)}
